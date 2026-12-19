@@ -564,6 +564,7 @@
   .opt-label, .opt > label { display: block; margin-bottom: 9px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--text-2); }
   .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .opt-row .opt-label { margin-bottom: 2px; }
+  .opt.dim { opacity: .55; }
   .opt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
   .opt-head .opt-label { margin-bottom: 0; }
   .opt-value { font-size: 11px; color: var(--muted); white-space: nowrap; }
@@ -1028,6 +1029,45 @@
       </div>
     </section>
 
+    <section class="set-group" aria-labelledby="setClearExit">
+      <div class="set-title" id="setClearExit">Очистка при выходе</div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Очищать при закрытии браузера</span>
+          <small>Перед выходом удалить выбранные ниже данные</small>
+        </div>
+        <button class="switch" id="clearOnExitToggle" type="button" role="switch" aria-checked="false" aria-label="Очищать при закрытии браузера"><span></span></button>
+      </div>
+      <div class="opt opt-row" id="clearExitSiteRow">
+        <div>
+          <span class="opt-label">Cookies и данные сайтов</span>
+          <small>Выход из аккаунтов и локальные хранилища сайтов</small>
+        </div>
+        <button class="switch" id="clearExitSiteToggle" type="button" role="switch" aria-checked="true" aria-label="Очистка cookies и данных сайтов при выходе"><span></span></button>
+      </div>
+      <div class="opt opt-row" id="clearExitCacheRow">
+        <div>
+          <span class="opt-label">Кэш и файлы сайтов</span>
+          <small>Кэш изображений, скриптов и CacheStorage</small>
+        </div>
+        <button class="switch" id="clearExitCacheToggle" type="button" role="switch" aria-checked="true" aria-label="Очистка кэша при выходе"><span></span></button>
+      </div>
+      <div class="opt opt-row" id="clearExitHistoryRow">
+        <div>
+          <span class="opt-label">История просмотров</span>
+          <small>Посещённые страницы и частые сайты на новой вкладке</small>
+        </div>
+        <button class="switch" id="clearExitHistoryToggle" type="button" role="switch" aria-checked="false" aria-label="Очистка истории при выходе"><span></span></button>
+      </div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Данные сайтов</span>
+          <small>Посмотреть cookies по сайтам и очистить выборочно</small>
+        </div>
+        <button class="link-btn" id="openClearData" type="button">Открыть</button>
+      </div>
+    </section>
+
     <section class="set-group" aria-labelledby="setTiles">
       <div class="set-title" id="setTiles">Ярлыки</div>
       <div class="opt opt-row">
@@ -1039,7 +1079,7 @@
       </div>
     </section>
   </div>
-  <footer class="drawer-foot">ASTRA 1.1 · новая вкладка</footer>
+  <footer class="drawer-foot">ASTRA 1.2 · новая вкладка</footer>
 </aside>
 
 <div class="modal-scrim" id="modalScrim"></div>
@@ -1174,7 +1214,11 @@
     cookieBanner: normalizeSwitch(saved.cookieBanner, true),
     blockPings: normalizeSwitch(saved.blockPings, false),
     batterySaver: normalizeSwitch(saved.batterySaver, false),
-    netLimit: normalizeNetLimit(saved.netLimit)
+    netLimit: normalizeNetLimit(saved.netLimit),
+    clearOnExit: normalizeSwitch(saved.clearOnExit, false),
+    clearOnExitSiteData: normalizeSwitch(saved.clearOnExitSiteData, true),
+    clearOnExitCache: normalizeSwitch(saved.clearOnExitCache, true),
+    clearOnExitHistory: normalizeSwitch(saved.clearOnExitHistory, false)
   };
   window.__astraState = state;
 
@@ -1223,6 +1267,14 @@
     setSwitch("cookieBannerToggle", state.cookieBanner);
     setSwitch("blockPingsToggle", state.blockPings);
     setSwitch("batterySaverToggle", state.batterySaver);
+    setSwitch("clearOnExitToggle", state.clearOnExit);
+    setSwitch("clearExitSiteToggle", state.clearOnExitSiteData);
+    setSwitch("clearExitCacheToggle", state.clearOnExitCache);
+    setSwitch("clearExitHistoryToggle", state.clearOnExitHistory);
+    [["clearExitSiteRow", state.clearOnExitSiteData], ["clearExitCacheRow", state.clearOnExitCache], ["clearExitHistoryRow", state.clearOnExitHistory]].forEach(function (pair) {
+      const row = document.getElementById(pair[0]);
+      if (row) row.classList.toggle("dim", !pair[1]);
+    });
     document.querySelectorAll("#netLimitSeg button").forEach(function (b) {
       const on = Number(b.dataset.netlimit) === state.netLimit;
       b.classList.toggle("active", on);
@@ -1261,7 +1313,11 @@
         cookieBanner: state.cookieBanner,
         blockPings: state.blockPings,
         batterySaver: state.batterySaver,
-        networkLimitKbps: state.netLimit
+        networkLimitKbps: state.netLimit,
+        clearOnExit: state.clearOnExit,
+        clearOnExitSiteData: state.clearOnExitSiteData,
+        clearOnExitCache: state.clearOnExitCache,
+        clearOnExitHistory: state.clearOnExitHistory
       });
     }
   }
@@ -1283,6 +1339,10 @@
     if (patch.blockPings !== undefined) state.blockPings = normalizeSwitch(patch.blockPings, false);
     if (patch.batterySaver !== undefined) state.batterySaver = normalizeSwitch(patch.batterySaver, false);
     if (patch.networkLimitKbps !== undefined) state.netLimit = normalizeNetLimit(patch.networkLimitKbps);
+    if (patch.clearOnExit !== undefined) state.clearOnExit = normalizeSwitch(patch.clearOnExit, false);
+    if (patch.clearOnExitSiteData !== undefined) state.clearOnExitSiteData = normalizeSwitch(patch.clearOnExitSiteData, true);
+    if (patch.clearOnExitCache !== undefined) state.clearOnExitCache = normalizeSwitch(patch.clearOnExitCache, true);
+    if (patch.clearOnExitHistory !== undefined) state.clearOnExitHistory = normalizeSwitch(patch.clearOnExitHistory, false);
     applyThemeToDom();
     if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
     if (window.__astraSetSnow) window.__astraSetSnow(state.snow);
@@ -1792,10 +1852,18 @@
     ["privacySignalsToggle", function () { setSettings({ privacySignals: !state.privacySignals }); }],
     ["cookieBannerToggle", function () { setSettings({ cookieBanner: !state.cookieBanner }); }],
     ["blockPingsToggle", function () { setSettings({ blockPings: !state.blockPings }); }],
-    ["batterySaverToggle", function () { setSettings({ batterySaver: !state.batterySaver }); }]
+    ["batterySaverToggle", function () { setSettings({ batterySaver: !state.batterySaver }); }],
+    ["clearOnExitToggle", function () { setSettings({ clearOnExit: !state.clearOnExit }); }],
+    ["clearExitSiteToggle", function () { setSettings({ clearOnExitSiteData: !state.clearOnExitSiteData }); }],
+    ["clearExitCacheToggle", function () { setSettings({ clearOnExitCache: !state.clearOnExitCache }); }],
+    ["clearExitHistoryToggle", function () { setSettings({ clearOnExitHistory: !state.clearOnExitHistory }); }]
   ].forEach(function (pair) {
     const el = document.getElementById(pair[0]);
     if (el) el.addEventListener("click", pair[1]);
+  });
+  const openClearDataBtn = document.getElementById("openClearData");
+  if (openClearDataBtn) openClearDataBtn.addEventListener("click", function () {
+    if (HAS_HOST) { try { window.chrome.webview.postMessage({ type: "navigate", url: "astra://clear" }); } catch (e) {} }
   });
   const netLimitSeg = document.getElementById("netLimitSeg");
   if (netLimitSeg) netLimitSeg.addEventListener("click", function (e) {

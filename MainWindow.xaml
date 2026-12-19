@@ -1121,7 +1121,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="✦" FontSize="11" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Text="О браузере ASTRA" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="1.1" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="1.2" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>

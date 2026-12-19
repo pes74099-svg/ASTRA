@@ -218,11 +218,54 @@ public partial class MainWindow
 
     // ───────────────────────────── звук вкладки ─────────────────────────────
 
+    // Динамик с волнами (звук играет) и динамик с крестиком (звук выключен).
+    private const string TabAudioPlayingGeometry =
+        "M1.4,4.5 H3.6 L6.1,2.4 V9.6 L3.6,7.5 H1.4 Z M8.1,4.0 C9.0,4.8 9.0,7.2 8.1,8.0 M9.7,2.8 C11.3,4.2 11.3,7.8 9.7,9.2";
+    private const string TabAudioMutedGeometry =
+        "M1.4,4.5 H3.6 L6.1,2.4 V9.6 L3.6,7.5 H1.4 Z M8.2,4.3 L10.9,8.1 M10.9,4.3 L8.2,8.1";
+
     private void OnTabMutedChanged(BrowserTab tab)
     {
         if (tab.IsClosed || !tab.CoreReady) return;
         try { tab.IsMuted = tab.Core.IsMuted; } catch { }
         UpdateTabVisual(tab);
+    }
+
+    private void OnTabAudioPlayingChanged(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady) return;
+        try { tab.IsPlayingAudio = tab.Core.IsDocumentPlayingAudio; } catch { }
+        App.Log("TAB AUDIO playing tab=" + tab.Id + " on=" + (tab.IsPlayingAudio ? "1" : "0"));
+        UpdateTabVisual(tab);
+    }
+
+    /// <summary>Клик по иконке звука на вкладке: выключить/включить звук (включая снятие mute сайта).</summary>
+    private void ToggleTabAudioFromIndicator(BrowserTab tab)
+    {
+        if (tab == null || tab.IsClosed) return;
+        var effective = tab.ManualMute || IsSiteMuted(tab.Url);
+        if (!effective)
+        {
+            tab.ManualMute = true;
+            ApplyTabMute(tab);
+            App.Log("TAB AUDIO click tab=" + tab.Id + " action=mute");
+            if (tab.CoreReady) ShowPageToast(tab, "Звук вкладки выключен");
+            return;
+        }
+
+        var siteUnmuted = false;
+        var host = HostOfUrl(tab.Url);
+        if (host.Length > 0 &&
+            _settings.MutedSites.RemoveAll(h => string.Equals(h, host, StringComparison.OrdinalIgnoreCase)) > 0)
+        {
+            siteUnmuted = true;
+            SettingsStore.Save(_settings);
+        }
+        tab.ManualMute = false;
+        foreach (var t in _tabs.ToList()) ApplyTabMute(t);
+        if (siteUnmuted) UpdateToolbarButtons();
+        App.Log("TAB AUDIO click tab=" + tab.Id + " action=unmute" + (siteUnmuted ? " site=1" : ""));
+        if (tab.CoreReady) ShowPageToast(tab, "Звук вкладки включён");
     }
 
     private void SetTabMuted(BrowserTab tab, bool mute)

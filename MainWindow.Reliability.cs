@@ -164,7 +164,7 @@ public partial class MainWindow
         await Task.Delay(150);
         if (tab.IsClosed || _isClosing) return;
 
-        var view = new WebView2 { Visibility = visibility, Focusable = true };
+        var view = new SafeWebView2 { Visibility = visibility, Focusable = true };
         try
         {
             view.DefaultBackgroundColor = _settings.Theme == "light"
@@ -173,7 +173,7 @@ public partial class MainWindow
         }
         catch { }
         try { Grid.SetColumn(view, column); } catch { }
-        view.GotFocus += (_, _) => OnTabViewGotFocus(tab);
+        view.GotFocus += (_, _) => SafeWebViewEvent(tab, "GotFocus", () => OnTabViewGotFocus(tab));
 
         tab.View = view;
         tab.CoreReady = false;
@@ -199,7 +199,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             App.Log($"RECOVERY recreate failed tab={tab.Id}: {ex.Message}");
-            try { ContentHost.Children.Remove(view); view.Dispose(); } catch { }
+            try { DisposeTabView(view); } catch { }
             // Возвращаем старый контрол, чтобы вкладка не осталась пустой.
             tab.View = oldView!;
             if (oldView != null)
@@ -212,12 +212,12 @@ public partial class MainWindow
 
         if (tab.IsClosed || _isClosing)
         {
-            try { ContentHost.Children.Remove(view); view.Dispose(); } catch { }
+            try { DisposeTabView(view); } catch { }
             return;
         }
 
         tab.CoreReady = true;
-        try { view.ZoomFactorChanged += (_, _) => OnTabZoomFactorChanged(tab); } catch { }
+        try { view.ZoomFactorChanged += (_, _) => SafeWebViewEvent(tab, "ZoomFactorChanged", () => OnTabZoomFactorChanged(tab)); } catch { }
         try { await ConfigureCoreAsync(tab, view.CoreWebView2); }
         catch (Exception ex) { App.Log("RECOVERY CONFIGURE ERROR: " + ex.Message); }
         if (tab.IsClosed || _isClosing) return;
@@ -226,8 +226,7 @@ public partial class MainWindow
         {
             if (oldView != null && !ReferenceEquals(oldView, view))
             {
-                ContentHost.Children.Remove(oldView);
-                oldView.Dispose();
+                DisposeTabView(oldView);
             }
         }
         catch { }

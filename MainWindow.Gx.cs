@@ -120,6 +120,13 @@ public partial class MainWindow
         return true;
     }
 
+    /// <summary>Подсказка Chromium держать память вкладки на минимальном уровне (используется для спящих вкладок).</summary>
+    private static void SetTabMemoryTarget(BrowserTab tab, CoreWebView2MemoryUsageTargetLevel level)
+    {
+        if (tab == null || tab.IsClosed || !tab.CoreReady) return;
+        try { tab.Core.MemoryUsageTargetLevel = level; } catch { }
+    }
+
     /// <summary>Усыпляет фоновую вкладку и проверяет, что WebView2 действительно приостановлен.</summary>
     private async Task<bool> SuspendTabGxAsync(BrowserTab tab, string reason)
     {
@@ -136,7 +143,9 @@ public partial class MainWindow
                 return false;
             }
             tab.IsSuspended = true;
-            App.Log($"SLEEP tab={tab.Id} reason={reason}");
+            // Дополнительно просим Chromium ужать память спящей вкладки (при пробуждении вернём Normal).
+            SetTabMemoryTarget(tab, CoreWebView2MemoryUsageTargetLevel.Low);
+            App.Log($"SLEEP tab={tab.Id} reason={reason} memLow=1");
             UpdateTabVisual(tab);
             UpdateGxUi();
             if (ResourcesPopup.IsOpen) RefreshResources();
@@ -696,6 +705,18 @@ public partial class MainWindow
                 ["downloads"] = _downloads.Items.Count,
                 ["reading"] = ReadingListStore.Count
             };
+            // Менеджер данных сайтов: список сайтов с cookies и их количество.
+            var snapshot = await GetSiteDataSnapshotAsync();
+            if (!tab.IsClosed)
+            {
+                payload["sites"] = snapshot.Sites.Select(s => new Dictionary<string, object?>
+                {
+                    ["site"] = s.Site,
+                    ["cookies"] = s.Cookies
+                }).ToList();
+                payload["cookiesTotal"] = snapshot.TotalCookies;
+                if (!string.IsNullOrEmpty(snapshot.Error)) payload["sitesError"] = snapshot.Error;
+            }
             if (done != null)
             {
                 payload["done"] = done;

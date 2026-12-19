@@ -60,6 +60,14 @@ public sealed class AppSettings
     public bool BatterySaver { get; set; } = false;
     /// <summary>Chrome-подобное «Выключить звук на сайте»: список хостов, звук которых всегда выключен.</summary>
     public List<string> MutedSites { get; set; } = new();
+    /// <summary>Очищать выбранные данные при закрытии браузера.</summary>
+    public bool ClearOnExit { get; set; } = false;
+    /// <summary>Очистка при выходе: cookies и данные сайтов.</summary>
+    public bool ClearOnExitSiteData { get; set; } = true;
+    /// <summary>Очистка при выходе: кэш и CacheStorage.</summary>
+    public bool ClearOnExitCache { get; set; } = true;
+    /// <summary>Очистка при выходе: история просмотров.</summary>
+    public bool ClearOnExitHistory { get; set; } = false;
 }
 
 public sealed class SessionState
@@ -215,17 +223,48 @@ public sealed class ClosedTabState
 }
 
 /// <summary>
-/// Настройки ASTRA хранятся только в %APPDATA%\ASTRA (или в каталоге из ASTRA_DATA_DIR для изолированных тестов).
+/// Настройки ASTRA хранятся в %APPDATA%\ASTRA, в портативном профиле ASTRA-Data рядом с exe
+/// (маркер portable.flag) или в каталоге из ASTRA_DATA_DIR для изолированных тестов.
 /// При первом запуске допускается однократный перенос темы/акцента/анимаций из старого профиля (только чтение).
 /// </summary>
 public static class SettingsStore
 {
+    private static readonly string? PortableDataDir = ResolvePortableDataDir();
     public static string DataDir { get; } = ResolveDataDir();
+
+    /// <summary>Портативный профиль: данные лежат рядом с ASTRA.exe в папке ASTRA-Data (маркер portable.flag).</summary>
+    public static bool IsPortable =>
+        PortableDataDir != null && string.Equals(DataDir, PortableDataDir, StringComparison.OrdinalIgnoreCase);
+
+    private static string? ResolvePortableDataDir()
+    {
+        try
+        {
+            var env = Environment.GetEnvironmentVariable("ASTRA_PORTABLE");
+            if (string.Equals(env, "0", StringComparison.OrdinalIgnoreCase)) return null;
+            var enabled = env == "1" ||
+                File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.flag"));
+            if (!enabled) return null;
+            var dir = Path.Combine(AppContext.BaseDirectory, "ASTRA-Data");
+            Directory.CreateDirectory(dir);
+            // Установленная в Program Files копия может быть только для чтения — тогда честно
+            // откатываемся в %APPDATA%, чтобы браузер всё равно запустился.
+            var probe = Path.Combine(dir, ".write-test-" + Environment.ProcessId);
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return dir;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     private static string ResolveDataDir()
     {
         var over = Environment.GetEnvironmentVariable("ASTRA_DATA_DIR");
         if (!string.IsNullOrWhiteSpace(over)) return over;
+        if (PortableDataDir != null) return PortableDataDir;
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ASTRA");
     }
 

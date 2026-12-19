@@ -51,6 +51,8 @@ public partial class MainWindow : Window
         public bool ReaderActive { get; set; }
         // ── расширения, пароли и вкладки: состояние, привязанное к вкладке ──
         public bool IsMuted { get; set; }
+        /// <summary>На вкладке реально воспроизводится звук (WebView2 IsDocumentPlayingAudio).</summary>
+        public bool IsPlayingAudio { get; set; }
         /// <summary>Ручное «без звука» для конкретной вкладки (независимо от mute сайта).</summary>
         public bool ManualMute { get; set; }
         /// <summary>Id документ-скрипта с текущей конфигурацией защиты (cookie-баннеры, ping-маяки).</summary>
@@ -60,6 +62,7 @@ public partial class MainWindow : Window
         public string GroupId { get; set; } = "";
         public bool IsPipActive { get; set; }
         public Shapes.Path MuteIcon { get; set; } = null!;
+        public Button MuteButton { get; set; } = null!;
         public ColumnDefinition FaviconColumn { get; set; } = null!;
         public ColumnDefinition TitleColumn { get; set; } = null!;
         public ColumnDefinition ActionsColumn { get; set; } = null!;
@@ -157,6 +160,12 @@ public partial class MainWindow : Window
         StateChanged += MainWindow_StateChanged;
         IsVisibleChanged += (_, _) => UpdateBackgroundActivity();
         Closing += MainWindow_Closing;
+        try
+        {
+            if (Application.Current != null)
+                Application.Current.SessionEnding += (_, _) => { try { BeginUncancellableCloseCleanup(); } catch { } };
+        }
+        catch { }
         // В полноэкранном видео окно должно быть поверх панели задач; при потере фокуса
         // (Alt+Tab) уступаем место другим окнам и снова поднимаемся при возврате.
         Activated += (_, _) =>
@@ -261,61 +270,70 @@ public partial class MainWindow : Window
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int WM_APPCOMMAND = 0x0319;
-        if (msg == WM_APPCOMMAND)
+        // Оконная процедура вызывается из нативного кода: исключение не должно вылетать наружу.
+        try
         {
-            HandleMediaAppCommand(lParam, ref handled);
-            return IntPtr.Zero;
-        }
-        if (TaskbarCreatedMessage != 0 && msg == (int)TaskbarCreatedMessage)
-        {
-            // Проводник перезапустился — разметка полноэкранного окна сброшена, повторяем.
-            if (_isContentFullscreen)
+            const int WM_APPCOMMAND = 0x0319;
+            if (msg == WM_APPCOMMAND)
             {
-                ApplyFullscreenZOrder(true);
-                ApplyTaskbarFullscreen(true);
+                HandleMediaAppCommand(lParam, ref handled);
+                return IntPtr.Zero;
             }
-            return IntPtr.Zero;
-        }
-        const int WM_GETMINMAXINFO = 0x0024;
-        if (msg == WM_GETMINMAXINFO)
-        {
-            try
+            if (TaskbarCreatedMessage != 0 && msg == (int)TaskbarCreatedMessage)
             {
-                var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
-                var monitor = MonitorFromWindow(hwnd, 2);
-                var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-                if (GetMonitorInfo(monitor, ref info))
+                // Проводник перезапустился — разметка полноэкранного окна сброшена, повторяем.
+                if (_isContentFullscreen)
                 {
-                    if (_windowFullscreen)
+                    ApplyFullscreenZOrder(true);
+                    ApplyTaskbarFullscreen(true);
+                }
+                return IntPtr.Zero;
+            }
+            const int WM_GETMINMAXINFO = 0x0024;
+            if (msg == WM_GETMINMAXINFO)
+            {
+                try
+                {
+                    var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+                    var monitor = MonitorFromWindow(hwnd, 2);
+                    var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                    if (GetMonitorInfo(monitor, ref info))
                     {
-                        // Полноэкранное видео (HTML5 fullscreen): занимаем весь монитор, включая панель задач,
-                        // чтобы 16:9-видео заполняло экран без чёрных полос.
-                        mmi.ptMaxPosition.X = 0;
-                        mmi.ptMaxPosition.Y = 0;
-                        mmi.ptMaxSize.X = info.rcMonitor.Right - info.rcMonitor.Left;
-                        mmi.ptMaxSize.Y = info.rcMonitor.Bottom - info.rcMonitor.Top;
+                        if (_windowFullscreen)
+                        {
+                            // Полноэкранное видео (HTML5 fullscreen): занимаем весь монитор, включая панель задач,
+                            // чтобы 16:9-видео заполняло экран без чёрных полос.
+                            mmi.ptMaxPosition.X = 0;
+                            mmi.ptMaxPosition.Y = 0;
+                            mmi.ptMaxSize.X = info.rcMonitor.Right - info.rcMonitor.Left;
+                            mmi.ptMaxSize.Y = info.rcMonitor.Bottom - info.rcMonitor.Top;
+                        }
+                        else
+                        {
+                            // Обычное разворачивание — ровно в рабочую область монитора, не перекрывая панель задач.
+                            mmi.ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
+                            mmi.ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
+                            mmi.ptMaxSize.X = info.rcWork.Right - info.rcWork.Left;
+                            mmi.ptMaxSize.Y = info.rcWork.Bottom - info.rcWork.Top;
+                        }
+                        mmi.ptMinTrackSize.X = (int)MinWidth;
+                        mmi.ptMinTrackSize.Y = (int)MinHeight;
+                        Marshal.StructureToPtr(mmi, lParam, true);
+                        handled = true;
                     }
-                    else
-                    {
-                        // Обычное разворачивание — ровно в рабочую область монитора, не перекрывая панель задач.
-                        mmi.ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
-                        mmi.ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
-                        mmi.ptMaxSize.X = info.rcWork.Right - info.rcWork.Left;
-                        mmi.ptMaxSize.Y = info.rcWork.Bottom - info.rcWork.Top;
-                    }
-                    mmi.ptMinTrackSize.X = (int)MinWidth;
-                    mmi.ptMinTrackSize.Y = (int)MinHeight;
-                    Marshal.StructureToPtr(mmi, lParam, true);
-                    handled = true;
+                }
+                catch (Exception ex)
+                {
+                    App.Log("WM_GETMINMAXINFO: " + ex.Message);
                 }
             }
-            catch (Exception ex)
-            {
-                App.Log("WM_GETMINMAXINFO: " + ex.Message);
-            }
+            return IntPtr.Zero;
         }
-        return IntPtr.Zero;
+        catch (Exception ex)
+        {
+            try { App.Log("WNDPROC 0x" + msg.ToString("X") + ": " + ex.GetType().Name + ": " + ex.Message); } catch { }
+            return IntPtr.Zero;
+        }
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -419,25 +437,64 @@ public partial class MainWindow : Window
 
     private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        // «Очистка при выходе»: один раз откладываем закрытие, асинхронно удаляем выбранные данные
+        // (cookies/данные сайтов, кэш, история) и затем закрываемся окончательно.
+        if (_settings.ClearOnExit && !_closeCleanupDone && HasClearOnExitWork())
+        {
+            e.Cancel = true;
+            _isClosing = true;
+            if (!_closeCleanupStarted)
+            {
+                _closeCleanupStarted = true;
+                try { _gxTimer?.Stop(); _memTimer.Stop(); } catch { }
+                App.Log("CLEAR ON EXIT start");
+                _ = RunClearOnExitBeforeCloseAsync();
+            }
+            return;
+        }
         _isClosing = true;
+        _closeCleanupDone = true;
         SaveNotesNow();
         try { _gxTimer?.Stop(); _memTimer.Stop(); } catch { }
         PersistSession();
         foreach (var tab in _tabs.ToList())
         {
             tab.IsClosed = true;
-            try
-            {
-                if (tab.View != null)
-                {
-                    ContentHost.Children.Remove(tab.View);
-                    tab.View.Dispose();
-                }
-            }
-            catch { /* при закрытии окна это уже не важно */ }
+            try { DisposeTabView(tab.View); } catch { /* при закрытии окна это уже не важно */ }
         }
         _tabs.Clear();
         _activeTab = null;
+    }
+
+    /// <summary>
+    /// Вызов обработчика события WebView2 с перехватом исключений: ошибка не должна
+    /// вылетать обратно в нативный код WebView2 (это может привести к FailFast).
+    /// </summary>
+    private static void SafeWebViewEvent(BrowserTab tab, string name, Action action)
+    {
+        if (tab.IsClosed) return;
+        try { action(); }
+        catch (Exception ex)
+        {
+            try { App.Log("WEBVIEW EVENT " + name + ": " + ex.GetType().Name + ": " + ex.Message); } catch { }
+        }
+    }
+
+    /// <summary>Снимает WebView2 с дерева и освобождает на UI-потоке, не допуская падения финализатора.</summary>
+    private void DisposeTabView(WebView2? view)
+    {
+        if (view == null) return;
+        try { (view.Parent as Panel)?.Children.Remove(view); } catch { }
+        try { ContentHost.Children.Remove(view); } catch { }
+        try
+        {
+            view.Dispose();
+        }
+        catch (Exception ex)
+        {
+            try { App.Log("VIEW DISPOSE: " + ex.GetType().Name + ": " + ex.Message); } catch { }
+            try { GC.SuppressFinalize(view); } catch { }
+        }
     }
 
     // ───────────────────────────── тема хрома ─────────────────────────────
@@ -606,10 +663,10 @@ public partial class MainWindow : Window
         }
         if (!_suppressTabStripRefresh) RefreshTabStripOrder();
 
-        var view = new WebView2 { Visibility = Visibility.Collapsed, Focusable = true };
+        var view = new SafeWebView2 { Visibility = Visibility.Collapsed, Focusable = true };
         try { view.DefaultBackgroundColor = _settings.Theme == "light" ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : (_settings.Theme == "amoled" ? System.Drawing.Color.FromArgb(255, 0, 0, 0) : System.Drawing.Color.FromArgb(255, 14, 14, 12)); } catch { }
         tab.View = view;
-        view.GotFocus += (_, _) => OnTabViewGotFocus(tab);
+        view.GotFocus += (_, _) => SafeWebViewEvent(tab, "GotFocus", () => OnTabViewGotFocus(tab));
         ContentHost.Children.Add(view);
 
         UpdateTabVisual(tab);
@@ -635,7 +692,7 @@ public partial class MainWindow : Window
                     try { _tabs.Remove(tab); } catch { }
                     try { DetachTabVisual(tab); } catch { }
                     try { OnTabClosedForGroups(tab); } catch { }
-                    try { ContentHost.Children.Remove(view); view.Dispose(); } catch { }
+                    try { DisposeTabView(view); } catch { }
                     try { RefreshTabStripOrder(); } catch { }
                     if (ReferenceEquals(_activeTab, tab)) _activeTab = null;
                     var fallback = _tabs.FirstOrDefault(t => !t.IsClosed);
@@ -673,12 +730,12 @@ public partial class MainWindow : Window
 
         if (tab.IsClosed || _isClosing)
         {
-            try { ContentHost.Children.Remove(view); view.Dispose(); } catch { }
+            try { DisposeTabView(view); } catch { }
             return null;
         }
 
         tab.CoreReady = true;
-        try { view.ZoomFactorChanged += (_, _) => OnTabZoomFactorChanged(tab); } catch { }
+        try { view.ZoomFactorChanged += (_, _) => SafeWebViewEvent(tab, "ZoomFactorChanged", () => OnTabZoomFactorChanged(tab)); } catch { }
         try
         {
             await ConfigureCoreAsync(tab, view.CoreWebView2);
@@ -711,29 +768,34 @@ public partial class MainWindow : Window
         core.SetVirtualHostNameToFolderMapping(AddressResolver.NewTabVirtualHost, AssetFolder(), CoreWebView2HostResourceAccessKind.Allow);
 
         core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) => OnWebResourceRequested(tab, core, e);
-        core.NavigationStarting += (_, e) => OnNavigationStarting(tab, e);
-        core.SourceChanged += (_, e) => OnSourceChanged(tab, e);
-        core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
-        core.DocumentTitleChanged += (_, _) => OnDocumentTitleChanged(tab);
-        core.FaviconChanged += (_, _) => { if (!tab.IsNewTab && !tab.IsInternal) _ = TryLoadFaviconAsync(tab); };
-        core.HistoryChanged += (_, _) => OnHistoryChanged(tab);
-        core.NewWindowRequested += (_, e) => OnNewWindowRequested(tab, e);
-        core.ContainsFullScreenElementChanged += (_, _) =>
+        core.WebResourceRequested += (_, e) => SafeWebViewEvent(tab, "WebResourceRequested", () => OnWebResourceRequested(tab, core, e));
+        core.NavigationStarting += (_, e) => SafeWebViewEvent(tab, "NavigationStarting", () => OnNavigationStarting(tab, e));
+        core.SourceChanged += (_, e) => SafeWebViewEvent(tab, "SourceChanged", () => OnSourceChanged(tab, e));
+        core.NavigationCompleted += (_, e) => SafeWebViewEvent(tab, "NavigationCompleted", () => OnNavigationCompleted(tab, e));
+        core.DocumentTitleChanged += (_, _) => SafeWebViewEvent(tab, "DocumentTitleChanged", () => OnDocumentTitleChanged(tab));
+        core.FaviconChanged += (_, _) => SafeWebViewEvent(tab, "FaviconChanged", () =>
+        {
+            if (!tab.IsNewTab && !tab.IsInternal) _ = TryLoadFaviconAsync(tab);
+        });
+        core.HistoryChanged += (_, _) => SafeWebViewEvent(tab, "HistoryChanged", () => OnHistoryChanged(tab));
+        core.NewWindowRequested += (_, e) => SafeWebViewEvent(tab, "NewWindowRequested", () => OnNewWindowRequested(tab, e));
+        core.ContainsFullScreenElementChanged += (_, _) => SafeWebViewEvent(tab, "ContainsFullScreenElementChanged", () =>
         {
             if (!tab.IsClosed && ReferenceEquals(tab, _activeTab))
                 SetContentFullscreen(tab.Core.ContainsFullScreenElement);
-        };
-        core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, e);
-        core.PermissionRequested += (_, e) => OnPermissionRequested(tab, e);
-        core.ProcessFailed += (_, e) => OnCoreProcessFailed(tab, e);
-        try { core.LaunchingExternalUriScheme += (_, e) => OnLaunchingExternalUriScheme(tab, e); } catch { }
+        });
+        core.WebMessageReceived += (_, e) => SafeWebViewEvent(tab, "WebMessageReceived", () => OnWebMessageReceived(tab, e));
+        core.PermissionRequested += (_, e) => SafeWebViewEvent(tab, "PermissionRequested", () => OnPermissionRequested(tab, e));
+        core.ProcessFailed += (_, e) => SafeWebViewEvent(tab, "ProcessFailed", () => OnCoreProcessFailed(tab, e));
+        try { core.LaunchingExternalUriScheme += (_, e) => SafeWebViewEvent(tab, "LaunchingExternalUriScheme", () => OnLaunchingExternalUriScheme(tab, e)); } catch { }
 
         _downloads.Attach(core);
-        core.ContextMenuRequested += (_, e) => OnPageContextMenuRequested(tab, e);
+        core.ContextMenuRequested += (_, e) => SafeWebViewEvent(tab, "ContextMenuRequested", () => OnPageContextMenuRequested(tab, e));
         try { tab.IsMuted = core.IsMuted; } catch { }
-        core.IsMutedChanged += (_, _) => OnTabMutedChanged(tab);
-        core.FrameCreated += (_, e) => AttachTabFrame(tab, e.Frame);
+        core.IsMutedChanged += (_, _) => SafeWebViewEvent(tab, "IsMutedChanged", () => OnTabMutedChanged(tab));
+        try { tab.IsPlayingAudio = core.IsDocumentPlayingAudio; } catch { }
+        core.IsDocumentPlayingAudioChanged += (_, _) => SafeWebViewEvent(tab, "IsDocumentPlayingAudioChanged", () => OnTabAudioPlayingChanged(tab));
+        core.FrameCreated += (_, e) => SafeWebViewEvent(tab, "FrameCreated", () => AttachTabFrame(tab, e.Frame));
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.InitScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.RegionScript);
         await ApplyTabInjectionsAsync(tab);
@@ -794,6 +856,8 @@ public partial class MainWindow : Window
                 {
                     tab.Core.Resume();
                     tab.IsSuspended = false;
+                    SetTabMemoryTarget(tab, CoreWebView2MemoryUsageTargetLevel.Normal);
+                    App.Log("WAKE tab=" + tab.Id);
                     UpdateTabVisual(tab);
                     _ = ApplyForceDarkAfterNavigationAsync(tab);
                     _ = ApplyNightModeAfterNavigationAsync(tab);
@@ -817,7 +881,9 @@ public partial class MainWindow : Window
         HideTabPreview();
         SetContentFullscreen(false);
         _addressEditing = false;
-        UpdateTabsUi();
+        // Перерисовываем только две затронутые вкладки, а не все сразу — переключение плавнее.
+        if (prev != null && !prev.IsClosed) UpdateTabVisual(prev);
+        UpdateTabVisual(tab);
         UpdateAddressFromTab();
         UpdateNavButtons();
         UpdateWindowTitle();
@@ -1044,6 +1110,10 @@ public partial class MainWindow : Window
         ClearGmMenusForTab(tab);
         ClearPendingVaultOffer(tab);
         _gmOpenedTabIds.Remove(tab.Id);
+        _recoveryAttempts.Remove(tab.Id);
+        _recoveryWindowStart.Remove(tab.Id);
+        _tabPreviewTokens.Remove(tab.Id);
+        tab.IsPlayingAudio = false;
         BrowserTab? splitPartner = null;
         if (IsSplitActive && (ReferenceEquals(tab, _splitLeft) || ReferenceEquals(tab, _splitRight)))
         {
@@ -1061,11 +1131,7 @@ public partial class MainWindow : Window
         OnTabClosedForGroups(tab);
         try
         {
-            if (tab.View != null)
-            {
-                ContentHost.Children.Remove(tab.View);
-                tab.View.Dispose();
-            }
+            if (tab.View != null) DisposeTabView(tab.View);
         }
         catch (Exception ex)
         {
@@ -1709,6 +1775,26 @@ public partial class MainWindow : Window
             var v = bs.GetBoolean();
             if (_settings.BatterySaver != v) { _settings.BatterySaver = v; changed = true; }
         }
+        if (root.TryGetProperty("clearOnExit", out var ce) && (ce.ValueKind == JsonValueKind.True || ce.ValueKind == JsonValueKind.False))
+        {
+            var v = ce.GetBoolean();
+            if (_settings.ClearOnExit != v) { _settings.ClearOnExit = v; changed = true; }
+        }
+        if (root.TryGetProperty("clearOnExitSiteData", out var ces) && (ces.ValueKind == JsonValueKind.True || ces.ValueKind == JsonValueKind.False))
+        {
+            var v = ces.GetBoolean();
+            if (_settings.ClearOnExitSiteData != v) { _settings.ClearOnExitSiteData = v; changed = true; }
+        }
+        if (root.TryGetProperty("clearOnExitCache", out var cec) && (cec.ValueKind == JsonValueKind.True || cec.ValueKind == JsonValueKind.False))
+        {
+            var v = cec.GetBoolean();
+            if (_settings.ClearOnExitCache != v) { _settings.ClearOnExitCache = v; changed = true; }
+        }
+        if (root.TryGetProperty("clearOnExitHistory", out var ceh) && (ceh.ValueKind == JsonValueKind.True || ceh.ValueKind == JsonValueKind.False))
+        {
+            var v = ceh.GetBoolean();
+            if (_settings.ClearOnExitHistory != v) { _settings.ClearOnExitHistory = v; changed = true; }
+        }
         if (!changed) return;
         SettingsStore.Save(_settings);
         if (!_settings.TabPreviews || _settings.TabPreviews != oldTabPreviews) HideTabPreview();
@@ -1859,7 +1945,11 @@ public partial class MainWindow : Window
         cookieBanner = _settings.CookieBannerHiding,
         blockPings = _settings.BlockPings,
         batterySaver = _settings.BatterySaver,
-        networkLimitKbps = _settings.NetworkLimitKbps
+        networkLimitKbps = _settings.NetworkLimitKbps,
+        clearOnExit = _settings.ClearOnExit,
+        clearOnExitSiteData = _settings.ClearOnExitSiteData,
+        clearOnExitCache = _settings.ClearOnExitCache,
+        clearOnExitHistory = _settings.ClearOnExitHistory
     });
 
     private void BroadcastSettingsToNewTabs()
@@ -2018,6 +2108,15 @@ public partial class MainWindow : Window
                 break;
             case "clearData":
                 _ = HandleClearDataGxAsync(tab, root);
+                break;
+            case "siteDataRefresh":
+                _ = HandleSiteDataRefreshAsync(tab);
+                break;
+            case "clearSiteData":
+                _ = HandleClearSiteDataAsync(tab, Str("site"));
+                break;
+            case "clearAllSiteData":
+                _ = HandleClearAllSiteDataAsync(tab);
                 break;
             case "download":
                 var id = Str("id");
@@ -2408,9 +2507,9 @@ public partial class MainWindow : Window
         var texts = textsEl.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
         _ = Task.Run(async () =>
         {
-            var (ok, translated, error) = await TranslationService.TranslateAsync(texts, lang);
             try
             {
+                var (ok, translated, error) = await TranslationService.TranslateAsync(texts, lang);
                 var resultJson = JsonSerializer.Serialize(new { ok, texts = ok ? translated : Array.Empty<string>(), error });
                 _ = Dispatcher.BeginInvoke(new Action(() =>
                 {
@@ -2418,7 +2517,10 @@ public partial class MainWindow : Window
                         _ = ExecuteScriptSafe(tab, $"window.__astraTranslateResult && window.__astraTranslateResult({id}, {resultJson});");
                 }));
             }
-            catch { }
+            catch (Exception ex)
+            {
+                try { App.Log("TRANSLATE TASK: " + ex.Message); } catch { }
+            }
         });
     }
 
@@ -2898,6 +3000,8 @@ public partial class MainWindow : Window
         if (tab.IsClosed || !tab.IsSuspended || !tab.CoreReady) return;
         try { tab.Core.Resume(); } catch { }
         tab.IsSuspended = false;
+        SetTabMemoryTarget(tab, CoreWebView2MemoryUsageTargetLevel.Normal);
+        App.Log("WAKE tab=" + tab.Id + " reason=manual");
         UpdateTabVisual(tab);
         _ = ApplyForceDarkAfterNavigationAsync(tab);
         _ = ApplyNightModeAfterNavigationAsync(tab);
@@ -2965,18 +3069,36 @@ public partial class MainWindow : Window
         Grid.SetColumn(title, 1);
         grid.Children.Add(title);
 
-        var mute = new Shapes.Path
+        var muteIcon = new Shapes.Path
         {
-            Data = Geometry.Parse("M1.4,4.5 H3.6 L6.1,2.4 V9.6 L3.6,7.5 H1.4 Z M8.2,4.3 L10.9,8.1 M10.9,4.3 L8.2,8.1"),
+            Data = Geometry.Parse(TabAudioMutedGeometry),
             StrokeThickness = 1.1,
             StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, 1, 0),
-            Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center,
             IsHitTestVisible = false
         };
+        muteIcon.SetBinding(Shapes.Shape.StrokeProperty, new Binding("Foreground")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+        });
+        var mute = new Button
+        {
+            Width = 16,
+            Height = 20,
+            Margin = new Thickness(0),
+            Padding = new Thickness(0),
+            Style = (Style)FindResource("TabCloseButtonStyle"),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Focusable = false,
+            Visibility = Visibility.Collapsed,
+            Content = muteIcon
+        };
+        System.Windows.Automation.AutomationProperties.SetName(mute, "Звук вкладки");
+        mute.Click += (_, e) => { e.Handled = true; ToggleTabAudioFromIndicator(tab); };
         var close = new Button
         {
             Width = 20,
@@ -3048,7 +3170,8 @@ public partial class MainWindow : Window
         tab.FaviconGlyph = glyph;
         tab.TitleText = title;
         tab.CloseButton = close;
-        tab.MuteIcon = mute;
+        tab.MuteIcon = muteIcon;
+        tab.MuteButton = mute;
         tab.FaviconColumn = faviconColumn;
         tab.TitleColumn = titleColumn;
         tab.ActionsColumn = actionsColumn;
@@ -3209,10 +3332,30 @@ public partial class MainWindow : Window
         tab.TitleText.SetResourceReference(TextBlock.ForegroundProperty, active ? "TabTextActiveBrush" : "TabTextInactiveBrush");
         tab.CloseButton.SetResourceReference(Control.ForegroundProperty, active ? "TabTextActiveBrush" : "MutedBrush");
         tab.CloseButton.Opacity = active ? 0.9 : 0.62;
-        if (tab.MuteIcon != null)
+        if (tab.MuteButton != null)
         {
-            tab.MuteIcon.SetResourceReference(Shapes.Shape.StrokeProperty, active ? "TabTextActiveBrush" : "MutedBrush");
-            tab.MuteIcon.Visibility = tab.IsMuted ? Visibility.Visible : Visibility.Collapsed;
+            // Иконка звука: видна, когда вкладка играет звук или звук выключен; клик — вкл/выкл звук.
+            var showAudio = !tab.IsPinned && (tab.IsMuted || tab.IsPlayingAudio);
+            tab.MuteButton.Visibility = showAudio ? Visibility.Visible : Visibility.Collapsed;
+            if (showAudio)
+            {
+                var muted = tab.IsMuted;
+                var iconState = muted ? "muted" : "playing";
+                if (!string.Equals(tab.MuteIcon.Tag as string, iconState, StringComparison.Ordinal))
+                {
+                    tab.MuteIcon.Data = Geometry.Parse(muted ? TabAudioMutedGeometry : TabAudioPlayingGeometry);
+                    tab.MuteIcon.Tag = iconState;
+                }
+                tab.MuteButton.SetResourceReference(Control.ForegroundProperty, muted ? "MutedBrush" : "AccentInkBrush");
+                var audioTip = muted ? "Звук вкладки выключен · нажмите, чтобы включить" : "Звук на вкладке · нажмите, чтобы выключить";
+                tab.MuteButton.ToolTip = audioTip;
+                System.Windows.Automation.AutomationProperties.SetName(tab.MuteButton, muted ? "Включить звук вкладки" : "Выключить звук вкладки");
+                System.Windows.Automation.AutomationProperties.SetHelpText(tab.MuteButton, audioTip);
+            }
+            else
+            {
+                tab.MuteButton.ToolTip = null;
+            }
         }
 
         tab.FaviconGlyph.Text = FallbackGlyph(tab);
@@ -3232,6 +3375,8 @@ public partial class MainWindow : Window
         var tip = string.IsNullOrWhiteSpace(tab.Title) ? "Новая вкладка" : tab.Title;
         var displayUrl = AddressResolver.DisplayUrl(tab.Url);
         if (!string.IsNullOrWhiteSpace(displayUrl) && !tab.IsNewTab) tip += "\n" + displayUrl;
+        if (tab.IsMuted) tip += "\nЗвук выключен";
+        else if (tab.IsPlayingAudio) tip += "\nВоспроизводится звук";
         if (tab.IsPinned) tip += "\nЗакреплённая вкладка";
         if (group != null) tip += $"\nГруппа «{group.Name}»{(group.Collapsed ? " · свёрнута" : "")}";
         if (tab.IsPrivate) tip += "\nПриватная вкладка · история не сохраняется";

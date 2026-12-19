@@ -77,7 +77,20 @@ public partial class App : Application
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            Log("FATAL: " + args.ExceptionObject);
+        {
+            try { Log("FATAL: terminating=" + args.IsTerminating + " " + args.ExceptionObject); } catch { }
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            try { Log("UNOBSERVED TASK: " + args.Exception); } catch { }
+            try { args.SetObserved(); } catch { }
+        };
+        try
+        {
+            Log("START v1.2 portable=" + (Services.SettingsStore.IsPortable ? "1" : "0") +
+                " dataDir=" + Services.SettingsStore.DataDir);
+        }
+        catch { }
 
         try
         {

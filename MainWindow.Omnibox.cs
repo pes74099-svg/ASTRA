@@ -184,6 +184,8 @@ public partial class MainWindow
             AddQueryOmniboxItems(raw, _omniboxItems);
             _omniboxIndex = _omniboxItems.Count > 0 ? 0 : -1;
             _omniboxHasSelection = _omniboxItems.Count > 0;
+            // В журнал не пишем сам запрос (приватность) — только длину и состав подсказок.
+            App.Log("OMNIBOX qlen=" + raw.Length + " items=" + _omniboxItems.Count + " kinds=" + string.Join(",", _omniboxItems.Select(i => i.Kind)));
         }
         PresentOmnibox();
     }
@@ -324,51 +326,86 @@ public partial class MainWindow
         }
         items.AddRange(tabMatches);
 
-        var historyMatches = new List<OmniboxItem>();
+        // История и закладки: собираем все совпадения и сортируем по релевантности
+        // (совпадение в начале заголовка/домена важнее случайного вхождения), при равенстве — свежие выше.
+        var historyMatches = new List<(int Score, int Order, OmniboxItem Item)>();
         try
         {
+            var order = 0;
             foreach (var h in HistoryStore.Recent(320))
             {
+                order++;
                 if (string.IsNullOrWhiteSpace(h.Url) || seen.Contains(h.Url)) continue;
-                if (!OmniboxMatches(terms, h.Title + " " + AddressResolver.DisplayUrl(h.Url) + " " + h.Url)) continue;
+                var disp = AddressResolver.DisplayUrl(h.Url);
+                var titleText = string.IsNullOrWhiteSpace(h.Title) ? HostOf(h.Url) : h.Title;
+                if (!OmniboxMatches(terms, titleText + " " + disp + " " + h.Url)) continue;
                 seen.Add(h.Url);
-                historyMatches.Add(new OmniboxItem
+                historyMatches.Add((OmniboxScore(terms, titleText, h.Url, disp), order, new OmniboxItem
                 {
                     Kind = "history",
                     Glyph = "↺",
-                    Title = string.IsNullOrWhiteSpace(h.Title) ? HostOf(h.Url) : h.Title,
-                    Subtitle = AddressResolver.DisplayUrl(h.Url),
+                    Title = titleText,
+                    Subtitle = disp,
                     Hint = "история",
                     Url = h.Url
-                });
-                if (historyMatches.Count >= 5) break;
+                }));
             }
         }
         catch { }
-        items.AddRange(historyMatches);
+        items.AddRange(historyMatches
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Order)
+            .Take(5)
+            .Select(x => x.Item));
 
-        var bookmarkMatches = new List<OmniboxItem>();
+        var bookmarkMatches = new List<(int Score, int Order, OmniboxItem Item)>();
         try
         {
+            var order = 0;
             foreach (var b in BookmarksStore.All().AsEnumerable().Reverse())
             {
+                order++;
                 if (string.IsNullOrWhiteSpace(b.Url) || seen.Contains(b.Url)) continue;
-                if (!OmniboxMatches(terms, b.Title + " " + AddressResolver.DisplayUrl(b.Url) + " " + b.Url)) continue;
+                var disp = AddressResolver.DisplayUrl(b.Url);
+                var titleText = string.IsNullOrWhiteSpace(b.Title) ? HostOf(b.Url) : b.Title;
+                if (!OmniboxMatches(terms, titleText + " " + disp + " " + b.Url)) continue;
                 seen.Add(b.Url);
-                bookmarkMatches.Add(new OmniboxItem
+                bookmarkMatches.Add((OmniboxScore(terms, titleText, b.Url, disp), order, new OmniboxItem
                 {
                     Kind = "bookmark",
                     Glyph = "★",
-                    Title = string.IsNullOrWhiteSpace(b.Title) ? HostOf(b.Url) : b.Title,
-                    Subtitle = AddressResolver.DisplayUrl(b.Url),
+                    Title = titleText,
+                    Subtitle = disp,
                     Hint = "закладка",
                     Url = b.Url
-                });
-                if (bookmarkMatches.Count >= 4) break;
+                }));
             }
         }
         catch { }
-        items.AddRange(bookmarkMatches);
+        items.AddRange(bookmarkMatches
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Order)
+            .Take(4)
+            .Select(x => x.Item));
+    }
+
+    /// <summary>Релевантность подсказки: чем раньше совпадение в заголовке/домене, тем выше балл.</summary>
+    private static int OmniboxScore(string[] terms, string title, string url, string display)
+    {
+        var t = (title ?? "").ToLowerInvariant();
+        var u = (url ?? "").ToLowerInvariant();
+        var d = (display ?? "").ToLowerInvariant();
+        var score = 0;
+        foreach (var term in terms)
+        {
+            if (t.StartsWith(term, StringComparison.Ordinal)) score += 40;
+            else if (t.Contains(" " + term, StringComparison.Ordinal)) score += 28;
+            else if (t.Contains(term, StringComparison.Ordinal)) score += 14;
+            if (d.StartsWith(term, StringComparison.Ordinal)) score += 30;
+            else if (d.Contains(term, StringComparison.Ordinal)) score += 10;
+            else if (u.Contains(term, StringComparison.Ordinal)) score += 4;
+        }
+        return score;
     }
 
     private static bool OmniboxMatches(string[] terms, string haystack)

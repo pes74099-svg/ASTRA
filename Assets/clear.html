@@ -71,6 +71,35 @@
     color: #f0c9bf;
   }
   .note { margin-top: 16px; color: var(--faint); font-size: 11.5px; }
+
+  /* Менеджер данных сайтов */
+  .section { margin-top: 34px; }
+  .h2 { margin: 0 0 6px; font-size: 19px; font-weight: 500; letter-spacing: -.01em; }
+  .sub2 { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  .site-toolbar { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .search {
+    flex: 1; min-width: 190px; height: 36px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    font: inherit; font-size: 12.5px; outline: none;
+    transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+  }
+  .search::placeholder { color: var(--faint); }
+  .search:focus { border-color: var(--line-strong); background: var(--surface-2); }
+  .site-card { padding: 0; }
+  .site-row {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .site-row:last-child { border-bottom: 0; }
+  .site-row:hover { background: var(--surface); }
+  .site-name {
+    flex: 1; min-width: 0; color: var(--text); font-size: 13px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .site-meta { color: var(--muted); font-size: 11.5px; white-space: nowrap; margin-right: 4px; }
+  .btn-sm { height: 30px; padding: 0 11px; font-size: 12px; border-radius: 7px; }
+  .site-empty { padding: 18px 16px; color: var(--muted); font-size: 12.5px; }
+  .site-error { margin-top: 8px; color: #e58f7f; font-size: 12px; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
   }
@@ -117,16 +146,41 @@
     <button class="btn btn-danger" id="go" type="button">Очистить выбранное</button>
   </div>
   <div class="note">Cookies и данные сайтов очищаются во всех вкладках — сайты попросят войти заново. Скачанные файлы остаются на диске.</div>
+
+  <section class="section" aria-labelledby="sitesTitle">
+    <h2 class="h2" id="sitesTitle">Данные сайтов</h2>
+    <div class="sub2">Cookies, локальное хранилище и кэш по каждому сайту. Можно удалить данные одного сайта или сразу всех.</div>
+    <div class="site-toolbar">
+      <input class="search" id="siteSearch" type="search" placeholder="Поиск по сайтам" autocomplete="off" spellcheck="false" aria-label="Поиск по сайтам">
+      <button class="btn btn-danger" id="clearAllSites" type="button">Очистить все данные сайтов</button>
+    </div>
+    <div class="card site-card" id="siteCard">
+      <div class="site-empty" id="siteEmpty">Загрузка списка сайтов…</div>
+      <div id="siteList"></div>
+    </div>
+    <div class="site-error" id="siteError" hidden></div>
+  </section>
 </div>
 <script>
 (function () {
   "use strict";
   var HAS_HOST = !!(window.chrome && window.chrome.webview && window.chrome.webview.postMessage);
   var KEYS = ["history", "downloads", "reading", "cache", "site"];
-  var state = { counts: { history: 0, downloads: 0, reading: 0 }, busy: false, armed: false, armTimer: 0 };
+  var state = {
+    counts: { history: 0, downloads: 0, reading: 0 },
+    busy: false, armed: false, armTimer: 0,
+    sites: [], sitesLoaded: false, cookiesTotal: 0, sitesError: "",
+    pendingSite: "", pendingAll: false,
+    siteArmKey: "", siteArmTimer: 0, armAll: false, armAllTimer: 0
+  };
   var goBtn = document.getElementById("go");
   var statusEl = document.getElementById("status");
   var statsEl = document.getElementById("stats");
+  var siteListEl = document.getElementById("siteList");
+  var siteEmptyEl = document.getElementById("siteEmpty");
+  var siteErrorEl = document.getElementById("siteError");
+  var siteSearchEl = document.getElementById("siteSearch");
+  var clearAllBtn = document.getElementById("clearAllSites");
   function $(id) { return document.getElementById(id); }
   function post(msg) {
     if (HAS_HOST) { try { window.chrome.webview.postMessage(msg); } catch (e) {} }
@@ -146,7 +200,7 @@
     $("m_downloads").textContent = "Список файлов в разделе «Загрузки» · записей: " + c.downloads + " · сами файлы останутся на диске";
     $("m_reading").textContent = "Сохранённые страницы на потом · страниц: " + c.reading;
     statsEl.textContent = "";
-    [["История", c.history], ["Загрузки", c.downloads], ["Чтение", c.reading]].forEach(function (pair) {
+    [["История", c.history], ["Загрузки", c.downloads], ["Чтение", c.reading], ["Cookies", state.cookiesTotal], ["Сайты", state.sites.length]].forEach(function (pair) {
       var s = document.createElement("span");
       s.appendChild(document.createTextNode(pair[0] + ": "));
       var b = document.createElement("b");
@@ -196,20 +250,157 @@
     setStatus("Очищаю выбранные данные…", "");
     post({ type: "internalAction", action: "clearData", kinds: sel });
   });
+
+  /* ───────────── менеджер данных сайтов ───────────── */
+  function disarmSite() {
+    if (state.siteArmTimer) { clearTimeout(state.siteArmTimer); state.siteArmTimer = 0; }
+    state.siteArmKey = "";
+  }
+  function disarmAllSites() {
+    if (state.armAllTimer) { clearTimeout(state.armAllTimer); state.armAllTimer = 0; }
+    state.armAll = false;
+  }
+  function syncClearAllUi() {
+    if (!clearAllBtn) return;
+    if (state.pendingAll) {
+      clearAllBtn.disabled = true;
+      clearAllBtn.classList.remove("armed");
+      clearAllBtn.textContent = "Очищаю…";
+      return;
+    }
+    clearAllBtn.disabled = state.busy || !!state.pendingSite;
+    if (state.armAll) {
+      clearAllBtn.classList.add("armed");
+      clearAllBtn.textContent = "Точно очистить всё?";
+    } else {
+      clearAllBtn.classList.remove("armed");
+      clearAllBtn.textContent = "Очистить все данные сайтов";
+    }
+  }
+  function renderSites() {
+    if (!siteListEl || !siteEmptyEl) return;
+    var q = (siteSearchEl && siteSearchEl.value ? siteSearchEl.value : "").trim().toLowerCase();
+    var list = state.sites.filter(function (s) { return !q || s.site.indexOf(q) !== -1; });
+    siteListEl.textContent = "";
+    var emptyText = "";
+    if (!state.sitesLoaded) emptyText = "Загрузка списка сайтов…";
+    else if (state.sites.length === 0) emptyText = "Сохранённых cookies и данных сайтов не найдено";
+    else if (list.length === 0) emptyText = "Ничего не найдено по запросу";
+    siteEmptyEl.hidden = !emptyText;
+    siteEmptyEl.textContent = emptyText;
+    list.forEach(function (s) {
+      var row = document.createElement("div");
+      row.className = "site-row";
+      row.setAttribute("data-site", s.site);
+      var name = document.createElement("span");
+      name.className = "site-name";
+      name.textContent = s.site;
+      name.title = s.site;
+      row.appendChild(name);
+      var meta = document.createElement("span");
+      meta.className = "site-meta";
+      meta.textContent = s.cookies + " cookies";
+      row.appendChild(meta);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-sm";
+      btn.setAttribute("data-site", s.site);
+      var isPending = state.pendingSite === s.site;
+      if (isPending) {
+        btn.disabled = true;
+        btn.textContent = "Очищаю…";
+      } else if (state.siteArmKey === s.site) {
+        btn.classList.add("btn-danger", "armed");
+        btn.textContent = "Точно?";
+      } else {
+        btn.classList.add("btn-danger");
+        btn.textContent = "Очистить";
+      }
+      btn.disabled = state.busy || state.pendingAll || isPending;
+      btn.addEventListener("click", function () {
+        if (state.busy || state.pendingAll || state.pendingSite) return;
+        if (state.siteArmKey !== s.site) {
+          disarm();
+          disarmAllSites();
+          state.siteArmKey = s.site;
+          if (state.siteArmTimer) clearTimeout(state.siteArmTimer);
+          state.siteArmTimer = setTimeout(function () { state.siteArmKey = ""; state.siteArmTimer = 0; renderSites(); }, 4500);
+          setStatus("Нажмите «Точно?», чтобы удалить данные сайта " + s.site, "");
+          renderSites();
+          return;
+        }
+        disarmSite();
+        state.pendingSite = s.site;
+        setStatus("Очищаю данные сайта " + s.site + "…", "");
+        post({ type: "internalAction", action: "clearSiteData", site: s.site });
+        renderSites();
+      });
+      row.appendChild(btn);
+      siteListEl.appendChild(row);
+    });
+    if (siteErrorEl) {
+      if (state.sitesError) {
+        siteErrorEl.hidden = false;
+        siteErrorEl.textContent = "Не удалось получить список сайтов: " + state.sitesError;
+      } else {
+        siteErrorEl.hidden = true;
+        siteErrorEl.textContent = "";
+      }
+    }
+    syncClearAllUi();
+  }
+  if (siteSearchEl) siteSearchEl.addEventListener("input", function () { renderSites(); });
+  if (clearAllBtn) clearAllBtn.addEventListener("click", function () {
+    if (state.busy || state.pendingAll || state.pendingSite) return;
+    if (!state.armAll) {
+      disarm();
+      disarmSite();
+      state.armAll = true;
+      if (state.armAllTimer) clearTimeout(state.armAllTimer);
+      state.armAllTimer = setTimeout(function () { state.armAll = false; state.armAllTimer = 0; renderSites(); }, 4500);
+      setStatus("Нажмите кнопку ещё раз, чтобы подтвердить очистку всех данных сайтов", "");
+      renderSites();
+      return;
+    }
+    disarmAllSites();
+    state.pendingAll = true;
+    setStatus("Очищаю cookies и данные сайтов…", "");
+    post({ type: "internalAction", action: "clearAllSiteData" });
+    renderSites();
+  });
+
   window.__astraInternal = function (payload) {
     if (!payload || (payload.view && payload.view !== "clear")) return;
     if (typeof payload.history === "number") state.counts.history = payload.history;
     if (typeof payload.downloads === "number") state.counts.downloads = payload.downloads;
     if (typeof payload.reading === "number") state.counts.reading = payload.reading;
+    if (Array.isArray(payload.sites)) {
+      state.sites = payload.sites
+        .filter(function (x) { return x && typeof x.site === "string" && x.site.length > 0; })
+        .map(function (x) { return { site: x.site, cookies: Number(x.cookies) || 0 }; });
+      state.sitesLoaded = true;
+      state.cookiesTotal = typeof payload.cookiesTotal === "number" ? payload.cookiesTotal : state.sites.reduce(function (a, x) { return a + x.cookies; }, 0);
+      state.sitesError = typeof payload.sitesError === "string" ? payload.sitesError : "";
+      if (state.pendingSite && !state.sites.some(function (x) { return x.site === state.pendingSite; }) && !payload.done) {
+        state.pendingSite = "";
+      }
+    }
     refreshTexts();
+    renderSites();
     if (Object.prototype.hasOwnProperty.call(payload, "done")) {
       state.busy = false;
+      state.pendingSite = "";
+      state.pendingAll = false;
+      disarmSite();
+      disarmAllSites();
       goBtn.disabled = false;
       goBtn.textContent = "Очистить выбранное";
       setStatus(String(payload.done || ""), payload.doneOk === false ? "err" : "ok");
+      renderSites();
     }
   };
   refreshTexts();
+  renderSites();
   if (HAS_HOST) {
     try { window.chrome.webview.postMessage({ type: "internalReady", view: "clear" }); } catch (e) {}
   }
