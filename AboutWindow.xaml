@@ -31,7 +31,7 @@
       </StackPanel>
 
       <Grid Grid.Row="2">
-        <TextBlock Text="ASTRA 1.0" FontSize="11" Foreground="#666055" VerticalAlignment="Center"/>
+        <TextBlock Text="ASTRA 1.1" FontSize="11" Foreground="#666055" VerticalAlignment="Center"/>
         <Button Content="Закрыть" HorizontalAlignment="Right" Width="92" Height="34" Click="Close_Click"
                 Background="#211f1b" Foreground="#f0ede6" BorderBrush="#34302a" BorderThickness="1" Cursor="Hand" Focusable="False">
           <Button.Template>

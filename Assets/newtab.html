@@ -980,6 +980,54 @@
       </div>
     </section>
 
+    <section class="set-group" aria-labelledby="setPrivacy">
+      <div class="set-title" id="setPrivacy">Защита и сеть</div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Только HTTPS</span>
+          <small>Переводит http-адреса сайтов на защищённое соединение (локальные адреса не затрагиваются)</small>
+        </div>
+        <button class="switch" id="httpsOnlyToggle" type="button" role="switch" aria-checked="false" aria-label="Только HTTPS"><span></span></button>
+      </div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Сигналы конфиденциальности</span>
+          <small>Передавать сайтам Global Privacy Control (Sec-GPC) и Do Not Track</small>
+        </div>
+        <button class="switch" id="privacySignalsToggle" type="button" role="switch" aria-checked="true" aria-label="Сигналы конфиденциальности"><span></span></button>
+      </div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Скрывать баннеры cookie</span>
+          <small>Убирает всплывающие окна согласий и разблокирует прокрутку страницы</small>
+        </div>
+        <button class="switch" id="cookieBannerToggle" type="button" role="switch" aria-checked="true" aria-label="Скрывать баннеры cookie"><span></span></button>
+      </div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Блокировать ping-маяки</span>
+          <small>Не отправляет фоновые ping-запросы ссылок и navigator.sendBeacon</small>
+        </div>
+        <button class="switch" id="blockPingsToggle" type="button" role="switch" aria-checked="false" aria-label="Блокировать ping-маяки"><span></span></button>
+      </div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Энергосбережение</span>
+          <small>Меньше анимаций на страницах и спокойная новая вкладка</small>
+        </div>
+        <button class="switch" id="batterySaverToggle" type="button" role="switch" aria-checked="false" aria-label="Энергосбережение"><span></span></button>
+      </div>
+      <div class="opt">
+        <span class="opt-label" id="netLimitLabelOpt">Лимитер скорости сети</span>
+        <div class="seg" id="netLimitSeg" role="group" aria-labelledby="netLimitLabelOpt">
+          <button type="button" data-netlimit="0">Выкл</button>
+          <button type="button" data-netlimit="1024">1 МБ/с</button>
+          <button type="button" data-netlimit="512">512 КБ/с</button>
+          <button type="button" data-netlimit="256">256 КБ/с</button>
+        </div>
+      </div>
+    </section>
+
     <section class="set-group" aria-labelledby="setTiles">
       <div class="set-title" id="setTiles">Ярлыки</div>
       <div class="opt opt-row">
@@ -991,7 +1039,7 @@
       </div>
     </section>
   </div>
-  <footer class="drawer-foot">ASTRA 1.0 · новая вкладка</footer>
+  <footer class="drawer-foot">ASTRA 1.1 · новая вкладка</footer>
 </aside>
 
 <div class="modal-scrim" id="modalScrim"></div>
@@ -1102,6 +1150,11 @@
   function normalizeBookmarksBar(v) {
     return (v === "always" || v === "never") ? v : "newtab";
   }
+  function normalizeNetLimit(v) {
+    const n = Number(v);
+    if (!isFinite(n) || n <= 0) return 0;
+    return Math.min(102400, Math.round(n));
+  }
 
   const saved = readLS(LS_SETTINGS, {});
   const state = {
@@ -1115,7 +1168,13 @@
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
     autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? 15 : saved.autoSleep),
-    bookmarksBar: normalizeBookmarksBar(saved.bookmarksBar)
+    bookmarksBar: normalizeBookmarksBar(saved.bookmarksBar),
+    httpsOnly: normalizeSwitch(saved.httpsOnly, false),
+    privacySignals: normalizeSwitch(saved.privacySignals, true),
+    cookieBanner: normalizeSwitch(saved.cookieBanner, true),
+    blockPings: normalizeSwitch(saved.blockPings, false),
+    batterySaver: normalizeSwitch(saved.batterySaver, false),
+    netLimit: normalizeNetLimit(saved.netLimit)
   };
   window.__astraState = state;
 
@@ -1159,6 +1218,16 @@
     setSwitch("tabPreviewsToggle", state.tabPreviews);
     setSwitch("nightModeToggle", state.nightMode);
     setSwitch("forceDarkToggle", state.forceDark);
+    setSwitch("httpsOnlyToggle", state.httpsOnly);
+    setSwitch("privacySignalsToggle", state.privacySignals);
+    setSwitch("cookieBannerToggle", state.cookieBanner);
+    setSwitch("blockPingsToggle", state.blockPings);
+    setSwitch("batterySaverToggle", state.batterySaver);
+    document.querySelectorAll("#netLimitSeg button").forEach(function (b) {
+      const on = Number(b.dataset.netlimit) === state.netLimit;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     document.querySelectorAll("#sleepSeg button").forEach(function (b) {
       const on = Number(b.dataset.sleep) === state.autoSleep;
       b.classList.toggle("active", on);
@@ -1186,7 +1255,13 @@
         nightMode: state.nightMode,
         forceDark: state.forceDark,
         autoSleepMinutes: state.autoSleep,
-        bookmarksBarMode: state.bookmarksBar
+        bookmarksBarMode: state.bookmarksBar,
+        httpsOnly: state.httpsOnly,
+        privacySignals: state.privacySignals,
+        cookieBanner: state.cookieBanner,
+        blockPings: state.blockPings,
+        batterySaver: state.batterySaver,
+        networkLimitKbps: state.netLimit
       });
     }
   }
@@ -1202,6 +1277,12 @@
     if (patch.forceDark !== undefined) state.forceDark = normalizeSwitch(patch.forceDark, false);
     if (patch.autoSleepMinutes !== undefined) state.autoSleep = normalizeAutoSleep(patch.autoSleepMinutes);
     if (patch.bookmarksBarMode !== undefined) state.bookmarksBar = normalizeBookmarksBar(patch.bookmarksBarMode);
+    if (patch.httpsOnly !== undefined) state.httpsOnly = normalizeSwitch(patch.httpsOnly, false);
+    if (patch.privacySignals !== undefined) state.privacySignals = normalizeSwitch(patch.privacySignals, true);
+    if (patch.cookieBanner !== undefined) state.cookieBanner = normalizeSwitch(patch.cookieBanner, true);
+    if (patch.blockPings !== undefined) state.blockPings = normalizeSwitch(patch.blockPings, false);
+    if (patch.batterySaver !== undefined) state.batterySaver = normalizeSwitch(patch.batterySaver, false);
+    if (patch.networkLimitKbps !== undefined) state.netLimit = normalizeNetLimit(patch.networkLimitKbps);
     applyThemeToDom();
     if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
     if (window.__astraSetSnow) window.__astraSetSnow(state.snow);
@@ -1706,10 +1787,20 @@
     ["verticalTabsToggle", function () { setSettings({ verticalTabs: !state.verticalTabs }); }],
     ["tabPreviewsToggle", function () { setSettings({ tabPreviews: !state.tabPreviews }); }],
     ["nightModeToggle", function () { setSettings({ nightMode: !state.nightMode }); }],
-    ["forceDarkToggle", function () { setSettings({ forceDark: !state.forceDark }); }]
+    ["forceDarkToggle", function () { setSettings({ forceDark: !state.forceDark }); }],
+    ["httpsOnlyToggle", function () { setSettings({ httpsOnly: !state.httpsOnly }); }],
+    ["privacySignalsToggle", function () { setSettings({ privacySignals: !state.privacySignals }); }],
+    ["cookieBannerToggle", function () { setSettings({ cookieBanner: !state.cookieBanner }); }],
+    ["blockPingsToggle", function () { setSettings({ blockPings: !state.blockPings }); }],
+    ["batterySaverToggle", function () { setSettings({ batterySaver: !state.batterySaver }); }]
   ].forEach(function (pair) {
     const el = document.getElementById(pair[0]);
     if (el) el.addEventListener("click", pair[1]);
+  });
+  const netLimitSeg = document.getElementById("netLimitSeg");
+  if (netLimitSeg) netLimitSeg.addEventListener("click", function (e) {
+    const b = e.target.closest("button[data-netlimit]");
+    if (b) setSettings({ networkLimitKbps: Number(b.dataset.netlimit) });
   });
   const sleepSeg = document.getElementById("sleepSeg");
   if (sleepSeg) sleepSeg.addEventListener("click", function (e) {
@@ -1764,7 +1855,7 @@
     let userAnim = state.anim !== false;
     let paused = false;
     function isReduced() {
-      return !userAnim || !!(mq && mq.matches) || body.classList.contains("noanim");
+      return state.batterySaver === true || !userAnim || !!(mq && mq.matches) || body.classList.contains("noanim");
     }
 
     // Плавное появление блоков новой вкладки.

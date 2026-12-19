@@ -425,7 +425,7 @@ public partial class MainWindow
 
     private bool ShouldPauseNewTabParticles(BrowserTab tab)
     {
-        return WindowState == WindowState.Minimized || !IsVisible || _backgroundThrottled || !IsTabVisibleForParticles(tab);
+        return _settings.BatterySaver || WindowState == WindowState.Minimized || !IsVisible || _backgroundThrottled || !IsTabVisibleForParticles(tab);
     }
 
     private void MaybeRunHousekeeping()

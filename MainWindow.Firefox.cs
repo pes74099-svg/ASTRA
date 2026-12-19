@@ -119,6 +119,7 @@ public partial class MainWindow
         var added = ReadingListStore.Toggle(tab.Url, string.IsNullOrWhiteSpace(tab.Title) ? tab.Url : tab.Title);
         ShowPageToast(tab, added ? "Добавлено в список для чтения" : "Удалено из списка для чтения");
         UpdateReadingUi();
+        UpdateToolbarButtons();
         _ = PushReadingListToAllAsync();
     }
 
@@ -159,6 +160,7 @@ public partial class MainWindow
                 if (item == null) break;
                 ReadingListStore.SetRead(id, true);
                 _ = PushReadingListToAllAsync();
+                UpdateToolbarButtons();
                 var url = AddressResolver.ResolveExternal(item.Url, NewTabUrl());
                 if (url != null)
                 {
@@ -177,6 +179,7 @@ public partial class MainWindow
                 ReadingListStore.Remove(id);
                 _ = PushReadingListToAllAsync();
                 UpdateReadingUi();
+                UpdateToolbarButtons();
                 break;
         }
     }
@@ -287,6 +290,29 @@ public partial class MainWindow
     {
         MenuPopup.IsOpen = false;
         _ = SavePagePdfAsync();
+    }
+
+    private void MenuPrint_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        PrintActivePage();
+    }
+
+    /// <summary>Печать текущей страницы системным/встроенным диалогом WebView2 (Ctrl+P).</summary>
+    private void PrintActivePage()
+    {
+        var tab = _activeTab;
+        if (tab == null || tab.IsClosed || !tab.CoreReady) return;
+        try
+        {
+            App.Log("PRINT page tab=" + tab.Id + " url=" + tab.Url);
+            tab.Core.ShowPrintUI(Microsoft.Web.WebView2.Core.CoreWebView2PrintDialogKind.Browser);
+        }
+        catch (Exception ex)
+        {
+            App.Log("PRINT: " + ex.Message);
+            if (!tab.IsClosed && ReferenceEquals(tab, _activeTab)) ShowPageToast(tab, "Не удалось открыть диалог печати");
+        }
     }
 
     private async Task CapturePageScreenshotAsync()

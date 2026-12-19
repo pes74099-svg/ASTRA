@@ -227,17 +227,9 @@ public partial class MainWindow
 
     private void SetTabMuted(BrowserTab tab, bool mute)
     {
-        if (tab.IsClosed || !tab.CoreReady) return;
-        try
-        {
-            tab.Core.IsMuted = mute;
-            tab.IsMuted = tab.Core.IsMuted;
-            UpdateTabVisual(tab);
-        }
-        catch (Exception ex)
-        {
-            App.Log("TAB MUTE: " + ex.Message);
-        }
+        if (tab.IsClosed) return;
+        tab.ManualMute = mute;
+        ApplyTabMute(tab);
     }
 
     // ───────────────────────────── контекстное меню вкладки ─────────────────────────────
@@ -334,8 +326,14 @@ public partial class MainWindow
 
         if (tab.CoreReady)
         {
-            var muted = tab.IsMuted;
-            AddTabContextItem(muted ? "♪" : "♪", muted ? "Включить звук" : "Выключить звук", "", () => SetTabMuted(tab, !muted));
+            var manual = tab.ManualMute;
+            AddTabContextItem("♪", manual ? "Включить звук вкладки" : "Выключить звук вкладки", "", () => SetTabMuted(tab, !manual));
+            var siteHost = HostOfUrl(tab.Url);
+            if (siteHost.Length > 0)
+            {
+                var siteMuted = IsSiteMuted(tab.Url);
+                AddTabContextItem("♪", siteMuted ? "Включить звук на сайте" : "Выключить звук на сайте", siteHost, () => ToggleSiteMuteForTab(tab));
+            }
         }
 
         AppendTabGroupMenuItems(tab);

@@ -22,7 +22,7 @@ public partial class AboutWindow : Window
         catch { }
 
         DetailsText.Text =
-            "Версия 1.0 · C# / .NET 8 · WPF · WebView2\n" +
+            "Версия 1.1 · C# / .NET 8 · WPF · WebView2\n" +
             $"WebView2 Runtime: {runtime}\n" +
             "Профиль: %APPDATA%\\ASTRA\n" +
             "Звёздное поле и ASCII-глаз работают локально, без внешних библиотек и CDN.";

@@ -51,6 +51,10 @@ public partial class MainWindow : Window
         public bool ReaderActive { get; set; }
         // ── расширения, пароли и вкладки: состояние, привязанное к вкладке ──
         public bool IsMuted { get; set; }
+        /// <summary>Ручное «без звука» для конкретной вкладки (независимо от mute сайта).</summary>
+        public bool ManualMute { get; set; }
+        /// <summary>Id документ-скрипта с текущей конфигурацией защиты (cookie-баннеры, ping-маяки).</summary>
+        public string? PrivacyConfigScriptId { get; set; }
         public bool IsPinned { get; set; }
         /// <summary>Id группы вкладок («острова»); пустая строка — вкладка вне группы.</summary>
         public string GroupId { get; set; } = "";
@@ -146,6 +150,7 @@ public partial class MainWindow : Window
         InitPageContextMenu();
         InitTabGroups();
         InitTabPreviews();
+        InitPrivacyFeatures();
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -732,6 +737,8 @@ public partial class MainWindow : Window
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.InitScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.RegionScript);
         await ApplyTabInjectionsAsync(tab);
+        await InitCorePrivacyAsync(tab);
+        ApplyTabMute(tab);
     }
 
     private void NavigateTab(BrowserTab tab, string url)
@@ -1123,6 +1130,45 @@ public partial class MainWindow : Window
         {
             var uriText = e.Request.Uri;
             if (!Uri.TryCreate(uriText, UriKind.Absolute, out var uri)) return;
+            if (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            {
+                // Страховка «только HTTPS» на сетевом уровне: если http-документ всё же успел
+                // дойти до сетевого слоя (например, при навигации через CDP), возвращаем 307
+                // на https до отправки запроса — открытый http-запрос не уходит с машины.
+                if (uri.Scheme == Uri.UriSchemeHttp && e.ResourceContext == CoreWebView2WebResourceContext.Document &&
+                    _settings.HttpsOnly && TryBuildHttpsOnlyUpgrade(uriText, out var httpsNetUrl))
+                {
+                    try
+                    {
+                        App.Log("HTTPS-ONLY net-redirect " + uriText + " -> " + httpsNetUrl);
+                        e.Response = core.Environment.CreateWebResourceResponse(
+                            new MemoryStream(Array.Empty<byte>()), 307, "Temporary Redirect",
+                            "Location: " + httpsNetUrl + "\r\nCache-Control: no-store");
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        App.Log("HTTPS-ONLY NET: " + ex.Message);
+                    }
+                }
+                // Сигналы конфиденциальности (Firefox / Helium): Global Privacy Control и Do Not Track.
+                if (_settings.PrivacySignals)
+                {
+                    try
+                    {
+                        e.Request.Headers.SetHeader("Sec-GPC", "1");
+                        e.Request.Headers.SetHeader("DNT", "1");
+                    }
+                    catch (Exception ex)
+                    {
+                        if (!_privacyHeaderErrorLogged)
+                        {
+                            _privacyHeaderErrorLogged = true;
+                            App.Log("PRIVACY HEADERS: " + ex.Message);
+                        }
+                    }
+                }
+            }
             if (!AdblockEngine.ShouldBlock(uri, e.ResourceContext)) return;
 
             tab.BlockedCount++;
@@ -1142,6 +1188,14 @@ public partial class MainWindow : Window
     private void OnNavigationStarting(BrowserTab tab, CoreWebView2NavigationStartingEventArgs e)
     {
         if (tab.IsClosed) return;
+        // Firefox-подобный режим «только HTTPS»: http-переходы на внешние хосты поднимаются до https.
+        // Сначала отменяем исходный переход, и только потом логируем/показываем уведомление.
+        if (TryGetHttpsOnlyUpgrade(e.Uri, out var httpsOnlyUrl))
+        {
+            e.Cancel = true;
+            CompleteHttpsOnlyUpgrade(tab, e.Uri, httpsOnlyUrl);
+            return;
+        }
         ClearGmMenusForTab(tab);
         if (TabContextPopup.IsOpen) TabContextPopup.IsOpen = false;
         tab.IsLoading = true;
@@ -1151,6 +1205,7 @@ public partial class MainWindow : Window
             tab.IsNewTab = IsNewTabUrl(e.Uri);
             tab.IsInternal = AddressResolver.IsInternalUri(e.Uri);
         }
+        ApplyTabMute(tab);
         tab.DetectedLang = "";
         tab.TranslateLang = "";
         tab.TranslateBusy = false;
@@ -1201,6 +1256,7 @@ public partial class MainWindow : Window
                 tab.Url = src;
                 tab.IsNewTab = IsNewTabUrl(src);
                 tab.IsInternal = AddressResolver.IsInternalUri(src);
+                ApplyTabMute(tab);
             }
         }
         catch { }
@@ -1227,6 +1283,7 @@ public partial class MainWindow : Window
             }
         }
         catch { }
+        ApplyTabMute(tab);
 
         if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
             App.Log($"NAV COMPLETE FAIL tab={tab.Id} status={e.WebErrorStatus}");
@@ -1537,6 +1594,10 @@ public partial class MainWindow : Window
         var oldForceDark = _settings.ForceDarkPages;
         var oldBookmarksMode = _settings.BookmarksBarMode;
         var oldTabPreviews = _settings.TabPreviews;
+        var oldCookieBanner = _settings.CookieBannerHiding;
+        var oldBlockPings = _settings.BlockPings;
+        var oldNetLimit = _settings.NetworkLimitKbps;
+        var oldBatterySaver = _settings.BatterySaver;
         if (root.TryGetProperty("theme", out var th) && th.ValueKind == JsonValueKind.String)
         {
             var v = th.GetString();
@@ -1618,6 +1679,36 @@ public partial class MainWindow : Window
             var v = tp.GetBoolean();
             if (_settings.TabPreviews != v) { _settings.TabPreviews = v; changed = true; }
         }
+        if (root.TryGetProperty("httpsOnly", out var ho) && (ho.ValueKind == JsonValueKind.True || ho.ValueKind == JsonValueKind.False))
+        {
+            var v = ho.GetBoolean();
+            if (_settings.HttpsOnly != v) { _settings.HttpsOnly = v; changed = true; }
+        }
+        if (root.TryGetProperty("privacySignals", out var pv) && (pv.ValueKind == JsonValueKind.True || pv.ValueKind == JsonValueKind.False))
+        {
+            var v = pv.GetBoolean();
+            if (_settings.PrivacySignals != v) { _settings.PrivacySignals = v; changed = true; }
+        }
+        if (root.TryGetProperty("cookieBanner", out var cb) && (cb.ValueKind == JsonValueKind.True || cb.ValueKind == JsonValueKind.False))
+        {
+            var v = cb.GetBoolean();
+            if (_settings.CookieBannerHiding != v) { _settings.CookieBannerHiding = v; changed = true; }
+        }
+        if (root.TryGetProperty("blockPings", out var bp) && (bp.ValueKind == JsonValueKind.True || bp.ValueKind == JsonValueKind.False))
+        {
+            var v = bp.GetBoolean();
+            if (_settings.BlockPings != v) { _settings.BlockPings = v; changed = true; }
+        }
+        if (root.TryGetProperty("networkLimitKbps", out var nl) && nl.ValueKind == JsonValueKind.Number && nl.TryGetInt32(out var netVal))
+        {
+            netVal = Math.Clamp(netVal, 0, 102400);
+            if (_settings.NetworkLimitKbps != netVal) { _settings.NetworkLimitKbps = netVal; changed = true; }
+        }
+        if (root.TryGetProperty("batterySaver", out var bs) && (bs.ValueKind == JsonValueKind.True || bs.ValueKind == JsonValueKind.False))
+        {
+            var v = bs.GetBoolean();
+            if (_settings.BatterySaver != v) { _settings.BatterySaver = v; changed = true; }
+        }
         if (!changed) return;
         SettingsStore.Save(_settings);
         if (!_settings.TabPreviews || _settings.TabPreviews != oldTabPreviews) HideTabPreview();
@@ -1634,6 +1725,7 @@ public partial class MainWindow : Window
             foreach (var tab in _tabs.ToList())
                 _ = ApplyNightModeAfterNavigationAsync(tab);
         }
+        ApplyPrivacySideEffects(oldCookieBanner, oldBlockPings, oldNetLimit, oldBatterySaver);
         ApplyChromeTheme();
         BroadcastSettingsToNewTabs();
     }
@@ -1687,6 +1779,15 @@ public partial class MainWindow : Window
             case "cleardata":
                 _ = CreateTabAsync(InternalUrl("clear"), activate: true);
                 break;
+            case "print":
+                PrintActivePage();
+                break;
+            case "hardreload":
+                _ = HardReloadActiveTabAsync();
+                break;
+            case "fullscreen":
+                ToggleFullscreenMode();
+                break;
             case "savepage":
                 _ = SavePageMhtmlAsync();
                 break;
@@ -1729,6 +1830,15 @@ public partial class MainWindow : Window
             case "readaloud":
                 OpenReadAloudPopup();
                 break;
+            case "mutesite":
+                if (_activeTab != null && !_activeTab.IsClosed) ToggleSiteMuteForTab(_activeTab);
+                break;
+            case "togglesplit":
+                ToggleSplitScreen();
+                break;
+            case "togglenotes":
+                ToggleNotesPanel();
+                break;
         }
     }
 
@@ -1743,7 +1853,13 @@ public partial class MainWindow : Window
         forceDark = _settings.ForceDarkPages,
         autoSleepMinutes = _settings.AutoSleepMinutes,
         bookmarksBarMode = _settings.BookmarksBarMode,
-        tabPreviews = _settings.TabPreviews
+        tabPreviews = _settings.TabPreviews,
+        httpsOnly = _settings.HttpsOnly,
+        privacySignals = _settings.PrivacySignals,
+        cookieBanner = _settings.CookieBannerHiding,
+        blockPings = _settings.BlockPings,
+        batterySaver = _settings.BatterySaver,
+        networkLimitKbps = _settings.NetworkLimitKbps
     });
 
     private void BroadcastSettingsToNewTabs()
@@ -1889,7 +2005,7 @@ public partial class MainWindow : Window
                 break;
             case "clearDownloads":
                 _downloads.ClearHistory();
-                _ = SyncInternalViewsAsync("clear");
+                _ = SyncInternalViewsAsync("clear", "downloads");
                 break;
             case "removeBookmark":
                 BookmarksStore.Remove(Str("id"));
@@ -1914,6 +2030,10 @@ public partial class MainWindow : Window
                     case "cancel": _downloads.Cancel(id); break;
                     case "remove": _downloads.Remove(id); break;
                 }
+                // Действие пользователя (пауза/продолжить/отмена/удалить) отражаем на странице
+                // «Загрузки» сразу, не дожидаясь debounce-таймера прогресса.
+                if (Str("op") is "pause" or "resume" or "cancel" or "remove")
+                    _ = SyncInternalViewsAsync("downloads");
                 break;
         }
     }
@@ -2181,21 +2301,44 @@ public partial class MainWindow : Window
     private void UpdateTranslateUi()
     {
         var t = _activeTab;
-        var show = CanTranslateActive();
-        TranslateBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (show && t != null)
+        var can = CanTranslateActive();
+        // Кнопки перевода и режима чтения теперь всегда на панели инструментов
+        // (в духе Firefox): доступность отражается приглушённым цветом, активный режим — акцентом.
+        if (TranslateBtn != null)
         {
-            var active = !string.IsNullOrEmpty(t.TranslateLang);
-            TranslateBtn.SetResourceReference(Control.ForegroundProperty, active ? "AccentInkBrush" : "MutedBrush");
-            TranslateBtn.ToolTip = active ? "Перевод включён · изменить язык" : "Перевести страницу";
+            TranslateBtn.IsEnabled = can;
+            if (can && t != null)
+            {
+                var active = !string.IsNullOrEmpty(t.TranslateLang);
+                TranslateBtn.SetResourceReference(Control.ForegroundProperty, active ? "AccentInkBrush" : "Text2Brush");
+                TranslateBtn.ToolTip = active ? "Перевод включён · изменить язык" : "Перевести страницу";
+            }
+            else if (!can)
+            {
+                TranslateBtn.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
+                TranslateBtn.ToolTip = t != null && !t.IsClosed && (t.IsNewTab || t.IsInternal || !t.CoreReady)
+                    ? "Перевод страницы (откройте веб-страницу)"
+                    : "Перевод страницы · язык не определён или сайт исключён";
+            }
         }
-        var reader = t != null && !t.IsClosed && t.CoreReady && !t.IsNewTab && !t.IsInternal && t.ReaderAvailable;
-        ReaderBtn.Visibility = reader ? Visibility.Visible : Visibility.Collapsed;
-        if (reader && t != null)
+        if (ReaderBtn != null)
         {
-            ReaderBtn.SetResourceReference(Control.ForegroundProperty, t.ReaderActive ? "AccentInkBrush" : "MutedBrush");
-            ReaderBtn.ToolTip = t.ReaderActive ? "Закрыть режим чтения" : "Режим чтения";
+            var reader = t != null && !t.IsClosed && t.CoreReady && !t.IsNewTab && !t.IsInternal && t.ReaderAvailable;
+            // Доступность определяет хост после разбора страницы; кнопка остаётся на панели,
+            // но приглушается, пока режим чтения недоступен.
+            ReaderBtn.IsEnabled = reader;
+            if (reader && t != null)
+            {
+                ReaderBtn.SetResourceReference(Control.ForegroundProperty, t.ReaderActive ? "AccentInkBrush" : "Text2Brush");
+                ReaderBtn.ToolTip = t.ReaderActive ? "Закрыть режим чтения" : "Режим чтения";
+            }
+            else
+            {
+                ReaderBtn.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
+                ReaderBtn.ToolTip = "Режим чтения (доступен на статьях)";
+            }
         }
+        UpdateToolbarButtons();
     }
 
     private void UpdateTranslatePopup()
@@ -3193,6 +3336,30 @@ public partial class MainWindow : Window
     private void ReloadBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_activeTab?.CoreReady == true) { try { _activeTab.Core.Reload(); } catch { } }
+    }
+
+    /// <summary>Перезагрузка активной вкладки в обход кэша (Ctrl+Shift+R / Ctrl+F5).</summary>
+    private async Task HardReloadActiveTabAsync()
+    {
+        var tab = _activeTab;
+        if (tab == null || tab.IsClosed || !tab.CoreReady) return;
+        try
+        {
+            App.Log("HARD RELOAD tab=" + tab.Id + " url=" + tab.Url);
+            await tab.Core.CallDevToolsProtocolMethodAsync("Page.reload", "{\"ignoreCache\":true}");
+        }
+        catch (Exception ex)
+        {
+            App.Log("HARD RELOAD: " + ex.Message);
+            try { if (!tab.IsClosed && tab.CoreReady) tab.Core.Reload(); } catch { }
+        }
+    }
+
+    /// <summary>Полноэкранный режим окна (F11): скрывает панели и разворачивает окно на весь монитор.</summary>
+    private void ToggleFullscreenMode()
+    {
+        SetContentFullscreen(!_isContentFullscreen);
+        App.Log("FULLSCREEN mode on=" + (_isContentFullscreen ? "1" : "0"));
     }
 
     private void HomeBtn_Click(object sender, RoutedEventArgs e)

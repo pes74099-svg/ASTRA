@@ -27,6 +27,12 @@ public static class BrowserScripts
           try { window.chrome.webview.postMessage({ type: "shortcut", action: "quickcommands" }); } catch (_) {}
           return;
         }
+        if ((e.key === "F11" || e.code === "F11") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          try { window.chrome.webview.postMessage({ type: "shortcut", action: "fullscreen" }); } catch (_) {}
+          return;
+        }
         if (!e.ctrlKey || e.altKey || e.metaKey) return;
         var k = (e.key || "").toLowerCase();
         var action = null;
@@ -47,6 +53,7 @@ public static class BrowserScripts
           else if (k === "s") action = "screenshot";
           else if (k === "x") action = "splitview";
           else if (k === "m") action = "myflow";
+          else if (k === "r" || k === "f5") action = "hardreload";
           else if (k === "delete") action = "cleardata";
           else if (k === "u") action = "videospeed";
           else if (k === "k") action = "workspaces";
@@ -63,6 +70,8 @@ public static class BrowserScripts
           else if (k === "f") action = "find";
           else if (k === "s") action = "savepage";
           else if (k === "k") action = "quickcommands";
+          else if (k === "p") action = "print";
+          else if (k === "f5") action = "hardreload";
           else if (k === "+" || k === "=") action = "zoomin";
           else if (k === "-" || k === "_") action = "zoomout";
           else if (k === "0") action = "zoomreset";
@@ -1685,6 +1694,244 @@ public static class BrowserScripts
     } catch (_) {
       try { window.__astraRegionActive = false; } catch (_) {}
     }
+  };
+})();
+""";
+
+    /// <summary>
+    /// Защита страниц в духе Helium: скрытие баннеров cookie/согласий (только известные CMP-селекторы)
+    /// и блокировка фоновых ping-маяков (атрибут ping у ссылок, navigator.sendBeacon).
+    /// Конфигурация приходит из хоста через window.__astraPrivacyCfg / __astraSetPrivacy({cookieBanner, blockPings}).
+    /// </summary>
+    public const string PrivacyScript = """
+(function () {
+  "use strict";
+  try { if (window.top !== window) return; } catch (_) { return; }
+  if (window.__astraPrivacyInstalled) return;
+  window.__astraPrivacyInstalled = true;
+
+  var initial = window.__astraPrivacyCfg || {};
+  var state = {
+    cookieBanner: initial.cookieBanner !== false,
+    blockPings: initial.blockPings === true
+  };
+
+  var COOKIE_SELECTORS = [
+    "#onetrust-banner-sdk", "#onetrust-consent-sdk", ".onetrust-pc-dark-filter",
+    "#CybotCookiebotDialog", "#CybotCookiebotDialogBodyUnderlay",
+    ".qc-cmp2-container", "#qc-cmp2-container",
+    "#didomi-host", "#didomi-notice", ".didomi-popup-container",
+    "#truste-consent-track", ".truste_overlay", ".truste_box_overlay",
+    ".osano-cm-window", ".cky-consent-container", ".cky-overlay", ".cky-consent-bar",
+    "#BorlabsCookieBox", ".borlabs-cookie", "#cookie-law-info-bar", "#cookie-law-info-again", ".cli-modal-backdrop",
+    ".cc-window.cc-banner", ".cc-window.cc-floating",
+    "#cookie-notice", "#cookie-banner", "#cookie-consent", "#gdpr-banner", "#gdpr-cookie-notice",
+    ".cookie-banner", ".cookie-consent-banner", ".cookie-notice", ".gdpr-banner"
+  ];
+  var COOKIE_QUERY = COOKIE_SELECTORS.join(",");
+
+  var hiddenEls = [];
+  var scrollUnlocked = [];
+  var observer = null;
+  var debounceTimer = 0;
+  var pollTimers = [];
+
+  function isVisible(el) {
+    try {
+      if (!el || !el.isConnected) return false;
+      var r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return false;
+      var cs = window.getComputedStyle(el);
+      return !!cs && cs.display !== "none" && cs.visibility !== "hidden" && cs.opacity !== "0";
+    } catch (_) { return false; }
+  }
+
+  function hideElement(el) {
+    if (!el || el.__astraCookieHidden) return false;
+    var prevStyle = el.getAttribute("style");
+    var prevAria = el.getAttribute("aria-hidden");
+    el.__astraCookieHidden = { style: prevStyle, aria: prevAria };
+    try {
+      el.style.setProperty("display", "none", "important");
+      el.style.setProperty("visibility", "hidden", "important");
+      el.setAttribute("aria-hidden", "true");
+    } catch (_) {}
+    hiddenEls.push(el);
+    return true;
+  }
+
+  function unlockScroll() {
+    var targets = [document.documentElement, document.body];
+    for (var i = 0; i < targets.length; i++) {
+      var el = targets[i];
+      if (!el || el.__astraScrollSaved) continue;
+      try {
+        var cs = window.getComputedStyle(el);
+        if (!cs) continue;
+        if (cs.overflowY === "hidden" || cs.overflow === "hidden") {
+          el.__astraScrollSaved = {
+            oy: el.style.getPropertyValue("overflow-y"),
+            ox: el.style.getPropertyValue("overflow-x"),
+            poy: el.style.getPropertyPriority("overflow-y"),
+            pox: el.style.getPropertyPriority("overflow-x")
+          };
+          el.style.setProperty("overflow-y", "auto", "important");
+          scrollUnlocked.push(el);
+        }
+      } catch (_) {}
+    }
+  }
+
+  function restoreScroll() {
+    for (var i = 0; i < scrollUnlocked.length; i++) {
+      var el = scrollUnlocked[i];
+      var saved = el && el.__astraScrollSaved;
+      if (!el || !saved) continue;
+      try {
+        if (saved.oy) el.style.setProperty("overflow-y", saved.oy, saved.poy); else el.style.removeProperty("overflow-y");
+        if (saved.ox) el.style.setProperty("overflow-x", saved.ox, saved.pox); else el.style.removeProperty("overflow-x");
+      } catch (_) {}
+      try { delete el.__astraScrollSaved; } catch (_) { el.__astraScrollSaved = null; }
+    }
+    scrollUnlocked.length = 0;
+  }
+
+  function hidePass() {
+    if (!state.cookieBanner) return;
+    try {
+      var nodes = document.querySelectorAll(COOKIE_QUERY);
+      var hidAny = false;
+      for (var i = 0; i < nodes.length; i++) {
+        var el = nodes[i];
+        if (!el || el.__astraCookieHidden) continue;
+        if (!isVisible(el)) continue;
+        if (hideElement(el)) hidAny = true;
+      }
+      if (hidAny) unlockScroll();
+    } catch (_) {}
+  }
+
+  function restoreHidden() {
+    for (var i = 0; i < hiddenEls.length; i++) {
+      var el = hiddenEls[i];
+      var saved = el && el.__astraCookieHidden;
+      if (!el) continue;
+      try {
+        if (saved && saved.style === null) el.removeAttribute("style");
+        else if (saved) el.setAttribute("style", saved.style);
+        if (saved && saved.aria === null) el.removeAttribute("aria-hidden");
+        else if (saved) el.setAttribute("aria-hidden", saved.aria);
+      } catch (_) {}
+      try { delete el.__astraCookieHidden; } catch (_) { el.__astraCookieHidden = null; }
+    }
+    hiddenEls.length = 0;
+    restoreScroll();
+  }
+
+  function stripPings(root) {
+    if (!state.blockPings) return;
+    try {
+      if (root && root.nodeType === 1) {
+        if (root.tagName === "A" && root.hasAttribute && root.hasAttribute("ping")) root.removeAttribute("ping");
+        var links = root.querySelectorAll ? root.querySelectorAll("a[ping]") : null;
+        if (links) for (var i = 0; i < links.length; i++) links[i].removeAttribute("ping");
+      }
+    } catch (_) {}
+  }
+
+  function stripAllPings() {
+    try { stripPings(document.documentElement || document); } catch (_) {}
+  }
+
+  // navigator.sendBeacon: при включённой защите не отправляет фоновый маяк.
+  var origSendBeacon = null;
+  try {
+    if (navigator && typeof navigator.sendBeacon === "function") origSendBeacon = navigator.sendBeacon.bind(navigator);
+  } catch (_) {}
+  if (origSendBeacon) {
+    var guardedSendBeacon = function () {
+      if (state.blockPings) return false;
+      return origSendBeacon.apply(null, arguments);
+    };
+    try {
+      Object.defineProperty(navigator, "sendBeacon", { configurable: true, writable: true, value: guardedSendBeacon });
+    } catch (_) {
+      try { navigator.sendBeacon = guardedSendBeacon; } catch (_) {}
+    }
+  }
+
+  // Страховка для ссылок с ping, добавленных прямо перед кликом.
+  try {
+    window.addEventListener("click", function (e) {
+      if (!state.blockPings) return;
+      try {
+        var t = e.target;
+        var a = t && t.closest ? t.closest("a[ping]") : null;
+        if (a) a.removeAttribute("ping");
+      } catch (_) {}
+    }, true);
+  } catch (_) {}
+
+  function pass() {
+    if (state.cookieBanner) hidePass();
+    if (state.blockPings) stripAllPings();
+  }
+
+  function schedule() {
+    if (debounceTimer) return;
+    debounceTimer = setTimeout(function () {
+      debounceTimer = 0;
+      pass();
+    }, 70);
+  }
+
+  function startObserver() {
+    if (observer || !window.MutationObserver) return;
+    try {
+      var root = document.documentElement || document;
+      if (!root) return;
+      observer = new MutationObserver(function (muts) {
+        if (!state.cookieBanner && !state.blockPings) return;
+        for (var i = 0; i < muts.length; i++) {
+          var m = muts[i];
+          if (m.addedNodes && m.addedNodes.length) { schedule(); return; }
+        }
+      });
+      observer.observe(root, { childList: true, subtree: true });
+    } catch (_) {}
+  }
+
+  function boot() {
+    startObserver();
+    pass();
+  }
+
+  startObserver();
+  pass();
+  if (document.readyState === "loading") {
+    try { document.addEventListener("DOMContentLoaded", boot, { once: true }); } catch (_) {}
+  }
+  try { window.addEventListener("load", boot, { once: true }); } catch (_) {}
+  // Догоняем отложенные CMP-баннеры, которые показываются через class/JS после загрузки.
+  try {
+    [250, 900, 2200].forEach(function (delay) {
+      pollTimers.push(setTimeout(function () { pass(); }, delay));
+    });
+  } catch (_) {}
+
+  window.__astraSetPrivacy = function (next) {
+    if (!next || typeof next !== "object") return;
+    var prevCookie = state.cookieBanner, prevPing = state.blockPings;
+    if (typeof next.cookieBanner === "boolean") state.cookieBanner = next.cookieBanner;
+    if (typeof next.blockPings === "boolean") state.blockPings = next.blockPings;
+    if (prevCookie !== state.cookieBanner) {
+      if (state.cookieBanner) hidePass(); else restoreHidden();
+    }
+    if (state.blockPings && (!prevPing || prevPing !== state.blockPings)) stripAllPings();
+    if (state.blockPings) schedule();
+  };
+  window.__astraGetPrivacy = function () {
+    return { cookieBanner: state.cookieBanner, blockPings: state.blockPings, hidden: hiddenEls.length, unlocked: scrollUnlocked.length };
   };
 })();
 """;

@@ -329,6 +329,7 @@ public partial class MainWindow
         SyncNewTabParticles();
         UpdateTabsUi();
         UpdateGxUi();
+        UpdateToolbarButtons();
         PersistSession();
         return true;
     }
@@ -344,6 +345,7 @@ public partial class MainWindow
         SyncNewTabParticles();
         UpdateTabsUi();
         UpdateGxUi();
+        UpdateToolbarButtons();
         if (showToast && _activeTab != null && !_activeTab.IsClosed)
             ShowPageToast(_activeTab, "Разделённый экран выключен");
     }
@@ -525,6 +527,7 @@ public partial class MainWindow
         _settings.NotesOpen = !_settings.NotesOpen;
         ApplyNotesLayout(true);
         UpdateGxUi();
+        UpdateToolbarButtons();
         if (_settings.NotesOpen && !_isContentFullscreen)
         {
             Dispatcher.BeginInvoke(new Action(() =>
@@ -556,6 +559,7 @@ public partial class MainWindow
         _settings.NotesOpen = false;
         ApplyNotesLayout(true);
         UpdateGxUi();
+        UpdateToolbarButtons();
         if (_activeTab != null && !_activeTab.IsClosed) FocusTabContentSoon(_activeTab);
     }
 

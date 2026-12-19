@@ -54,6 +54,21 @@ public partial class MainWindow
             e.Handled = true;
             StartRegionScreenshot();
         }
+        else if (mods == ModifierKeys.None && e.Key == Key.F11)
+        {
+            e.Handled = true;
+            ToggleFullscreenMode();
+        }
+        else if (ctrl && !shift && e.Key == Key.P)
+        {
+            e.Handled = true;
+            PrintActivePage();
+        }
+        else if (ctrl && (e.Key == Key.F5 || (shift && e.Key == Key.R)))
+        {
+            e.Handled = true;
+            _ = HardReloadActiveTabAsync();
+        }
     }
 
     private void MenuQuickCommands_Click(object sender, RoutedEventArgs e)
@@ -157,13 +172,31 @@ public partial class MainWindow
         Add(cmd, "♪", "Читать вслух", "Озвучить текущую страницу", "Ctrl+Shift+O", OpenReadAloudPopup, "read aloud ozvuchit golos");
         Add(cmd, "▤", "Режим чтения", "Очистить страницу от лишнего", "", () => ReaderBtn_Click(this, new RoutedEventArgs()), "reader rezhim chteniya");
         Add(cmd, "⇄", "Перевести страницу", "Перевод на русский", "", () => TranslateBtn_Click(this, new RoutedEventArgs()), "translate perevod");
+        {
+            var webTab = _activeTab != null && !_activeTab.IsClosed && IsWebPageUrl(_activeTab.Url) ? _activeTab : null;
+            var muteHost = webTab != null ? HostOfUrl(webTab.Url) : "";
+            if (muteHost.Length > 0)
+            {
+                var siteMuted = IsSiteMuted(webTab!.Url);
+                Add(cmd, "♪", siteMuted ? "Включить звук на сайте" : "Выключить звук на сайте", muteHost, siteMuted ? "сайт выключен" : "сайт звучит", () => ToggleSiteMuteForTab(webTab), "mute site zvuk sait");
+            }
+            Add(cmd, "H", _settings.HttpsOnly ? "Выключить «только HTTPS»" : "Включить «только HTTPS»", "Перевод http-адресов на https (localhost исключён)", _settings.HttpsOnly ? "вкл" : "выкл", ToggleHttpsOnlySetting, "https only tolko zashita");
+            Add(cmd, "◉", _settings.PrivacySignals ? "Выключить сигналы GPC и DNT" : "Включить сигналы GPC и DNT", "Заголовки Sec-GPC и DNT для сайтов", _settings.PrivacySignals ? "вкл" : "выкл", TogglePrivacySignalsSetting, "privacy signals gpc dnt");
+            Add(cmd, "⊘", _settings.CookieBannerHiding ? "Выключить скрытие cookie-баннеров" : "Включить скрытие cookie-баннеров", "Убирать окна согласий и разблокировать прокрутку", _settings.CookieBannerHiding ? "вкл" : "выкл", ToggleCookieBannerSetting, "cookie banner cookies bannery");
+            Add(cmd, "◎", _settings.BlockPings ? "Выключить блокировку ping-маяков" : "Включить блокировку ping-маяков", "Атрибут ping ссылок и navigator.sendBeacon", _settings.BlockPings ? "вкл" : "выкл", ToggleBlockPingsSetting, "ping beacon mayaki");
+            Add(cmd, "◐", _settings.BatterySaver ? "Выключить энергосбережение" : "Включить энергосбережение", "Меньше анимаций на страницах и новой вкладке", _settings.BatterySaver ? "вкл" : "выкл", ToggleBatterySaverSetting, "battery saver energosberezhenie");
+            Add(cmd, "⇅", "Лимитер скорости сети", "Текущий: " + FormatNetLimit(_settings.NetworkLimitKbps), "переключить", CycleNetworkLimitSetting, "network limit limiter skorost seti");
+        }
         Add(cmd, "»", "Скорость видео", "Замедлить или ускорить ролик", "Ctrl+Shift+U", OpenVideoSpeedPopup, "video speed skorost");
         Add(cmd, "⧉", "Мини-плеер", "Видео поверх других окон", "Ctrl+Shift+P", () => _ = TogglePipForActiveTabAsync(), "picture in picture pip");
         Add(cmd, "▩", "QR-код страницы", "Показать и сохранить PNG", "", OpenQrPopup, "qr code");
         Add(cmd, "▣", "Снимок страницы", "Сохранить всю страницу в PNG", "Ctrl+Shift+S", () => _ = CapturePageScreenshotAsync(), "screenshot page snimok");
         Add(cmd, "⬚", "Снимок области", "Выделить участок страницы", "Ctrl+Shift+4", StartRegionScreenshot, "screenshot area region snimok oblasti");
+        Add(cmd, "⎙", "Печать…", "Диалог печати текущей страницы", "Ctrl+P", PrintActivePage, "print pechat");
         Add(cmd, "⎙", "Сохранить в PDF", "Печать страницы в файл", "", () => _ = SavePagePdfAsync(), "pdf print pechat");
         Add(cmd, "⤓", "Сохранить страницу", "Веб-архив одним файлом", "Ctrl+S", () => _ = SavePageMhtmlAsync(), "save page mhtml arhiv");
+        Add(cmd, "↻", "Обновить без кэша", "Перезагрузить страницу с сервера", "Ctrl+Shift+R", () => _ = HardReloadActiveTabAsync(), "hard reload obnovit cache kes");
+        Add(cmd, "⤢", "Полноэкранный режим", "Скрыть панели и развернуть окно", "F11", ToggleFullscreenMode, "fullscreen polny ekran F11");
         Add(cmd, "+", "Увеличить масштаб", "Страница крупнее", "Ctrl+=", () => ZoomActive(1), "zoom in masshtab");
         Add(cmd, "−", "Уменьшить масштаб", "Страница мельче", "Ctrl+-", () => ZoomActive(-1), "zoom out masshtab");
         Add(cmd, "0", "Сбросить масштаб", "Масштаб 100%", "Ctrl+0", ZoomResetActive, "zoom reset masshtab");

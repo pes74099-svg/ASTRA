@@ -46,6 +46,20 @@ public sealed class AppSettings
     public double ReadAloudRate { get; set; } = 1.0;
     /// <summary>Переопределения разрешений сайтов: ключ "host|kind" → "allow" | "block".</summary>
     public Dictionary<string, string> SitePermissions { get; set; } = new();
+    /// <summary>Firefox-подобный режим «только HTTPS»: http-переходы поднимаются до https (localhost исключён).</summary>
+    public bool HttpsOnly { get; set; } = false;
+    /// <summary>Сигналы конфиденциальности Global Privacy Control (Sec-GPC) и Do Not Track (DNT).</summary>
+    public bool PrivacySignals { get; set; } = true;
+    /// <summary>Helium-подобное скрытие баннеров cookie и согласий на сайтах.</summary>
+    public bool CookieBannerHiding { get; set; } = true;
+    /// <summary>Блокировка фоновых ping-маяков: атрибут ping у ссылок и navigator.sendBeacon.</summary>
+    public bool BlockPings { get; set; } = false;
+    /// <summary>Opera GX-подобный лимитер скорости сети в КБ/с (0 — выключен).</summary>
+    public int NetworkLimitKbps { get; set; } = 0;
+    /// <summary>Режим энергосбережения: уменьшает анимации на страницах и живой слой новой вкладки.</summary>
+    public bool BatterySaver { get; set; } = false;
+    /// <summary>Chrome-подобное «Выключить звук на сайте»: список хостов, звук которых всегда выключен.</summary>
+    public List<string> MutedSites { get; set; } = new();
 }
 
 public sealed class SessionState
@@ -397,6 +411,16 @@ public static class SettingsStore
         if (s.AutoSleepMinutes > 720) s.AutoSleepMinutes = 720;
         if (s.MemoryLimitMb < 0) s.MemoryLimitMb = 0;
         if (s.MemoryLimitMb > 131072) s.MemoryLimitMb = 131072;
+        if (s.NetworkLimitKbps < 0) s.NetworkLimitKbps = 0;
+        if (s.NetworkLimitKbps > 102400) s.NetworkLimitKbps = 102400;
+        s.MutedSites ??= new List<string>();
+        s.MutedSites = s.MutedSites
+            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Select(h => h.Trim().ToLowerInvariant())
+            .Where(h => h.Length <= 255)
+            .Distinct()
+            .Take(500)
+            .ToList();
         return s;
     }
 
