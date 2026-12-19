@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Очистка данных — ASTRA</title>
+<style>
+  :root {
+    --bg: #0e0e0c; --panel: #151412; --surface: #161512; --surface-2: #1f1d19;
+    --line: #2a2722; --line-strong: #3b362f; --text: #f0ede6; --text-2: #bfb9ae;
+    --muted: #8b8579; --faint: #5b564d; --accent: #c7a76b; --accent-ink: #c7a76b; --danger: #c9564a;
+    --fast: 180ms; --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 13.5px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 34px 32px 70px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
+  .star { width: 13px; height: 13px; flex: none; }
+  .brand { font-size: 11.5px; font-weight: 600; letter-spacing: .16em; color: var(--text); }
+  .sep { width: 1px; height: 14px; background: var(--line-strong); margin: 0 4px; }
+  .crumb { font-size: 12px; color: var(--muted); }
+  h1 { margin: 0 0 6px; font-size: 26px; font-weight: 500; letter-spacing: -.015em; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 18px; }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+  .stats b { color: var(--text-2); font-weight: 500; margin-left: 2px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+  .opt {
+    display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line);
+    cursor: pointer; transition: background-color var(--fast) var(--ease); position: relative;
+  }
+  .opt:last-child { border-bottom: 0; }
+  .opt:hover { background: var(--surface); }
+  .opt input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+  .box {
+    width: 18px; height: 18px; flex: none; margin-top: 1px; border-radius: 5px;
+    border: 1px solid var(--line-strong); background: var(--surface);
+    display: grid; place-items: center; color: transparent;
+    transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .box svg { width: 12px; height: 12px; }
+  .opt input:checked + .box {
+    border-color: color-mix(in srgb, var(--accent-ink) 60%, var(--line));
+    background: color-mix(in srgb, var(--accent-ink) 16%, var(--surface));
+    color: var(--accent-ink);
+  }
+  .opt input:focus-visible + .box { outline: 2px solid color-mix(in srgb, var(--accent-ink) 55%, transparent); outline-offset: 2px; }
+  .txt { flex: 1; min-width: 0; }
+  .t { display: block; color: var(--text); font-size: 13.5px; }
+  .m { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; flex-wrap: wrap; }
+  .status { flex: 1; min-width: 220px; min-height: 20px; font-size: 12.5px; color: var(--muted); }
+  .status.ok { color: var(--accent-ink); }
+  .status.err { color: #e58f7f; }
+  .btn {
+    height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease), transform 120ms var(--ease);
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .6; cursor: default; transform: none; }
+  .btn-danger:hover { color: #e58f7f; border-color: color-mix(in srgb, var(--danger) 50%, var(--line)); }
+  .btn.armed {
+    background: color-mix(in srgb, var(--danger) 20%, transparent);
+    border-color: color-mix(in srgb, var(--danger) 64%, var(--line));
+    color: #f0c9bf;
+  }
+  .note { margin-top: 16px; color: var(--faint); font-size: 11.5px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c.75 5.75 3.95 8.95 9.7 9.7v.2c-5.75.75-8.95 3.95-9.7 9.7h-.2c-.75-5.75-3.95-8.95-9.7-9.7v-.2c5.75-.75 8.95-3.95 9.7-9.7z" fill="#c7a76b"/></svg>
+    <span class="brand">ASTRA</span><span class="sep"></span><span class="crumb">Очистка данных</span>
+  </header>
+  <h1>Очистка данных</h1>
+  <div class="sub">Отметьте, что удалить: историю, кэш, куки и другие данные, и подтвердите очистку.</div>
+  <div class="stats" id="stats"></div>
+  <div class="card" id="card">
+    <label class="opt">
+      <input type="checkbox" id="k_history" checked>
+      <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <span class="txt"><span class="t">История просмотров</span><span class="m" id="m_history">Посещённые страницы, поиск по истории и частые сайты на новой вкладке</span></span>
+    </label>
+    <label class="opt">
+      <input type="checkbox" id="k_downloads">
+      <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <span class="txt"><span class="t">История загрузок</span><span class="m" id="m_downloads">Список файлов в разделе «Загрузки» · сами файлы останутся на диске</span></span>
+    </label>
+    <label class="opt">
+      <input type="checkbox" id="k_reading">
+      <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <span class="txt"><span class="t">Список для чтения</span><span class="m" id="m_reading">Сохранённые страницы на потом</span></span>
+    </label>
+    <label class="opt">
+      <input type="checkbox" id="k_cache" checked>
+      <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <span class="txt"><span class="t">Кэш и файлы сайтов</span><span class="m">Кэш изображений, скриптов и CacheStorage — страницы загрузятся заново</span></span>
+    </label>
+    <label class="opt">
+      <input type="checkbox" id="k_site" checked>
+      <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <span class="txt"><span class="t">Cookies и данные сайтов</span><span class="m">Выход из аккаунтов, локальные данные и хранилище сайтов</span></span>
+    </label>
+  </div>
+  <div class="foot">
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+    <button class="btn btn-danger" id="go" type="button">Очистить выбранное</button>
+  </div>
+  <div class="note">Cookies и данные сайтов очищаются во всех вкладках — сайты попросят войти заново. Скачанные файлы остаются на диске.</div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var HAS_HOST = !!(window.chrome && window.chrome.webview && window.chrome.webview.postMessage);
+  var KEYS = ["history", "downloads", "reading", "cache", "site"];
+  var state = { counts: { history: 0, downloads: 0, reading: 0 }, busy: false, armed: false, armTimer: 0 };
+  var goBtn = document.getElementById("go");
+  var statusEl = document.getElementById("status");
+  var statsEl = document.getElementById("stats");
+  function $(id) { return document.getElementById(id); }
+  function post(msg) {
+    if (HAS_HOST) { try { window.chrome.webview.postMessage(msg); } catch (e) {} }
+  }
+  function selected() {
+    return {
+      history: $("k_history").checked,
+      downloads: $("k_downloads").checked,
+      reading: $("k_reading").checked,
+      cache: $("k_cache").checked,
+      siteData: $("k_site").checked
+    };
+  }
+  function refreshTexts() {
+    var c = state.counts;
+    $("m_history").textContent = "Посещённые страницы, поиск по истории и частые сайты на новой вкладке · записей: " + c.history;
+    $("m_downloads").textContent = "Список файлов в разделе «Загрузки» · записей: " + c.downloads + " · сами файлы останутся на диске";
+    $("m_reading").textContent = "Сохранённые страницы на потом · страниц: " + c.reading;
+    statsEl.textContent = "";
+    [["История", c.history], ["Загрузки", c.downloads], ["Чтение", c.reading]].forEach(function (pair) {
+      var s = document.createElement("span");
+      s.appendChild(document.createTextNode(pair[0] + ": "));
+      var b = document.createElement("b");
+      b.textContent = String(pair[1] ?? 0);
+      s.appendChild(b);
+      statsEl.appendChild(s);
+    });
+  }
+  function setStatus(text, cls) {
+    statusEl.textContent = text || "";
+    statusEl.className = "status" + (cls ? " " + cls : "");
+  }
+  function disarm() {
+    if (state.armTimer) { clearTimeout(state.armTimer); state.armTimer = 0; }
+    if (!state.armed) return;
+    state.armed = false;
+    goBtn.classList.remove("armed");
+    if (!state.busy) goBtn.textContent = "Очистить выбранное";
+  }
+  function arm() {
+    state.armed = true;
+    goBtn.classList.add("armed");
+    goBtn.textContent = "Точно очистить?";
+    if (state.armTimer) clearTimeout(state.armTimer);
+    state.armTimer = setTimeout(disarm, 4500);
+  }
+  KEYS.forEach(function (k) {
+    $("k_" + k).addEventListener("change", function () {
+      disarm();
+      if (!state.busy) setStatus("", "");
+    });
+  });
+  goBtn.addEventListener("click", function () {
+    if (state.busy) return;
+    var sel = selected();
+    var any = sel.history || sel.downloads || sel.reading || sel.cache || sel.siteData;
+    if (!any) { disarm(); setStatus("Выберите хотя бы один пункт", "err"); return; }
+    if (!state.armed) {
+      arm();
+      setStatus("Нажмите кнопку ещё раз, чтобы подтвердить очистку", "");
+      return;
+    }
+    disarm();
+    state.busy = true;
+    goBtn.disabled = true;
+    goBtn.textContent = "Очищаю…";
+    setStatus("Очищаю выбранные данные…", "");
+    post({ type: "internalAction", action: "clearData", kinds: sel });
+  });
+  window.__astraInternal = function (payload) {
+    if (!payload || (payload.view && payload.view !== "clear")) return;
+    if (typeof payload.history === "number") state.counts.history = payload.history;
+    if (typeof payload.downloads === "number") state.counts.downloads = payload.downloads;
+    if (typeof payload.reading === "number") state.counts.reading = payload.reading;
+    refreshTexts();
+    if (Object.prototype.hasOwnProperty.call(payload, "done")) {
+      state.busy = false;
+      goBtn.disabled = false;
+      goBtn.textContent = "Очистить выбранное";
+      setStatus(String(payload.done || ""), payload.doneOk === false ? "err" : "ok");
+    }
+  };
+  refreshTexts();
+  if (HAS_HOST) {
+    try { window.chrome.webview.postMessage({ type: "internalReady", view: "clear" }); } catch (e) {}
+  }
+})();
+</script>
+</body>
+</html>

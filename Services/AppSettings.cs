@@ -1,0 +1,1205 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+
+namespace Astra.Services;
+
+public sealed class AppSettings
+{
+    public string Theme { get; set; } = "dark";
+    public string Accent { get; set; } = "#c7a76b";
+    public bool Anim { get; set; } = true;
+    public string Engine { get; set; } = "yandex";
+    /// <summary>Старый переключатель панели закладок; нужен только для миграции в BookmarksBarMode.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BookmarksBarVisible { get; set; }
+    /// <summary>Режим панели закладок: newtab (только на новой вкладке), always, never.</summary>
+    public string BookmarksBarMode { get; set; } = "newtab";
+    /// <summary>Вертикальные вкладки в боковой панели слева.</summary>
+    public bool VerticalTabs { get; set; } = false;
+    /// <summary>Автосон фоновых вкладок через N минут (0 — выключен).</summary>
+    public int AutoSleepMinutes { get; set; } = 15;
+    /// <summary>Лимитер памяти ASTRA в МБ (0 — выключен).</summary>
+    public int MemoryLimitMb { get; set; } = 0;
+    /// <summary>Тёмная тема для светлых сайтов.</summary>
+    public bool ForceDarkPages { get; set; } = false;
+    /// <summary>Тёплый экран — мягкий ночной фильтр для страниц.</summary>
+    public bool NightMode { get; set; } = false;
+    /// <summary>Карточка-превью вкладки при наведении (заголовок, адрес, группа, статусы).</summary>
+    public bool TabPreviews { get; set; } = true;
+    /// <summary>Открыта боковая панель «Мой поток» (заметки).</summary>
+    public bool NotesOpen { get; set; } = false;
+    public List<string> DoNotTranslateSites { get; set; } = new();
+    public bool PasswordAutofill { get; set; } = true;
+    public bool PasswordSavePrompt { get; set; } = true;
+    public bool UserscriptsEnabled { get; set; } = true;
+    public bool UserscriptCookies { get; set; } = false;
+    public Dictionary<string, double> ZoomLevels { get; set; } = new();
+    /// <summary>Активное рабочее пространство.</summary>
+    public string ActiveWorkspaceId { get; set; } = "";
+    /// <summary>Скорость видео по хосту сайта.</summary>
+    public Dictionary<string, double> VideoSpeeds { get; set; } = new();
+    /// <summary>Жесты мышью правой кнопкой.</summary>
+    public bool MouseGestures { get; set; } = true;
+    /// <summary>Скорость чтения вслух (0.5–2.0).</summary>
+    public double ReadAloudRate { get; set; } = 1.0;
+    /// <summary>Переопределения разрешений сайтов: ключ "host|kind" → "allow" | "block".</summary>
+    public Dictionary<string, string> SitePermissions { get; set; } = new();
+}
+
+public sealed class SessionState
+{
+    public List<string> Urls { get; set; } = new();
+    public int ActiveIndex { get; set; }
+    /// <summary>Сколько первых вкладок сессии были закреплены.</summary>
+    public int PinnedCount { get; set; }
+    /// <summary>Группы вкладок (острова) активного пространства. Необязательно — старые session.json читаются как есть.</summary>
+    public List<TabGroupState>? Groups { get; set; }
+    /// <summary>Параллельно Urls: id группы вкладки или пустая строка. Старые файлы могут не содержать поле.</summary>
+    public List<string>? TabGroupIds { get; set; }
+}
+
+/// <summary>Группа вкладок («остров»).</summary>
+public sealed class TabGroupState
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Группа";
+    public string Color { get; set; } = "#7f97b3";
+    public bool Collapsed { get; set; }
+}
+
+public sealed class HistoryEntry
+{
+    public string Url { get; set; } = "";
+    public string Title { get; set; } = "";
+    public long VisitedAt { get; set; }
+}
+
+public sealed class BookmarkEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
+    public long AddedAt { get; set; }
+}
+
+/// <summary>Страница, отложенная в «Список для чтения».</summary>
+public sealed class ReadingItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = "";
+    public string Url { get; set; } = "";
+    public long AddedAt { get; set; }
+    /// <summary>0 — ещё не прочитано; иначе время, когда открыли из списка.</summary>
+    public long ReadAt { get; set; }
+}
+
+/// <summary>Рабочее пространство: именованный набор вкладок.</summary>
+public sealed class WorkspaceEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Пространство";
+    public List<string> Urls { get; set; } = new();
+    public int ActiveIndex { get; set; }
+    public int PinnedCount { get; set; }
+    public List<TabGroupState>? Groups { get; set; }
+    public List<string>? TabGroupIds { get; set; }
+    public long CreatedAt { get; set; }
+}
+
+/// <summary>
+/// Правила и безопасная нормализация групп вкладок: единый список приглушённых цветов,
+/// лимит групп, проверка имён/цветов и согласованности параллельного списка id.
+/// </summary>
+public static class TabGroupDefaults
+{
+    public const int MaxGroups = 8;
+    public const int MaxNameLength = 24;
+    public const string DefaultColor = "#7f97b3";
+
+    public static readonly string[] ColorKeys =
+    {
+        "#7f97b3", "#6f9b9b", "#93a891", "#c7a76b", "#c58f72",
+        "#b3838b", "#9189b0", "#a29c66", "#96718f", "#8b8579"
+    };
+
+    public static readonly string[] ColorNames =
+    {
+        "Сталь", "Волна", "Шалфей", "Латунь", "Терракота",
+        "Роза", "Лаванда", "Олива", "Слива", "Графит"
+    };
+
+    private static readonly Regex HexRegex = new("^#[0-9a-f]{6}$", RegexOptions.Compiled);
+
+    public static string NormalizeColor(string? color)
+    {
+        var c = (color ?? "").Trim().ToLowerInvariant();
+        return ColorKeys.Contains(c) ? c : DefaultColor;
+    }
+
+    public static string ColorName(string? color)
+    {
+        var c = NormalizeColor(color);
+        var i = Array.IndexOf(ColorKeys, c);
+        return i >= 0 ? ColorNames[i] : ColorNames[0];
+    }
+
+    /// <summary>
+    /// Приводит группы и параллельный список id к согласованному виду:
+    /// закреплённые вкладки не группируются, id без группы и пустые группы отбрасываются.
+    /// </summary>
+    public static (List<TabGroupState> Groups, List<string> TabGroupIds) Sanitize(
+        List<TabGroupState>? rawGroups, List<string>? rawIds, int urlCount, int pinnedCount)
+    {
+        urlCount = Math.Clamp(urlCount, 0, 30);
+        pinnedCount = Math.Clamp(pinnedCount, 0, urlCount);
+
+        var groups = new List<TabGroupState>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (rawGroups != null)
+        {
+            foreach (var g in rawGroups)
+            {
+                if (g == null || groups.Count >= MaxGroups) continue;
+                var id = (g.Id ?? "").Trim();
+                if (id.Length == 0 || id.Length > 64 || !seen.Add(id)) continue;
+                var name = Regex.Replace((g.Name ?? "").Trim(), @"\s+", " ");
+                if (name.Length == 0) name = "Группа";
+                if (name.Length > MaxNameLength) name = name[..MaxNameLength].TrimEnd();
+                groups.Add(new TabGroupState
+                {
+                    Id = id,
+                    Name = name,
+                    Color = NormalizeColor(g.Color),
+                    Collapsed = g.Collapsed
+                });
+            }
+        }
+
+        var valid = new HashSet<string>(groups.Select(g => g.Id), StringComparer.Ordinal);
+        var ids = new List<string>(urlCount);
+        for (var i = 0; i < urlCount; i++)
+        {
+            var id = i < pinnedCount || rawIds == null || i >= rawIds.Count ? "" : (rawIds[i] ?? "").Trim();
+            if (id.Length == 0 || !valid.Contains(id)) id = "";
+            ids.Add(id);
+        }
+
+        var used = new HashSet<string>(ids.Where(x => x.Length > 0), StringComparer.Ordinal);
+        groups = groups.Where(g => used.Contains(g.Id)).ToList();
+        return (groups, ids);
+    }
+}
+
+/// <summary>Закрытая вкладка для списка «Недавно закрытые» (переживает перезапуск браузера).</summary>
+public sealed class ClosedTabState
+{
+    public string Url { get; set; } = "";
+    public string Title { get; set; } = "";
+    public long ClosedAt { get; set; }
+}
+
+/// <summary>
+/// Настройки ASTRA хранятся только в %APPDATA%\ASTRA (или в каталоге из ASTRA_DATA_DIR для изолированных тестов).
+/// При первом запуске допускается однократный перенос темы/акцента/анимаций из старого профиля (только чтение).
+/// </summary>
+public static class SettingsStore
+{
+    public static string DataDir { get; } = ResolveDataDir();
+
+    private static string ResolveDataDir()
+    {
+        var over = Environment.GetEnvironmentVariable("ASTRA_DATA_DIR");
+        if (!string.IsNullOrWhiteSpace(over)) return over;
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ASTRA");
+    }
+
+    public static string SettingsPath => Path.Combine(DataDir, "settings.json");
+    public static string SessionPath => Path.Combine(DataDir, "session.json");
+    public static string WebViewDataDir => Path.Combine(DataDir, "WebView2");
+    public static string TempDir => Path.Combine(DataDir, "tmp");
+
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true
+    };
+
+    public static AppSettings Load()
+    {
+        Directory.CreateDirectory(DataDir);
+        // Основной файл, затем .bak (если основной повреждён или отсутствует после сбоя записи).
+        foreach (var candidate in new[] { SettingsPath, SettingsPath + ".bak" })
+        {
+            var text = AtomicFile.ReadAllTextOrNull(candidate);
+            if (text == null) continue;
+            try
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(text, JsonOpts);
+                if (loaded == null) continue;
+                // Старые настройки хранили только bool BookmarksBarVisible:
+                // true → «всегда», false/нет → «только на новой вкладке».
+                var hasMode = false;
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in doc.RootElement.EnumerateObject())
+                            if (string.Equals(prop.Name, "BookmarksBarMode", StringComparison.OrdinalIgnoreCase)) { hasMode = true; break; }
+                    }
+                }
+                catch { }
+                if (!hasMode)
+                    loaded.BookmarksBarMode = loaded.BookmarksBarVisible == true ? "always" : "newtab";
+                loaded.BookmarksBarVisible = null;
+                var rawAccent = (loaded.Accent ?? "").Trim().ToLowerInvariant();
+                var sanitized = Sanitize(loaded);
+                // Если акцент пришёл из старой палитры (или был битым), либо файл восстановлен
+                // из резервной копии — сразу сохраняем нормализованный вариант на диск.
+                if (candidate != SettingsPath)
+                    AtomicFile.WriteAllText(SettingsPath, text, updateBackup: false);
+                if (sanitized.Accent != rawAccent || candidate != SettingsPath) Save(sanitized);
+                return sanitized;
+            }
+            catch
+            {
+                // пробуем следующий кандидат; повреждённый файл уйдёт в .corrupt ниже
+            }
+        }
+        if (File.Exists(SettingsPath)) AtomicFile.Quarantine(SettingsPath);
+
+        var migrated = TryMigrateLegacy();
+        var settings = migrated ?? new AppSettings();
+        settings = Sanitize(settings);
+        Save(settings);
+        return settings;
+    }
+
+    public static void Save(AppSettings settings)
+    {
+        try
+        {
+            Directory.CreateDirectory(DataDir);
+            AtomicFile.WriteAllText(SettingsPath, JsonSerializer.Serialize(Sanitize(settings), JsonOpts));
+        }
+        catch
+        {
+            // запись настроек не должна ронять браузер
+        }
+    }
+
+    public static SessionState? LoadSession()
+    {
+        try
+        {
+            if (!File.Exists(SessionPath) && !File.Exists(SessionPath + ".bak")) return null;
+            var s = AtomicFile.ReadJson(SessionPath, text => JsonSerializer.Deserialize<SessionState>(text, JsonOpts));
+            if (s?.Urls == null) return null;
+            s.Urls = s.Urls.Where(u => !string.IsNullOrWhiteSpace(u)).Take(30).ToList();
+            if (s.Urls.Count == 0) return null;
+            s.ActiveIndex = Math.Clamp(s.ActiveIndex, 0, s.Urls.Count - 1);
+            s.PinnedCount = Math.Clamp(s.PinnedCount, 0, s.Urls.Count);
+            var (groups, groupIds) = TabGroupDefaults.Sanitize(s.Groups, s.TabGroupIds, s.Urls.Count, s.PinnedCount);
+            s.Groups = groups.Count > 0 ? groups : null;
+            s.TabGroupIds = groupIds.Any(x => x.Length > 0) ? groupIds : null;
+            return s;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void SaveSession(SessionState session)
+    {
+        try
+        {
+            Directory.CreateDirectory(DataDir);
+            AtomicFile.WriteAllText(SessionPath, JsonSerializer.Serialize(session, JsonOpts));
+        }
+        catch
+        {
+            // ignore
+        }
+    }
+
+    // Прежняя неоновая палитра (голубой/графит/янтарь/аметист) → спокойная тёплая:
+    // латунь / кость / терракота / шалфей. Старые профили мягко переезжают при загрузке.
+    private static readonly (string Old, string New)[] LegacyAccents =
+    {
+        ("#4fd1ff", "#c7a76b"),
+        ("#e7e9ec", "#ded6c6"),
+        ("#ffb86b", "#c58f72"),
+        ("#b9a2ff", "#93a891"),
+    };
+
+    public static string NormalizeAccent(string? value)
+    {
+        var a = (value ?? "").Trim().ToLowerInvariant();
+        if (!Regex.IsMatch(a, "^#[0-9a-f]{6}$")) return "#c7a76b";
+        foreach (var (oldHex, newHex) in LegacyAccents)
+            if (a == oldHex) return newHex;
+        return a;
+    }
+
+    private static AppSettings Sanitize(AppSettings s)
+    {
+        s.Theme = s.Theme is "light" or "amoled" or "dark" ? s.Theme : "dark";
+        s.Accent = NormalizeAccent(s.Accent);
+        s.Engine = s.Engine is "google" or "ddg" or "yandex" ? s.Engine : "yandex";
+        s.BookmarksBarMode = s.BookmarksBarMode is "always" or "never" ? s.BookmarksBarMode : "newtab";
+        s.BookmarksBarVisible = null;
+        s.DoNotTranslateSites ??= new List<string>();
+        s.DoNotTranslateSites = s.DoNotTranslateSites
+            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Select(h => h.Trim().ToLowerInvariant())
+            .Distinct()
+            .Take(500)
+            .ToList();
+        s.ZoomLevels ??= new Dictionary<string, double>();
+        var z = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in s.ZoomLevels)
+        {
+            if (string.IsNullOrWhiteSpace(kv.Key) || double.IsNaN(kv.Value) || double.IsInfinity(kv.Value)) continue;
+            var v = Math.Clamp(kv.Value, 0.25, 5.0);
+            if (z.Count < 300) z[kv.Key.Trim().ToLowerInvariant()] = Math.Round(v, 3);
+        }
+        s.ZoomLevels = z;
+        s.ActiveWorkspaceId = (s.ActiveWorkspaceId ?? "").Trim();
+        if (s.ActiveWorkspaceId.Length > 64) s.ActiveWorkspaceId = s.ActiveWorkspaceId[..64];
+        s.VideoSpeeds ??= new Dictionary<string, double>();
+        var speeds = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in s.VideoSpeeds)
+        {
+            var key = (kv.Key ?? "").Trim().ToLowerInvariant();
+            if (key.Length == 0 || double.IsNaN(kv.Value) || double.IsInfinity(kv.Value)) continue;
+            var v = Math.Clamp(kv.Value, 0.25, 4.0);
+            if (Math.Abs(v - 1.0) < 0.005) continue;
+            if (speeds.Count < 300) speeds[key] = Math.Round(v, 2);
+        }
+        s.VideoSpeeds = speeds;
+        s.ReadAloudRate = double.IsFinite(s.ReadAloudRate) ? Math.Clamp(Math.Round(s.ReadAloudRate, 2), 0.5, 2.0) : 1.0;
+        s.SitePermissions ??= new Dictionary<string, string>();
+        var perms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in s.SitePermissions)
+        {
+            var key = (kv.Key ?? "").Trim().ToLowerInvariant();
+            var val = (kv.Value ?? "").Trim().ToLowerInvariant();
+            if (key.Length == 0 || key.Length > 160) continue;
+            if (val != "allow" && val != "block") continue;
+            if (perms.Count >= 500) break;
+            perms[key] = val;
+        }
+        s.SitePermissions = perms;
+        if (s.AutoSleepMinutes < 0) s.AutoSleepMinutes = 0;
+        if (s.AutoSleepMinutes > 720) s.AutoSleepMinutes = 720;
+        if (s.MemoryLimitMb < 0) s.MemoryLimitMb = 0;
+        if (s.MemoryLimitMb > 131072) s.MemoryLimitMb = 131072;
+        return s;
+    }
+
+    private static AppSettings? TryMigrateLegacy()
+    {
+        try
+        {
+            var oldPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Orvyn", "store.json");
+            if (!File.Exists(oldPath)) return null;
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(oldPath));
+            if (!doc.RootElement.TryGetProperty("settings", out var st) || st.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var result = new AppSettings();
+            if (st.TryGetProperty("theme", out var theme) && theme.ValueKind == JsonValueKind.String)
+            {
+                var t = theme.GetString();
+                result.Theme = t is "light" or "amoled" or "dark" ? t : "dark";
+            }
+            if (st.TryGetProperty("accent", out var accent) && accent.ValueKind == JsonValueKind.String)
+            {
+                var a = accent.GetString() ?? "";
+                if (Regex.IsMatch(a, "^#[0-9a-fA-F]{6}$")) result.Accent = a.ToLowerInvariant();
+            }
+            if (st.TryGetProperty("anim", out var anim) &&
+                (anim.ValueKind == JsonValueKind.True || anim.ValueKind == JsonValueKind.False))
+            {
+                result.Anim = anim.GetBoolean();
+            }
+            if (st.TryGetProperty("search_engine", out var eng) && eng.ValueKind == JsonValueKind.String)
+            {
+                var e = (eng.GetString() ?? "").ToLowerInvariant();
+                result.Engine = e switch
+                {
+                    "google" => "google",
+                    "duckduckgo" or "ddg" => "ddg",
+                    "yandex" or "ya" => "yandex",
+                    _ => result.Engine
+                };
+            }
+            return result;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+public static class HistoryStore
+{
+    private static readonly object Sync = new();
+    private static List<HistoryEntry> _items = null!;
+    private static string FilePath => Path.Combine(SettingsStore.DataDir, "history.json");
+    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = false };
+
+    private static void EnsureLoaded()
+    {
+        if (_items != null) return;
+        try
+        {
+            _items = AtomicFile.ReadJson(FilePath, text => JsonSerializer.Deserialize<List<HistoryEntry>>(text)) ?? new();
+        }
+        catch { _items = new(); }
+    }
+
+    public static void Add(string url, string title)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !(url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) return;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            // SPA-переходы не плодим: обновляем время у последней записи с тем же адресом
+            var last = _items.Count > 0 ? _items[^1] : null;
+            if (last != null && string.Equals(last.Url, url, StringComparison.OrdinalIgnoreCase))
+            {
+                last.VisitedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                if (!string.IsNullOrWhiteSpace(title)) last.Title = title;
+            }
+            else
+            {
+                _items.Add(new HistoryEntry
+                {
+                    Url = url,
+                    Title = string.IsNullOrWhiteSpace(title) ? HostOf(url) : title.Trim(),
+                    VisitedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                });
+            }
+            if (_items.Count > 10000) _items.RemoveRange(0, _items.Count - 10000);
+            SaveLocked();
+        }
+    }
+
+    /// <summary>Пакетное добавление (импорт/синхронизация). Возвращает (добавлено, пропущено).</summary>
+    public static (int added, int skipped) AddMany(IEnumerable<HistoryEntry> entries)
+    {
+        int added = 0, skipped = 0;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var byUrl = new Dictionary<string, HistoryEntry>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in _items)
+            {
+                if (!byUrl.TryGetValue(e.Url, out var cur) || e.VisitedAt > cur.VisitedAt) byUrl[e.Url] = e;
+            }
+            var seen = new HashSet<string>(byUrl.Keys, StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in entries)
+            {
+                if (raw == null) continue;
+                var url = (raw.Url ?? "").Trim();
+                if (!(url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
+                var ts = raw.VisitedAt;
+                if (ts <= 0 || ts > now + 86400000L) ts = now;
+                if (ts < 946684800000L) ts = now; // до 2000 года — явно битая метка
+                var title = string.IsNullOrWhiteSpace(raw.Title) ? HostOf(url) : raw.Title.Trim();
+                if (seen.Contains(url))
+                {
+                    var existing = byUrl[url];
+                    if (ts > existing.VisitedAt) { existing.VisitedAt = ts; if (!string.IsNullOrWhiteSpace(raw.Title)) existing.Title = title; }
+                    skipped++;
+                    continue;
+                }
+                var entry = new HistoryEntry { Url = url, Title = title, VisitedAt = ts };
+                byUrl[url] = entry;
+                seen.Add(url);
+                added++;
+            }
+            if (added > 0)
+            {
+                _items = byUrl.Values.OrderBy(x => x.VisitedAt).ToList();
+                if (_items.Count > 10000) _items.RemoveRange(0, _items.Count - 10000);
+                SaveLocked();
+            }
+        }
+        return (added, skipped);
+    }
+
+    public static void UpdateTitle(string url, string title)
+    {
+        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(title)) return;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var e = _items.LastOrDefault(x => string.Equals(x.Url, url, StringComparison.OrdinalIgnoreCase));
+            if (e == null || e.Title == title) return;
+            e.Title = title.Trim();
+            SaveLocked();
+        }
+    }
+
+    public static List<HistoryEntry> Recent(int limit = 200)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            return _items.AsEnumerable().Reverse().Take(limit).ToList();
+        }
+    }
+
+    public static int Count
+    {
+        get
+        {
+            lock (Sync)
+            {
+                EnsureLoaded();
+                return _items.Count;
+            }
+        }
+    }
+
+    public static void Clear()
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            _items.Clear();
+            SaveLocked();
+        }
+    }
+
+    /// <summary>Частые и недавние сайты для плиток новой вкладки, когда список ярлыков пуст.</summary>
+    public static List<TopSiteEntry> TopSites(int limit = 8)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            return _items
+                .Where(e => Uri.TryCreate(e.Url, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https"))
+                .GroupBy(e => HostKey(e.Url))
+                .Select(g =>
+                {
+                    var last = g.OrderByDescending(x => x.VisitedAt).First();
+                    var score = g.Count() * 10.0 + Math.Max(0, 7 - (now - last.VisitedAt) / 86400000.0);
+                    return new { score, url = last.Url, title = last.Title, host = HostOf(last.Url) };
+                })
+                .OrderByDescending(x => x.score)
+                .Take(limit)
+                .Select(x => new TopSiteEntry { Url = x.url, Title = x.title, Host = x.host })
+                .ToList();
+        }
+    }
+
+    private static string HostKey(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host.ToLowerInvariant() : url;
+    private static string HostOf(string url)
+    {
+        try { return new Uri(url).Host; } catch { return url; }
+    }
+
+    private static void SaveLocked()
+    {
+        try
+        {
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(_items, Opts));
+        }
+        catch { /* ignore */ }
+    }
+}
+
+public sealed class TopSiteEntry
+{
+    public string Url { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Host { get; set; } = "";
+}
+
+public static class BookmarksStore
+{
+    private static readonly object Sync = new();
+    private static List<BookmarkEntry> _items = null!;
+    private static string FilePath => Path.Combine(SettingsStore.DataDir, "bookmarks.json");
+    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
+
+    private static void EnsureLoaded()
+    {
+        if (_items != null) return;
+        try
+        {
+            _items = AtomicFile.ReadJson(FilePath, text => JsonSerializer.Deserialize<List<BookmarkEntry>>(text)) ?? new();
+        }
+        catch { _items = new(); }
+    }
+
+    /// <summary>
+    /// При первом запуске (файла закладок ещё нет) создаём стартовый набор быстрых закладок:
+    /// Gmail, YouTube, Карты, Перевести.
+    /// </summary>
+    public static void EnsureDefaults()
+    {
+        lock (Sync)
+        {
+            if (_items != null || File.Exists(FilePath))
+            {
+                EnsureLoaded();
+                return;
+            }
+            try
+            {
+                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                _items = new List<BookmarkEntry>
+                {
+                    new() { Title = "Gmail", Url = "https://accounts.google.com/b/0/AddMailService", AddedAt = now },
+                    new() { Title = "YouTube", Url = "https://youtube.com/", AddedAt = now + 1 },
+                    new() { Title = "Карты", Url = "https://maps.google.com/", AddedAt = now + 2 },
+                    new() { Title = "Перевести", Url = "https://translate.google.com/", AddedAt = now + 3 }
+                };
+                SaveLocked();
+            }
+            catch { _items = new(); }
+        }
+    }
+
+    public static List<BookmarkEntry> All()
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            return _items.Select(x => new BookmarkEntry { Id = x.Id, Title = x.Title, Url = x.Url, AddedAt = x.AddedAt }).ToList();
+        }
+    }
+
+    public static bool Contains(string url)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            return _items.Any(x => string.Equals(x.Url, url, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>Добавляет закладку или убирает её, если уже есть. Возвращает true, если теперь она добавлена.</summary>
+    public static bool Toggle(string url, string title)
+    {
+        if (string.IsNullOrWhiteSpace(url) || !(url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) return false;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var existing = _items.FirstOrDefault(x => string.Equals(x.Url, url, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                _items.Remove(existing);
+                SaveLocked();
+                return false;
+            }
+            _items.Add(new BookmarkEntry
+            {
+                Title = string.IsNullOrWhiteSpace(title) ? new Uri(url).Host : title.Trim(),
+                Url = url,
+                AddedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            });
+            if (_items.Count > 500) _items.RemoveRange(0, _items.Count - 500);
+            SaveLocked();
+            return true;
+        }
+    }
+
+    public static void Remove(string id)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            _items.RemoveAll(x => x.Id == id);
+            SaveLocked();
+        }
+    }
+
+    /// <summary>Пакетное добавление закладок с дедупликацией по URL.</summary>
+    public static (int added, int skipped) AddMany(IEnumerable<BookmarkEntry> entries)
+    {
+        int added = 0, skipped = 0;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var seen = new HashSet<string>(_items.Select(x => x.Url), StringComparer.OrdinalIgnoreCase);
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            foreach (var raw in entries)
+            {
+                if (raw == null) continue;
+                var url = (raw.Url ?? "").Trim();
+                if (!(url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))) { skipped++; continue; }
+                if (!seen.Add(url)) { skipped++; continue; }
+                long addedAt = raw.AddedAt;
+                if (addedAt < 946684800000L || addedAt > now + 86400000L) addedAt = now;
+                string title;
+                try { title = string.IsNullOrWhiteSpace(raw.Title) ? new Uri(url).Host : raw.Title.Trim(); }
+                catch { title = url; }
+                _items.Add(new BookmarkEntry { Title = title, Url = url, AddedAt = addedAt });
+                added++;
+            }
+            if (added > 0)
+            {
+                if (_items.Count > 5000) _items.RemoveRange(0, _items.Count - 5000);
+                SaveLocked();
+            }
+        }
+        return (added, skipped);
+    }
+
+    private static void SaveLocked()
+    {
+        try
+        {
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(_items, Opts));
+        }
+        catch { /* ignore */ }
+    }
+}
+
+public static class ReadingListStore
+{
+    private static readonly object Sync = new();
+    private static List<ReadingItem>? _items;
+    private static string FilePath => Path.Combine(SettingsStore.DataDir, "reading.json");
+    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
+
+    private static void EnsureLoaded()
+    {
+        if (_items != null) return;
+        try
+        {
+            _items = AtomicFile.ReadJson(FilePath, text => JsonSerializer.Deserialize<List<ReadingItem>>(text)) ?? new();
+            _items.RemoveAll(x => x == null || string.IsNullOrWhiteSpace(x.Url));
+        }
+        catch { _items = new(); }
+    }
+
+    private static ReadingItem Clone(ReadingItem x) => new()
+    {
+        Id = x.Id, Title = x.Title, Url = x.Url, AddedAt = x.AddedAt, ReadAt = x.ReadAt
+    };
+
+    public static List<ReadingItem> All()
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            return _items!.OrderByDescending(x => x.AddedAt).Select(Clone).ToList();
+        }
+    }
+
+    public static int Count
+    {
+        get
+        {
+            lock (Sync) { EnsureLoaded(); return _items!.Count; }
+        }
+    }
+
+    public static bool Contains(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            return _items!.Any(x => string.Equals(x.Url, url, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    public static ReadingItem? Find(string id)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var item = _items!.FirstOrDefault(x => x.Id == id);
+            return item == null ? null : Clone(item);
+        }
+    }
+
+    /// <summary>Добавляет страницу в список или убирает её, если уже есть. True — добавлена.</summary>
+    public static bool Toggle(string url, string title)
+    {
+        if (string.IsNullOrWhiteSpace(url) ||
+            !(url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+            return false;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var items = _items!;
+            var existing = items.FirstOrDefault(x => string.Equals(x.Url, url, StringComparison.OrdinalIgnoreCase));
+            if (existing != null)
+            {
+                items.Remove(existing);
+                SaveLocked();
+                return false;
+            }
+            var cleanTitle = string.IsNullOrWhiteSpace(title) ? url : title.Trim();
+            items.Add(new ReadingItem
+            {
+                Title = cleanTitle.Length > 300 ? cleanTitle[..300] : cleanTitle,
+                Url = url,
+                AddedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            });
+            if (items.Count > 300) items.RemoveRange(0, items.Count - 300);
+            SaveLocked();
+            return true;
+        }
+    }
+
+    public static void Remove(string id)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            if (_items!.RemoveAll(x => x.Id == id) > 0) SaveLocked();
+        }
+    }
+
+    public static void ClearAll()
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            if (_items!.Count > 0)
+            {
+                _items.Clear();
+                SaveLocked();
+            }
+        }
+    }
+
+    public static void SetRead(string id, bool read)
+    {
+        lock (Sync)
+        {
+            EnsureLoaded();
+            var item = _items!.FirstOrDefault(x => x.Id == id);
+            if (item == null) return;
+            var next = read ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() : 0;
+            if (item.ReadAt == next || (read && item.ReadAt > 0)) return;
+            item.ReadAt = next;
+            SaveLocked();
+        }
+    }
+
+    private static void SaveLocked()
+    {
+        try
+        {
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(_items, Opts));
+        }
+        catch { /* ignore */ }
+    }
+}
+
+/// <summary>Рабочие пространства: workspaces.json рядом с настройками.</summary>
+public static class WorkspacesStore
+{
+    public const int MaxItems = 20;
+    public const int MaxUrls = 30;
+    private static readonly object Sync = new();
+    private static string FilePath => Path.Combine(SettingsStore.DataDir, "workspaces.json");
+    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
+
+    /// <summary>Возвращает null, если файла ещё нет (первый запуск — можно перенести старую сессию).</summary>
+    public static List<WorkspaceEntry>? Load()
+    {
+        lock (Sync)
+        {
+            try
+            {
+                if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak")) return null;
+                var items = AtomicFile.ReadJson(FilePath, text => JsonSerializer.Deserialize<List<WorkspaceEntry>>(text, Opts));
+                if (items == null) return null;
+                var clean = new List<WorkspaceEntry>();
+                var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var w in items)
+                {
+                    if (w == null) continue;
+                    var id = string.IsNullOrWhiteSpace(w.Id) ? Guid.NewGuid().ToString("N") : w.Id.Trim();
+                    if (id.Length > 64) id = id[..64];
+                    if (!ids.Add(id)) { id = Guid.NewGuid().ToString("N"); ids.Add(id); }
+                    var name = (w.Name ?? "").Trim();
+                    if (name.Length == 0) name = "Пространство";
+                    if (name.Length > 36) name = name[..36];
+                    var urls = (w.Urls ?? new List<string>())
+                        .Where(u => !string.IsNullOrWhiteSpace(u))
+                        .Select(u => u.Trim())
+                        .Take(MaxUrls)
+                        .ToList();
+                    var pinnedCount = Math.Clamp(w.PinnedCount, 0, urls.Count);
+                    var (groups, groupIds) = TabGroupDefaults.Sanitize(w.Groups, w.TabGroupIds, urls.Count, pinnedCount);
+                    clean.Add(new WorkspaceEntry
+                    {
+                        Id = id,
+                        Name = name,
+                        Urls = urls,
+                        ActiveIndex = urls.Count == 0 ? 0 : Math.Clamp(w.ActiveIndex, 0, urls.Count - 1),
+                        PinnedCount = pinnedCount,
+                        Groups = groups.Count > 0 ? groups : null,
+                        TabGroupIds = groupIds.Any(x => x.Length > 0) ? groupIds : null,
+                        CreatedAt = w.CreatedAt
+                    });
+                    if (clean.Count >= MaxItems) break;
+                }
+                return clean;
+            }
+            catch { return null; }
+        }
+    }
+
+    public static void Save(IEnumerable<WorkspaceEntry> items)
+    {
+        lock (Sync)
+        {
+            try
+            {
+                Directory.CreateDirectory(SettingsStore.DataDir);
+                var capped = items.Where(x => x != null).Take(MaxItems).ToList();
+                AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(capped, Opts));
+            }
+            catch { /* ignore */ }
+        }
+    }
+}
+
+/// <summary>Недавно закрытые вкладки: closedtabs.json (до 25 записей).</summary>
+public static class ClosedTabsStore
+{
+    public const int MaxItems = 25;
+    private static readonly object Sync = new();
+    private static string FilePath => Path.Combine(SettingsStore.DataDir, "closedtabs.json");
+    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
+
+    public static List<ClosedTabState> Load()
+    {
+        lock (Sync)
+        {
+            try
+            {
+                if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak")) return new();
+                var items = AtomicFile.ReadJson(FilePath, text => JsonSerializer.Deserialize<List<ClosedTabState>>(text, Opts)) ?? new();
+                var list = items
+                    .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Url))
+                    .Select(x => new ClosedTabState
+                    {
+                        Url = x.Url.Trim(),
+                        Title = (x.Title ?? "").Trim(),
+                        ClosedAt = x.ClosedAt
+                    })
+                    .ToList();
+                if (list.Count > MaxItems) list.RemoveRange(0, list.Count - MaxItems);
+                return list;
+            }
+            catch { return new(); }
+        }
+    }
+
+    public static void Save(IEnumerable<ClosedTabState> items)
+    {
+        lock (Sync)
+        {
+            try
+            {
+                Directory.CreateDirectory(SettingsStore.DataDir);
+                var list = items
+                    .Where(x => x != null && !string.IsNullOrWhiteSpace(x.Url))
+                    .TakeLast(MaxItems)
+                    .ToList();
+                AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(list, Opts));
+            }
+            catch { /* ignore */ }
+        }
+    }
+}
+
+public static class SearchEngines
+{
+    public static string SearchUrl(string engine, string query)
+    {
+        var q = Uri.EscapeDataString(query);
+        return engine switch
+        {
+            "google" => "https://www.google.com/search?q=" + q,
+            "ddg" => "https://duckduckgo.com/?q=" + q,
+            _ => "https://yandex.ru/search/?text=" + q
+        };
+    }
+}
+
+/// <summary>Преобразование введённого в адресную строку текста в URL или поисковый запрос.</summary>
+public static class AddressResolver
+{
+    public const string NewTabDisplay = "astra://newtab";
+    public const string NewTabVirtualHost = "astra.newtab";
+
+    private static readonly Regex SchemeRegex = new("^[a-z][a-z0-9+.-]*://", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex LocalhostRegex = new(@"^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/.*)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DomainRegex = new(@"^[^\s/]+\.[a-zа-яё]{2,}(:\d+)?(/.*)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DomainCyrRegex = new(@"^[^\s/]+\.(рф|рус)(/.*)?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Ipv4Regex = new(@"^(\d{1,3}\.){3}\d{1,3}(:\d+)?(/.*)?$", RegexOptions.Compiled);
+
+    public static bool IsNewTabUri(string? url) =>
+        !string.IsNullOrEmpty(url) &&
+        url.StartsWith("https://" + NewTabVirtualHost + "/newtab.html", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsInternalUri(string? url) =>
+        !string.IsNullOrEmpty(url) &&
+        (url.StartsWith("https://" + NewTabVirtualHost + "/internal.html", StringComparison.OrdinalIgnoreCase) ||
+         url.StartsWith("https://" + NewTabVirtualHost + "/hub.html", StringComparison.OrdinalIgnoreCase) ||
+         url.StartsWith("https://" + NewTabVirtualHost + "/clear.html", StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsAstraUri(string? url) => IsNewTabUri(url) || IsInternalUri(url);
+
+    public static bool IsLegacyNewTab(string? url) =>
+        string.Equals(url?.TrimEnd('/'), "astra://newtab", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(url?.TrimEnd('/'), "astra://newtab/index.html", StringComparison.OrdinalIgnoreCase);
+
+    public static string NewTabUrl => "https://" + NewTabVirtualHost + "/newtab.html";
+    public static string InternalUrl(string view, string? extra = null)
+    {
+        var file = view is "history" or "downloads" or "bookmarks" or "reading" ? "internal.html" : view == "clear" ? "clear.html" : "hub.html";
+        return "https://" + NewTabVirtualHost + "/" + file + "?view=" + Uri.EscapeDataString(view) + (string.IsNullOrEmpty(extra) ? "" : "&" + extra);
+    }
+
+    public static string InternalViewOf(string? url)
+    {
+        if (string.IsNullOrEmpty(url)) return "";
+        try
+        {
+            int q = url.IndexOf('?');
+            if (q < 0) return "";
+            var query = url[(q + 1)..];
+            int hash = query.IndexOf('#');
+            if (hash >= 0) query = query[..hash];
+            return System.Web.HttpUtility.ParseQueryString(query)["view"] ?? "";
+        }
+        catch { return ""; }
+    }
+
+    public static string? RouteAstra(string raw)
+    {
+        var r = (raw ?? "").Trim().TrimEnd('/').ToLowerInvariant();
+        if (r.StartsWith("astra://")) r = r[8..];
+        else if (r.StartsWith("astra:")) r = r[6..];
+        else return null;
+        return r switch
+        {
+            "history" => InternalUrl("history"),
+            "downloads" => InternalUrl("downloads"),
+            "bookmarks" => InternalUrl("bookmarks"),
+            "reading" or "readinglist" or "readlater" => InternalUrl("reading"),
+            "clear" or "cleardata" or "cleaner" or "gxcleaner" => InternalUrl("clear"),
+            "extensions" or "userscripts" or "addons" => InternalUrl("extensions"),
+            "passwords" or "vault" => InternalUrl("passwords"),
+            "import" or "sync" => InternalUrl("import"),
+            _ => null
+        };
+    }
+
+    public static string DisplayUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        if (IsNewTabUri(url) || IsLegacyNewTab(url)) return NewTabDisplay;
+        if (IsInternalUri(url))
+        {
+            var view = InternalViewOf(url);
+            if (view is "history" or "downloads" or "bookmarks" or "reading" or "clear" or "extensions" or "passwords" or "import") return "astra://" + view;
+            return "astra://";
+        }
+        if (url.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)) return "";
+        return url;
+    }
+
+    public static string? Resolve(string input, string engine, string newTabUrl)
+    {
+        var raw = (input ?? "").Trim();
+        if (raw.Length == 0) return null;
+        // Быстрые команды «!bang»: !w, !gh, !yt… — сразу к результатам нужного сайта.
+        if (BangSearch.TryResolve(raw, out var bangUrl)) return bangUrl;
+
+        if (string.Equals(raw, "astra://newtab", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(raw, "astra://newtab/", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(raw, "about:newtab", StringComparison.OrdinalIgnoreCase))
+            return newTabUrl;
+        if (string.Equals(raw, "astra://settings", StringComparison.OrdinalIgnoreCase))
+            return AppendQuery(newTabUrl, "panel=settings");
+        if (raw.StartsWith("astra://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("astra:", StringComparison.OrdinalIgnoreCase))
+        {
+            var routed = RouteAstra(raw);
+            if (routed != null) return routed;
+            return newTabUrl;
+        }
+
+        if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return Uri.TryCreate(raw, UriKind.Absolute, out var abs) ? abs.AbsoluteUri : null;
+
+        if (SchemeRegex.IsMatch(raw)) return SearchEngines.SearchUrl(engine, raw);
+        if (raw.Any(char.IsWhiteSpace)) return SearchEngines.SearchUrl(engine, raw);
+
+        if (LocalhostRegex.IsMatch(raw) || Ipv4Regex.IsMatch(raw))
+            return Uri.TryCreate("http://" + raw, UriKind.Absolute, out var local) ? local.AbsoluteUri : SearchEngines.SearchUrl(engine, raw);
+
+        if (DomainRegex.IsMatch(raw) || DomainCyrRegex.IsMatch(raw))
+        {
+            var candidate = "https://" + raw;
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var web) && web.Host.Contains('.'))
+                return web.AbsoluteUri;
+        }
+
+        return SearchEngines.SearchUrl(engine, raw);
+    }
+
+    /// <summary>URL, пришедший не из адресной строки (командная строка, сессия, ссылка).</summary>
+    public static string? ResolveExternal(string input, string newTabUrl)
+    {
+        var raw = (input ?? "").Trim();
+        if (raw.Length == 0) return null;
+        if (IsLegacyNewTab(raw)) return newTabUrl;
+        if (IsNewTabUri(raw) || IsInternalUri(raw)) return raw;
+        if (string.Equals(raw, "astra://newtab", StringComparison.OrdinalIgnoreCase)) return newTabUrl;
+        if (raw.StartsWith("astra://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("astra:", StringComparison.OrdinalIgnoreCase))
+        {
+            var routed = RouteAstra(raw);
+            if (routed != null) return routed;
+        }
+        if (raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            return Uri.TryCreate(raw, UriKind.Absolute, out var abs) ? abs.AbsoluteUri : null;
+        if (LocalhostRegex.IsMatch(raw) || Ipv4Regex.IsMatch(raw))
+            return Uri.TryCreate("http://" + raw, UriKind.Absolute, out var local) ? local.AbsoluteUri : null;
+        if (DomainRegex.IsMatch(raw) || DomainCyrRegex.IsMatch(raw))
+            return Uri.TryCreate("https://" + raw, UriKind.Absolute, out var web) ? web.AbsoluteUri : null;
+        return null;
+    }
+
+    public static string AppendQuery(string url, string query)
+    {
+        return url + (url.Contains('?') ? "&" : "?") + query;
+    }
+
+    public static string BuildNewTabUrl(AppSettings s, bool openPanel = false, bool isPrivate = false)
+    {
+        var url = "https://" + NewTabVirtualHost + "/newtab.html?theme=" + Uri.EscapeDataString(s.Theme) +
+                  "&accent=" + Uri.EscapeDataString(s.Accent) +
+                  "&anim=" + (s.Anim ? "1" : "0") +
+                  "&engine=" + Uri.EscapeDataString(s.Engine);
+        if (openPanel) url += "&panel=settings";
+        if (isPrivate) url += "&private=1";
+        return url;
+    }
+}

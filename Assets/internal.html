@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRA</title>
+<style>
+  :root {
+    --bg: #0e0e0c; --panel: #151412; --surface: #161512; --surface-2: #1f1d19;
+    --line: #2a2722; --line-strong: #3b362f; --text: #f0ede6; --text-2: #bfb9ae;
+    --muted: #8b8579; --faint: #5b564d; --accent: #c7a76b; --accent-ink: #c7a76b; --danger: #c9564a;
+    --fast: 180ms; --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    font-size: 13.5px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 34px 32px 70px; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
+  .star { width: 13px; height: 13px; flex: none; }
+  .brand { font-size: 11.5px; font-weight: 600; letter-spacing: .16em; color: var(--text); }
+  .sep { width: 1px; height: 14px; background: var(--line-strong); margin: 0 4px; }
+  .crumb { font-size: 12px; color: var(--muted); }
+  h1 { margin: 0 0 6px; font-size: 26px; font-weight: 500; letter-spacing: -.015em; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 20px; }
+  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+  .search {
+    flex: 1; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 9px;
+    transition: border-color var(--fast) var(--ease);
+  }
+  .search:focus-within { border-color: var(--accent-ink); }
+  .search svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+  .search input {
+    flex: 1; height: 100%; border: 0; background: transparent; outline: none; color: var(--text);
+    font: inherit; font-size: 13px;
+  }
+  .search input::placeholder { color: var(--faint); }
+  .btn {
+    height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease), transform 120ms var(--ease);
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); }
+  .btn:active { transform: translateY(1px); }
+  .btn-danger:hover { color: #e58f7f; border-color: color-mix(in srgb, var(--danger) 50%, var(--line)); }
+  .btn-accent { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent-ink) 36%, var(--line)); }
+  .count { color: var(--muted); font-size: 12px; margin: 0 0 10px; min-height: 17px; }
+  .list { border-top: 1px solid var(--line); }
+  .row {
+    display: flex; align-items: center; gap: 12px; padding: 11px 8px; border-bottom: 1px solid var(--line);
+    transition: background-color var(--fast) var(--ease);
+  }
+  .row:hover { background: var(--surface); }
+  .icon {
+    width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+  }
+  .icon svg { width: 15px; height: 15px; }
+  .main { flex: 1; min-width: 0; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; color: inherit; font: inherit; }
+  .title { color: var(--text); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .actions { display: flex; align-items: center; gap: 4px; flex: none; }
+  .ibtn {
+    width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; border: 0;
+    background: transparent; color: var(--muted); cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .ibtn:hover { background: var(--surface-2); color: var(--text); }
+  .ibtn.danger:hover { color: var(--danger); }
+  .ibtn svg { width: 14px; height: 14px; }
+  .text-action { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 4px 7px; border-radius: 6px; transition: color var(--fast), background-color var(--fast); }
+  .text-action:hover { color: var(--text); background: var(--surface-2); }
+  .prog { height: 2px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 6px; max-width: 260px; }
+  .prog span { display: block; height: 100%; background: var(--accent-ink); width: 0%; transition: width 220ms linear; }
+  .prog.indeterminate span { width: 35%; animation: slide 1.1s var(--ease) infinite alternate; }
+  .prog.paused span { opacity: .45; animation: none; }
+  @keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
+  .state-active { color: var(--accent-ink); }
+  .state-completed { color: var(--text-2); }
+  .state-cancelled, .state-interrupted { color: #d99b8d; }
+  .empty { padding: 46px 12px; text-align: center; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
+  .empty b { display: block; color: var(--text-2); font-weight: 500; margin-bottom: 4px; font-size: 14px; }
+  .row.read .title { color: var(--muted); }
+  .row.read .meta { color: var(--faint); }
+  .row.read .icon { opacity: .55; }
+  .group-label { margin: 26px 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  a { color: inherit; text-decoration: none; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c.75 5.75 3.95 8.95 9.7 9.7v.2c-5.75.75-8.95 3.95-9.7 9.7h-.2c-.75-5.75-3.95-8.95-9.7-9.7v-.2c5.75-.75 8.95-3.95 9.7-9.7z" fill="#c7a76b"/></svg>
+    <span class="brand">ASTRA</span><span class="sep"></span><span class="crumb" id="crumb">—</span>
+  </header>
+  <h1 id="pageTitle">—</h1>
+  <div class="sub" id="pageSub"></div>
+  <div class="bar">
+    <label class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.5 20.5"/></svg>
+      <input id="q" type="search" placeholder="Поиск" autocomplete="off" spellcheck="false" aria-label="Поиск">
+    </label>
+    <button class="btn btn-danger" id="clearBtn" type="button">Очистить</button>
+  </div>
+  <div class="count" id="count"></div>
+  <div id="list"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var VIEW = new URLSearchParams(location.search).get("view") || "history";
+  var HAS_HOST = !!(window.chrome && window.chrome.webview && window.chrome.webview.postMessage);
+  var state = { items: [], q: "" };
+
+  var META = {
+    history: { title: "История", sub: "Недавние страницы и поиск по ним", crumb: "История", ph: "Поиск по истории", emptyTitle: "История пока пуста", emptySub: "Посещённые страницы появятся здесь." },
+    downloads: { title: "Загрузки", sub: "Скачанные файлы, активные загрузки и поиск", crumb: "Загрузки", ph: "Поиск по файлам", emptyTitle: "Загрузок пока нет", emptySub: "Файлы, скачанные в ASTRA, появятся в этом списке." },
+    bookmarks: { title: "Закладки", sub: "Сохранённые страницы (Ctrl+D — добавить, Ctrl+Shift+B — панель)", crumb: "Закладки", ph: "Поиск по закладкам", emptyTitle: "Закладок пока нет", emptySub: "Нажмите Ctrl+D на нужной странице или звёздочку в адресной строке." },
+    reading: { title: "Список для чтения", sub: "Страницы на потом · Ctrl+Shift+L — добавить текущую страницу, клик открывает и отмечает прочитанной", crumb: "Чтение", ph: "Поиск по списку для чтения", emptyTitle: "Список для чтения пуст", emptySub: "Откройте страницу и нажмите Ctrl+Shift+L или выберите «Читать позже» в меню ASTRA." }
+  }[VIEW] || { title: "ASTRA", sub: "", crumb: "", ph: "Поиск", emptyTitle: "Пусто", emptySub: "" };
+
+  document.getElementById("crumb").textContent = META.crumb;
+  document.getElementById("pageTitle").textContent = META.title;
+  document.getElementById("pageSub").textContent = META.sub;
+  document.getElementById("q").placeholder = META.ph;
+  document.title = META.title + " — ASTRA";
+  var clearBtn = document.getElementById("clearBtn");
+  if (VIEW === "bookmarks" || VIEW === "reading") clearBtn.style.display = "none";
+
+  var listEl = document.getElementById("list");
+  var countEl = document.getElementById("count");
+  var qEl = document.getElementById("q");
+
+  function post(msg) {
+    if (HAS_HOST) { try { window.chrome.webview.postMessage(msg); } catch (e) {} }
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function svgIcon(d) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor");
+    s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+    s.setAttribute("aria-hidden", "true");
+    var p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.appendChild(p);
+    return s;
+  }
+  function iconBtn(d, title, cls, onClick) {
+    var b = el("button", "ibtn" + (cls ? " " + cls : ""));
+    b.type = "button"; b.title = title; b.setAttribute("aria-label", title);
+    b.appendChild(svgIcon(d));
+    b.addEventListener("click", function (e) { e.stopPropagation(); onClick(); });
+    return b;
+  }
+  function fmtBytes(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + " Б";
+    var units = ["КБ", "МБ", "ГБ", "ТБ"], i = -1;
+    do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+    return n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2).replace(".", ",") + " " + units[i];
+  }
+  function fmtTime(ms) {
+    if (!ms) return "";
+    var d = new Date(ms), now = new Date();
+    var sameDay = d.toDateString() === now.toDateString();
+    var time = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    if (sameDay) return "сегодня, " + time;
+    var y = new Date(now.getFullYear(), 0, 1), yd = new Date(d.getFullYear(), 0, 1);
+    var dayDiff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    if (dayDiff === 1) return "вчера, " + time;
+    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "") + ", " + time;
+  }
+  function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
+  function stateLabel(s) { return { active: "загружается", paused: "пауза", completed: "загружено", cancelled: "отменено", interrupted: "прервано" }[s] || s; }
+  function statusLine(it) {
+    if (it.state === "active" || it.state === "paused") {
+      var pct = it.totalBytes > 0 ? Math.min(100, Math.round(it.bytesReceived / it.totalBytes * 100)) : -1;
+      return (it.state === "paused" ? "пауза · " : "") + (pct >= 0 ? pct + "% · " + fmtBytes(it.bytesReceived) + " из " + fmtBytes(it.totalBytes) : fmtBytes(it.bytesReceived)) + " · " + hostOf(it.url);
+    }
+    var size = it.state === "completed" ? fmtBytes(it.totalBytes > 0 ? it.totalBytes : it.bytesReceived) + " · " : "";
+    return size + stateLabel(it.state) + (it.state === "interrupted" && it.canResume ? " · можно продолжить" : "") + " · " + hostOf(it.url) + (it.startedAt ? " · " + fmtTime(it.startedAt) : "");
+  }
+
+  function render() {
+    var q = state.q.trim().toLowerCase();
+    var items = state.items.filter(function (it) {
+      if (!q) return true;
+      var hay = VIEW === "downloads" ? (it.fileName + " " + it.url) : (it.title + " " + it.url);
+      return hay.toLowerCase().indexOf(q) >= 0;
+    });
+    listEl.textContent = "";
+    var noun = VIEW === "downloads" ? "файлов" : VIEW === "bookmarks" ? "закладок" : VIEW === "reading" ? "страниц" : "записей";
+    var raw = state.q.trim() ? items.length + (VIEW === "downloads" ? " из " + state.items.length : "") + " совпадений" : (state.items.length ? state.items.length + " " + noun : "");
+    countEl.textContent = raw;
+    if (!items.length) {
+      var em = el("div", "empty");
+      em.appendChild(el("b", "", state.items.length ? "Ничего не найдено" : META.emptyTitle));
+      em.appendChild(document.createTextNode(state.items.length ? "Попробуйте изменить запрос." : META.emptySub));
+      listEl.appendChild(em);
+      return;
+    }
+    var wrap = el("div", "list");
+    items.forEach(function (it) {
+      var row = el("div", "row" + (VIEW === "reading" && it.readAt ? " read" : ""));
+      var ic = el("div", "icon");
+      if (VIEW === "downloads") ic.appendChild(svgIcon("M12 3.5v11.5m0 0 4.2-4.2M12 15l-4.2-4.2M4.5 19.5h15"));
+      else if (VIEW === "bookmarks") ic.appendChild(svgIcon("M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-3.8-6 3.8V4.8a1 1 0 0 1 1-1z"));
+      else if (VIEW === "reading") ic.appendChild(svgIcon("M4.5 5.5c2.5-.8 5-.5 7.5 1 2.5-1.5 5-1.8 7.5-1v12c-2.5-.8-5-.5-7.5 1-2.5-1.5-5-1.8-7.5-1zM12 6.5v12"));
+      else ic.appendChild(svgIcon("M12 7.2v5l3.1 1.9M3.8 12a8.2 8.2 0 1 0 16.4 0 8.2 8.2 0 0 0-16.4 0z"));
+
+      var main = el("button", "main"); main.type = "button";
+      var titleText = VIEW === "downloads" ? it.fileName : (it.title || hostOf(it.url));
+      main.appendChild(el("div", "title", titleText));
+      var metaText = VIEW === "downloads" ? statusLine(it)
+        : VIEW === "bookmarks" ? it.url + (it.addedAt ? " · " + fmtTime(it.addedAt) : "")
+        : VIEW === "reading" ? it.url + (it.addedAt ? " · " + fmtTime(it.addedAt) : "") + (it.readAt ? " · прочитано" : "")
+        : it.url + " · " + fmtTime(it.visitedAt);
+      main.appendChild(el("div", "meta", metaText));
+      if (VIEW === "downloads" && (it.state === "active" || it.state === "paused")) {
+        var prog = el("div", "prog" + (it.totalBytes > 0 ? "" : " indeterminate") + (it.state === "paused" ? " paused" : ""));
+        var bar = el("span");
+        if (it.totalBytes > 0) bar.style.width = Math.min(100, Math.round(it.bytesReceived / it.totalBytes * 100)) + "%";
+        prog.appendChild(bar); main.appendChild(prog);
+      }
+      var openMain = function () {
+        if (VIEW === "downloads") { post({ type: "internalAction", action: "download", op: "open", id: it.id }); }
+        else if (VIEW === "reading") { post({ type: "internalAction", action: "reading", op: "open", id: it.id }); }
+        else { post({ type: "internalAction", action: "navigate", url: it.url }); }
+      };
+      main.addEventListener("click", openMain);
+      row.appendChild(ic); row.appendChild(main);
+      var actions = el("div", "actions");
+      if (VIEW === "downloads") {
+        if (it.state === "active") {
+          actions.appendChild(iconBtn("M9 4.5v9M15 4.5v9", "Пауза", "", function () { post({ type: "internalAction", action: "download", op: "pause", id: it.id }); }));
+          actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Отменить загрузку", "danger", function () { post({ type: "internalAction", action: "download", op: "cancel", id: it.id }); }));
+        } else if (it.state === "paused" || (it.state === "interrupted" && it.canResume)) {
+          actions.appendChild(iconBtn("M8 5.5v13l10-6.5z", "Продолжить", "", function () { post({ type: "internalAction", action: "download", op: "resume", id: it.id }); }));
+          actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", it.state === "paused" ? "Отменить загрузку" : "Убрать из списка", "danger", function () { post({ type: "internalAction", action: "download", op: it.state === "paused" ? "cancel" : "remove", id: it.id }); }));
+        } else {
+          if (it.state === "completed") actions.appendChild(iconBtn("M4.5 7.5h6l1.8 2h7.2v8.5h-15zM4.5 7.5v-2h5l1.8 2", "Показать в папке", "", function () { post({ type: "internalAction", action: "download", op: "show", id: it.id }); }));
+          actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Удалить из списка", "danger", function () { post({ type: "internalAction", action: "download", op: "remove", id: it.id }); }));
+        }
+      } else if (VIEW === "bookmarks") {
+        actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Удалить закладку", "danger", function () { post({ type: "internalAction", action: "removeBookmark", id: it.id }); }));
+      } else if (VIEW === "reading") {
+        actions.appendChild(iconBtn(it.readAt ? "M4 12a8 8 0 1 0 2.4-5.7M4 4.5V9h4.5" : "M5 12.5l4.5 4.5L19 7.5", it.readAt ? "Вернуть в непрочитанные" : "Отметить прочитанным", "", function () { post({ type: "internalAction", action: "reading", op: "toggle", id: it.id }); }));
+        actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Удалить из списка", "danger", function () { post({ type: "internalAction", action: "reading", op: "remove", id: it.id }); }));
+      }
+      row.appendChild(actions);
+      wrap.appendChild(row);
+    });
+    listEl.appendChild(wrap);
+  }
+
+  window.__astraInternal = function (payload) {
+    if (!payload) return;
+    if (Array.isArray(payload.items)) state.items = payload.items;
+    if (payload.view && payload.view !== VIEW) return;
+    render();
+  };
+  qEl.addEventListener("input", function () { state.q = qEl.value; render(); });
+  clearBtn.addEventListener("click", function () {
+    if (VIEW === "history") post({ type: "internalAction", action: "clearHistory" });
+    else if (VIEW === "downloads") post({ type: "internalAction", action: "clearDownloads" });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && document.activeElement === qEl) { qEl.value = ""; state.q = ""; render(); qEl.blur(); }
+  });
+  if (HAS_HOST) {
+    try { window.chrome.webview.postMessage({ type: "internalReady", view: VIEW }); } catch (e) {}
+  }
+  render();
+})();
+</script>
+</body>
+</html>

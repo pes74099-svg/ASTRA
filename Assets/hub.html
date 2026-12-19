@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASTRA</title>
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2c.75 5.75 3.95 8.95 9.7 9.7v.2c-5.75.75-8.95 3.95-9.7 9.7h-.2c-.75-5.75-3.95-8.95-9.7-9.7v-.2c5.75-.75 8.95-3.95 9.7-9.7z" fill="#c7a76b"/></svg>
+    <span class="brand">ASTRA</span><span class="sep"></span><span class="crumb" id="crumb">—</span>
+  </header>
+
+  <!-- ───────────── Расширения ───────────── -->
+  <section id="view-extensions" class="view">
+    <h1>Расширения</h1>
+    <div class="sub">Пользовательские скрипты в формате Tampermonkey / Violentmonkey: каталог Greasy Fork, установка по ссылке или из файла, проверка разрешений перед запуском.</div>
+    <div id="extToggles" class="toggles"></div>
+
+    <div class="installbar">
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.5 20.5"/></svg>
+        <input id="extUrl" type="text" placeholder="Ссылка на скрипт .user.js или страница Greasy Fork" autocomplete="off" spellcheck="false" aria-label="Ссылка на скрипт">
+      </label>
+      <button id="extUrlBtn" class="btn btn-accent" type="button">Проверить</button>
+      <button id="extFileBtn" class="btn" type="button">Из файла…</button>
+      <input id="extFile" type="file" accept=".js,.user.js,text/javascript,application/javascript" hidden>
+      <button id="extPasteBtn" class="btn" type="button">Вставить код</button>
+    </div>
+    <div id="extUrlMsg" class="inline-msg"></div>
+    <div id="extBusy" class="busy" style="display:none"></div>
+    <div id="extInstalledWrap"></div>
+
+    <div class="cat-head">
+      <h2>Каталог Greasy Fork<span class="sc" id="catCount"></span></h2>
+      <span class="spacer"></span>
+      <label class="search sm">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.5 20.5"/></svg>
+        <input id="catQ" type="search" placeholder="Поиск по каталогу" autocomplete="off" spellcheck="false" aria-label="Поиск по каталогу">
+      </label>
+    </div>
+    <div id="catList"></div>
+    <div id="catPager" class="pager"></div>
+  </section>
+
+  <!-- ───────────── Пароли ───────────── -->
+  <section id="view-passwords" class="view">
+    <h1>Пароли</h1>
+    <div class="sub">Локальное хранилище: AES-256-GCM, ключ защищён Windows DPAPI. Данные не покидают компьютер и не синхронизируются в сеть.</div>
+    <div id="pwdToggles" class="toggles"></div>
+    <div id="pwdUnavailable" class="banner danger" style="display:none"><span class="b-ico">!</span><div id="pwdUnavailableText"></div></div>
+
+    <div class="bar">
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.4"/><path d="M15.8 15.8 20.5 20.5"/></svg>
+        <input id="pwdQ" type="search" placeholder="Поиск по сайту, логину, названию" autocomplete="off" spellcheck="false" aria-label="Поиск по паролям">
+      </label>
+      <button id="pwdAddBtn" class="btn btn-accent" type="button">+ Добавить пароль</button>
+      <button id="pwdCsvBtn" class="btn" type="button">Импорт CSV</button>
+      <button id="pwdClearBtn" class="btn btn-danger" type="button">Очистить</button>
+    </div>
+    <div class="count" id="pwdCount"></div>
+    <div id="pwdList"></div>
+  </section>
+
+  <!-- ───────────── Импорт данных ───────────── -->
+  <section id="view-import" class="view">
+    <h1>Импорт данных</h1>
+    <div class="sub">Перенос закладок, истории, паролей и cookies из установленных браузеров. Профили-источники открываются только для чтения и не изменяются.</div>
+    <div class="banner">
+      <span class="b-ico">i</span>
+      <div><b>Про пароли и cookies Chrome / Edge.</b> В свежих версиях Chromium они шифруются привязкой к устройству (v20) и не могут быть расшифрованы другим приложением. Закладки, история, пароли и cookies Firefox переносятся напрямую; пароли Chrome / Edge можно перенести через CSV-экспорт на вкладке «Пароли». Сколько записей защищено, видно в карточках профилей и в отчёте.</div>
+    </div>
+
+    <div id="impCats" class="chk-row">
+      <label class="chk"><input type="checkbox" id="impCatHistory" checked><span>История</span><span class="cnt" id="impCntHistory"></span></label>
+      <label class="chk"><input type="checkbox" id="impCatBookmarks" checked><span>Закладки</span><span class="cnt" id="impCntBookmarks"></span></label>
+      <label class="chk"><input type="checkbox" id="impCatPasswords" checked><span>Пароли</span><span class="cnt" id="impCntPasswords"></span></label>
+      <label class="chk"><input type="checkbox" id="impCatCookies" checked><span>Cookies</span><span class="cnt" id="impCntCookies"></span></label>
+    </div>
+
+    <div class="bar">
+      <button id="impRunBtn" class="btn btn-accent" type="button" disabled>Импортировать выбранное</button>
+      <button id="impScanBtn" class="btn" type="button">Обновить список</button>
+      <button id="impAllBtn" class="btn" type="button">Снять выбор</button>
+      <span class="spacer"></span>
+      <span id="impSelectedInfo" class="count" style="margin:0"></span>
+    </div>
+    <div id="impBusy" class="busy" style="display:none"></div>
+    <div id="impProfiles" class="import-grid"></div>
+    <div id="impEmpty" class="empty" style="display:none"><b>Браузеры с данными не найдены</b>Установите Chrome, Edge, Firefox, Brave, Vivaldi или Yandex Browser и обновите список.</div>
+    <div id="impResults"></div>
+  </section>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="hub-core.js"></script>
+<script src="hub-ext.js"></script>
+<script src="hub-pwd.js"></script>
+<script src="hub-import.js"></script>
+<script src="hub-boot.js"></script>
+</body>
+</html>

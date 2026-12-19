@@ -1,0 +1,3391 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Astra.Services;
+using Microsoft.Web.WebView2.Core;
+using Shapes = System.Windows.Shapes;
+using WebView2 = Microsoft.Web.WebView2.Wpf.WebView2;
+using IOPath = System.IO.Path;
+
+namespace Astra;
+
+public partial class MainWindow : Window
+{
+    private sealed class BrowserTab
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+        public WebView2 View { get; set; } = null!;
+        public CoreWebView2 Core => View.CoreWebView2;
+        public bool CoreReady { get; set; }
+        public Border TabVisual { get; set; } = null!;
+        public Image FaviconImage { get; set; } = null!;
+        public TextBlock FaviconGlyph { get; set; } = null!;
+        public TextBlock TitleText { get; set; } = null!;
+        public Button CloseButton { get; set; } = null!;
+        public string Title { get; set; } = "Новая вкладка";
+        public string Url { get; set; } = "";
+        public bool IsNewTab { get; set; } = true;
+        public bool IsInternal { get; set; }
+        public bool IsPrivate { get; set; }
+        public bool IsSuspended { get; set; }
+        public long BackgroundSince { get; set; }
+        public bool IsLoading { get; set; }
+        public bool IsClosed { get; set; }
+        public bool Hovered { get; set; }
+        public int BlockedCount { get; set; }
+        public string DetectedLang { get; set; } = "";
+        public string TranslateLang { get; set; } = "";
+        public bool TranslateBusy { get; set; }
+        public bool ReaderAvailable { get; set; }
+        public bool ReaderActive { get; set; }
+        // ── расширения, пароли и вкладки: состояние, привязанное к вкладке ──
+        public bool IsMuted { get; set; }
+        public bool IsPinned { get; set; }
+        /// <summary>Id группы вкладок («острова»); пустая строка — вкладка вне группы.</summary>
+        public string GroupId { get; set; } = "";
+        public bool IsPipActive { get; set; }
+        public Shapes.Path MuteIcon { get; set; } = null!;
+        public ColumnDefinition FaviconColumn { get; set; } = null!;
+        public ColumnDefinition TitleColumn { get; set; } = null!;
+        public ColumnDefinition ActionsColumn { get; set; } = null!;
+        public StackPanel ActionsPanel { get; set; } = null!;
+        public string VaultSecret { get; set; } = "";
+        public string? VaultScriptId { get; set; }
+        public string? VaultBundle { get; set; }
+        public string PendingVaultUser { get; set; } = "";
+        public string PendingVaultPass { get; set; } = "";
+        public string PendingVaultOrigin { get; set; } = "";
+        public long PendingVaultAt { get; set; }
+        public bool PendingVaultReshow { get; set; }
+        public string? ExtScriptId { get; set; }
+        public string? ExtBundle { get; set; }
+        public SemaphoreSlim InjectionGate { get; } = new(1, 1);
+        public double CurrentZoom { get; set; } = 1.0;
+        public double LastAppliedZoom { get; set; } = 1.0;
+        public long LastAppliedZoomAt { get; set; }
+        public string RegionShotToken { get; set; } = "";
+    }
+
+    private readonly AppSettings _settings;
+    private readonly string[] _startupArgs;
+    private readonly List<BrowserTab> _tabs = new();
+    private readonly DownloadManager _downloads;
+    private readonly DispatcherTimer _memTimer;
+    private readonly DispatcherTimer _downloadsPushTimer;
+    private BrowserTab? _activeTab;
+    private CoreWebView2Environment? _env;
+    private bool _initialized;
+    private bool _isClosing;
+    private bool _addressEditing;
+    private bool _windowMinimized;
+    private bool _isContentFullscreen;
+    private bool _windowFullscreen;
+    private WindowState _preFullscreenState = WindowState.Maximized;
+    private bool _preFullscreenTopmost;
+    private ITaskbarList2? _taskbarList;
+    private bool _taskbarFullscreenMarked;
+    private long _blockedTotal;
+    private DoubleAnimation? _loadAnim;
+    private bool _bookmarksBarShownApplied;
+    private string _bookmarksBarModeApplied = "";
+
+    private static bool QaOffscreen => Environment.GetEnvironmentVariable("ASTRA_QA_OFFSCREEN") == "1";
+
+    private static readonly Regex HexColorRegex = new("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
+    private static readonly JsonSerializerOptions CamelOpts = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly uint TaskbarCreatedMessage = RegisterWindowMessage("TaskbarCreated");
+
+    public MainWindow(string[]? args)
+    {
+        InitializeComponent();
+        if (QaOffscreen)
+        {
+            // Автотесты: окно не перехватывает фокус и не мешает пользователю (см. qa-инструкции).
+            ShowActivated = false;
+            ShowInTaskbar = false;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            WindowState = WindowState.Normal;
+            Left = 2100; Top = 20; Width = 1400; Height = 900;
+        }
+        _startupArgs = args ?? Array.Empty<string>();
+        _settings = SettingsStore.Load();
+        try { BookmarksStore.EnsureDefaults(); } catch { }
+        _downloads = new DownloadManager(OnDownloadsChanged);
+
+        _memTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+        _memTimer.Tick += (_, _) => { if (ResourcesPopup.IsOpen) RefreshResources(); };
+        _memTimer.Start();
+
+        _downloadsPushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
+        _downloadsPushTimer.Tick += (_, _) =>
+        {
+            _downloadsPushTimer.Stop();
+            foreach (var t in _tabs.Where(t => !t.IsClosed && t.IsInternal && t.Url.Contains("view=downloads")))
+                _ = PushInternalStateAsync(t);
+        };
+        InitPlusFeatures();
+        InitWorkspaces();
+        InitGxFeatures();
+        InitMediaFeatures();
+        InitOmnibox();
+        InitGestures();
+        InitSiteInfo();
+        InitReadAloud();
+        InitQrShare();
+        InitPageContextMenu();
+        InitTabGroups();
+        InitTabPreviews();
+
+        SourceInitialized += MainWindow_SourceInitialized;
+        Loaded += MainWindow_Loaded;
+        StateChanged += MainWindow_StateChanged;
+        IsVisibleChanged += (_, _) => UpdateBackgroundActivity();
+        Closing += MainWindow_Closing;
+        // В полноэкранном видео окно должно быть поверх панели задач; при потере фокуса
+        // (Alt+Tab) уступаем место другим окнам и снова поднимаемся при возврате.
+        Activated += (_, _) =>
+        {
+            if (!_isContentFullscreen) return;
+            ApplyFullscreenZOrder(true);
+            ApplyTaskbarFullscreen(true);
+        };
+        Deactivated += (_, _) => { if (_isContentFullscreen) ApplyFullscreenZOrder(_preFullscreenTopmost); };
+        AddressBox.PreviewMouseLeftButtonDown += AddressBox_PreviewMouseLeftButtonDown;
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
+        ResourcesPopup.Closed += (_, _) => { };
+
+        ApplyChromeTheme();
+        UpdateWindowStateUi();
+        UpdateShieldUi();
+        UpdateDownloadsUi();
+        ApplyBookmarksBarVisibility(false);
+        ApplyVerticalTabs(false);
+        UpdateReadingUi();
+    }
+
+    // ───────────────────────────── окно и Win32 ─────────────────────────────
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor, rcWork;
+        public uint dwFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PROCESSENTRY32
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll")]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Process32First(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Process32Next(IntPtr hSnapshot, ref PROCESSENTRY32 lppe);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessage(string lpString);
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    // ITaskbarList2: сообщает оболочке Windows, что окно полноэкранное. Без этого панель задач
+    // может оставаться поверх полноэкранного видео.
+    [ComImport, Guid("56FDF344-FD6D-11D0-958A-006097C9A090")]
+    private class TaskbarListCoClass { }
+
+    [ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ITaskbarList2
+    {
+        [PreserveSig] int HrInit();
+        [PreserveSig] int AddTab(IntPtr hwnd);
+        [PreserveSig] int DeleteTab(IntPtr hwnd);
+        [PreserveSig] int ActivateTab(IntPtr hwnd);
+        [PreserveSig] int SetActiveAlt(IntPtr hwnd);
+        [PreserveSig] int MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fFullscreen);
+    }
+
+    private void MainWindow_SourceInitialized(object? sender, EventArgs e)
+    {
+        var source = (HwndSource?)PresentationSource.FromVisual(this);
+        source?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WM_APPCOMMAND = 0x0319;
+        if (msg == WM_APPCOMMAND)
+        {
+            HandleMediaAppCommand(lParam, ref handled);
+            return IntPtr.Zero;
+        }
+        if (TaskbarCreatedMessage != 0 && msg == (int)TaskbarCreatedMessage)
+        {
+            // Проводник перезапустился — разметка полноэкранного окна сброшена, повторяем.
+            if (_isContentFullscreen)
+            {
+                ApplyFullscreenZOrder(true);
+                ApplyTaskbarFullscreen(true);
+            }
+            return IntPtr.Zero;
+        }
+        const int WM_GETMINMAXINFO = 0x0024;
+        if (msg == WM_GETMINMAXINFO)
+        {
+            try
+            {
+                var mmi = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+                var monitor = MonitorFromWindow(hwnd, 2);
+                var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+                if (GetMonitorInfo(monitor, ref info))
+                {
+                    if (_windowFullscreen)
+                    {
+                        // Полноэкранное видео (HTML5 fullscreen): занимаем весь монитор, включая панель задач,
+                        // чтобы 16:9-видео заполняло экран без чёрных полос.
+                        mmi.ptMaxPosition.X = 0;
+                        mmi.ptMaxPosition.Y = 0;
+                        mmi.ptMaxSize.X = info.rcMonitor.Right - info.rcMonitor.Left;
+                        mmi.ptMaxSize.Y = info.rcMonitor.Bottom - info.rcMonitor.Top;
+                    }
+                    else
+                    {
+                        // Обычное разворачивание — ровно в рабочую область монитора, не перекрывая панель задач.
+                        mmi.ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
+                        mmi.ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
+                        mmi.ptMaxSize.X = info.rcWork.Right - info.rcWork.Left;
+                        mmi.ptMaxSize.Y = info.rcWork.Bottom - info.rcWork.Top;
+                    }
+                    mmi.ptMinTrackSize.X = (int)MinWidth;
+                    mmi.ptMinTrackSize.Y = (int)MinHeight;
+                    Marshal.StructureToPtr(mmi, lParam, true);
+                    handled = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                App.Log("WM_GETMINMAXINFO: " + ex.Message);
+            }
+        }
+        return IntPtr.Zero;
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_initialized) return;
+        _initialized = true;
+
+        if (QaOffscreen)
+        {
+            WindowState = WindowState.Normal;
+            Left = 2100; Top = 20; Width = 1400; Height = 900;
+        }
+        else
+        {
+            WindowState = WindowState.Maximized;
+        }
+        UpdateWindowStateUi();
+
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.WebViewDataDir);
+            var options = new CoreWebView2EnvironmentOptions();
+            var browserArgs = "--autoplay-policy=no-user-gesture-required";
+            var cdpText = Environment.GetEnvironmentVariable("ASTRA_CDP_PORT");
+            if (int.TryParse(cdpText, out var cdpPort) && cdpPort > 0)
+                browserArgs += $" --remote-debugging-port={cdpPort} --remote-allow-origins=*";
+            options.AdditionalBrowserArguments = browserArgs;
+            _env = await CoreWebView2Environment.CreateAsync(null, SettingsStore.WebViewDataDir, options);
+        }
+        catch (Exception ex)
+        {
+            App.Log("WEBVIEW2 ENV ERROR: " + ex);
+            ShowFatal("Не удалось запустить WebView2 Runtime.\nУстановите Microsoft Edge WebView2 Runtime и перезапустите ASTRA.");
+            return;
+        }
+
+        await StartInitialTabsAsync();
+        try { UpdateBackgroundActivity(); MaybeRunHousekeeping(); } catch { }
+    }
+
+    private void ShowFatal(string message)
+    {
+        ContentHost.Children.Clear();
+        ContentHost.Children.Add(new TextBlock
+        {
+            Text = message,
+            Foreground = (Brush)FindResource("Text2Brush"),
+            FontSize = 15,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(32),
+            MaxWidth = 560
+        });
+    }
+
+    private void MainWindow_StateChanged(object? sender, EventArgs e)
+    {
+        if (!_initialized) return;
+        _windowMinimized = WindowState == WindowState.Minimized;
+        UpdateWindowStateUi();
+        PauseActiveLiving(_windowMinimized);
+        UpdateBackgroundActivity();
+    }
+
+    private void UpdateWindowStateUi()
+    {
+        var max = WindowState == WindowState.Maximized;
+        MaxIconPath.Data = Geometry.Parse(max
+            ? "M3.8,2.2 H9.8 V8.2 M2.2,3.8 H8.2 V9.8 H2.2 Z"
+            : "M1.5,1.5 H10.5 V10.5 H1.5 Z");
+        MaxBtn.ToolTip = max ? "Восстановить" : "Развернуть";
+        WindowBorder.BorderThickness = (max || _isContentFullscreen) ? new Thickness(0) : new Thickness(1);
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximize();
+            e.Handled = true;
+            return;
+        }
+        if (e.ButtonState == MouseButtonState.Pressed)
+        {
+            try { DragMove(); } catch { /* окно могло потерять захват мыши */ }
+        }
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        UpdateWindowStateUi();
+    }
+
+    private void MinBtn_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void MaxBtn_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
+    private void CloseBtn_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _isClosing = true;
+        SaveNotesNow();
+        try { _gxTimer?.Stop(); _memTimer.Stop(); } catch { }
+        PersistSession();
+        foreach (var tab in _tabs.ToList())
+        {
+            tab.IsClosed = true;
+            try
+            {
+                if (tab.View != null)
+                {
+                    ContentHost.Children.Remove(tab.View);
+                    tab.View.Dispose();
+                }
+            }
+            catch { /* при закрытии окна это уже не важно */ }
+        }
+        _tabs.Clear();
+        _activeTab = null;
+    }
+
+    // ───────────────────────────── тема хрома ─────────────────────────────
+
+    private static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+
+    private static Color Mix(Color a, Color b, double t) => Color.FromRgb(
+        (byte)Math.Round(a.R + (b.R - a.R) * t),
+        (byte)Math.Round(a.G + (b.G - a.G) * t),
+        (byte)Math.Round(a.B + (b.B - a.B) * t));
+
+    private void SetBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);
+
+    private void ApplyChromeTheme()
+    {
+        var accent = Hex(_settings.Accent);
+        var light = _settings.Theme == "light";
+        var amoled = _settings.Theme == "amoled";
+
+        Color bg, border, tabActive, hover, press, surface, surface2, panel, content, text, text2, muted, faint, tabActiveText, tabInactiveText, addressBg, accentInk;
+        if (light)
+        {
+            bg = Hex("#f5f5f4"); border = Hex("#d8d8d4"); tabActive = Hex("#ffffff"); hover = Hex("#ecece9"); press = Hex("#e1e1dd");
+            surface = Hex("#ffffff"); surface2 = Hex("#f4f4f2"); panel = Hex("#ffffff"); content = Hex("#ffffff");
+            text = Hex("#181817"); text2 = Hex("#444440"); muted = Hex("#6e6e68"); faint = Hex("#9c9c95");
+            tabActiveText = Hex("#161615"); tabInactiveText = Hex("#6a6a64"); addressBg = Hex("#ffffff");
+            accentInk = Mix(accent, Hex("#1c1710"), 0.50);
+        }
+        else if (amoled)
+        {
+            bg = Hex("#050504"); border = Hex("#201e1a"); tabActive = Hex("#0f0e0c"); hover = Hex("#151411"); press = Hex("#1e1c18");
+            surface = Hex("#0b0a09"); surface2 = Hex("#131210"); panel = Hex("#080807"); content = Hex("#000000");
+            text = Hex("#f3f0e9"); text2 = Hex("#bdb7aa"); muted = Hex("#898377"); faint = Hex("#575248");
+            tabActiveText = Hex("#f3f0e9"); tabInactiveText = Hex("#898377"); addressBg = Hex("#0e0d0b");
+            accentInk = accent;
+        }
+        else
+        {
+            bg = Hex("#10100e"); border = Hex("#24221e"); tabActive = Hex("#1a1916"); hover = Hex("#1d1b18"); press = Hex("#26231e");
+            surface = Hex("#161512"); surface2 = Hex("#1f1d19"); panel = Hex("#151412"); content = Hex("#0e0e0c");
+            text = Hex("#f0ede6"); text2 = Hex("#bfb9ae"); muted = Hex("#8b8579"); faint = Hex("#5b564d");
+            tabActiveText = Hex("#f0ede6"); tabInactiveText = Hex("#918b80"); addressBg = Hex("#171614");
+            accentInk = accent;
+        }
+
+        SetBrush("ChromeBg", bg); SetBrush("ChromeBorder", border); SetBrush("TabActiveBrush", tabActive);
+        SetBrush("HoverBrush", hover); SetBrush("PressBrush", press); SetBrush("SurfaceBrush", surface);
+        SetBrush("Surface2Brush", surface2); SetBrush("PanelBg", panel); SetBrush("ContentBg", content);
+        SetBrush("TextBrush", text); SetBrush("Text2Brush", text2); SetBrush("MutedBrush", muted); SetBrush("FaintBrush", faint);
+        SetBrush("TabTextActiveBrush", tabActiveText); SetBrush("TabTextInactiveBrush", tabInactiveText);
+        SetBrush("AddressBgBrush", addressBg); SetBrush("AccentBrush", light ? accentInk : accent); SetBrush("AccentInkBrush", accentInk);
+        SetBrush("AccentButtonTextBrush", light ? Hex("#ffffff") : Hex("#1c1710"));
+
+        // Иконка переключения темы: в светлой теме — луна, в тёмной — солнце.
+        if (light)
+            ThemeIconPath.Data = Geometry.Parse("M13.1,9.9 A5.5,5.5 0 0 1 6.1,2.9 A5.8,5.8 0 1 0 13.1,9.9 Z");
+        else
+            ThemeIconPath.Data = Geometry.Parse("M8,4.6 A3.4,3.4 0 1 1 7.99,4.6 M8,1.2 V2.4 M8,13.6 V14.8 M1.2,8 H2.4 M13.6,8 H14.8 M3.2,3.2 L4.05,4.05 M11.95,11.95 L12.8,12.8 M12.8,3.2 L11.95,4.05 M4.05,11.95 L3.2,12.8");
+
+        RefreshTabStripOrder();
+        UpdateShieldUi();
+        UpdateBookmarksBarItems();
+        UpdateTranslateUi();
+        UpdateBookmarkUi();
+        UpdateDownloadsUi();
+        UpdateLockUi();
+        try { PushGestureSettingsToAllTabs(); } catch { }
+    }
+
+    // ───────────────────────────── вкладки и WebView2 ─────────────────────────────
+
+    private string NewTabUrl() => AddressResolver.BuildNewTabUrl(_settings);
+    private string NewTabSettingsUrl() => AddressResolver.AppendQuery(NewTabUrl(), "panel=settings");
+    private static string InternalUrl(string view) => AddressResolver.InternalUrl(view);
+
+    private static bool IsAstraUrl(string? url) => AddressResolver.IsAstraUri(url) || AddressResolver.IsLegacyNewTab(url);
+
+    private static bool IsNewTabUrl(string? url) => AddressResolver.IsNewTabUri(url) || AddressResolver.IsLegacyNewTab(url);
+
+    /// <summary>Внутренняя страница ошибки WebView2: не заменяем ею адрес вкладки.</summary>
+    private static bool IsWebErrorPageUrl(string? url) =>
+        !string.IsNullOrEmpty(url) &&
+        (url.StartsWith("chrome-error://", StringComparison.OrdinalIgnoreCase) ||
+         url.StartsWith("edge-error://", StringComparison.OrdinalIgnoreCase));
+
+    private static string InternalTitle(string url)
+    {
+        if (url.Contains("view=history", StringComparison.OrdinalIgnoreCase)) return "История";
+        if (url.Contains("view=downloads", StringComparison.OrdinalIgnoreCase)) return "Загрузки";
+        if (url.Contains("view=bookmarks", StringComparison.OrdinalIgnoreCase)) return "Закладки";
+        if (url.Contains("view=reading", StringComparison.OrdinalIgnoreCase)) return "Список для чтения";
+        if (url.Contains("view=clear", StringComparison.OrdinalIgnoreCase)) return "Очистка данных";
+        if (url.Contains("view=extensions", StringComparison.OrdinalIgnoreCase)) return "Расширения";
+        if (url.Contains("view=passwords", StringComparison.OrdinalIgnoreCase)) return "Пароли";
+        if (url.Contains("view=import", StringComparison.OrdinalIgnoreCase)) return "Импорт данных";
+        return "ASTRA";
+    }
+
+    private static string AssetFolder()
+    {
+        var dir = IOPath.Combine(AppContext.BaseDirectory, "Assets");
+        if (File.Exists(IOPath.Combine(dir, "newtab.html"))) return dir;
+        var alt = IOPath.GetFullPath(IOPath.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets"));
+        return Directory.Exists(alt) ? alt : dir;
+    }
+
+    private async Task StartInitialTabsAsync()
+    {
+        var newTabUrl = NewTabUrl();
+        var cliUrls = _startupArgs
+            .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal))
+            .ToList();
+
+        if (cliUrls.Count > 0)
+        {
+            for (var i = 0; i < cliUrls.Count; i++)
+                await CreateTabAsync(AddressResolver.ResolveExternal(cliUrls[i], newTabUrl) ?? newTabUrl, activate: i == cliUrls.Count - 1);
+            EnsureSomeTab();
+            return;
+        }
+
+        if (await RestoreStartupWorkspacesAsync(newTabUrl))
+        {
+            EnsureSomeTab();
+            return;
+        }
+
+        await CreateTabAsync(newTabUrl, activate: true);
+        EnsureSomeTab();
+    }
+
+    private void EnsureSomeTab()
+    {
+        if (_tabs.Count == 0 && _env != null && !_isClosing)
+            _ = CreateTabAsync(NewTabUrl(), activate: true);
+        else if (_tabs.Count > 0 && _activeTab == null)
+            SetActiveTab(_tabs[0], true);
+    }
+
+    private async Task<BrowserTab?> CreateTabAsync(string url, bool activate, bool isPrivate = false, string? groupId = null)
+    {
+        if (_isClosing || _env == null) return null;
+
+        var isNewTab = IsNewTabUrl(url);
+        var isInternal = AddressResolver.IsInternalUri(url);
+        var tab = new BrowserTab
+        {
+            Url = url,
+            IsNewTab = isNewTab,
+            IsInternal = isInternal,
+            IsPrivate = isPrivate,
+            BackgroundSince = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Title = isNewTab ? "Новая вкладка" : (isInternal ? InternalTitle(url) : "Загрузка…")
+        };
+        BuildTabVisual(tab);
+        _tabs.Add(tab);
+        if (!string.IsNullOrEmpty(groupId) && !isPrivate)
+        {
+            var group = FindTabGroup(groupId);
+            if (group != null)
+            {
+                group.Collapsed = false;
+                tab.GroupId = group.Id;
+                PlaceTabAfterGroup(tab, group.Id);
+            }
+        }
+        if (!_suppressTabStripRefresh) RefreshTabStripOrder();
+
+        var view = new WebView2 { Visibility = Visibility.Collapsed, Focusable = true };
+        try { view.DefaultBackgroundColor = _settings.Theme == "light" ? System.Drawing.Color.FromArgb(255, 255, 255, 255) : (_settings.Theme == "amoled" ? System.Drawing.Color.FromArgb(255, 0, 0, 0) : System.Drawing.Color.FromArgb(255, 14, 14, 12)); } catch { }
+        tab.View = view;
+        view.GotFocus += (_, _) => OnTabViewGotFocus(tab);
+        ContentHost.Children.Add(view);
+
+        UpdateTabVisual(tab);
+        if (activate) SetActiveTab(tab, false);
+        UpdateWindowTitle();
+
+        try
+        {
+            if (isPrivate)
+            {
+                try
+                {
+                    var controllerOptions = _env.CreateCoreWebView2ControllerOptions();
+                    controllerOptions.IsInPrivateModeEnabled = true;
+                    await view.EnsureCoreWebView2Async(_env, controllerOptions);
+                }
+                catch (Exception exInPrivate)
+                {
+                    // Строгая изоляция: никогда не подменяем приватную вкладку обычным профилем —
+                    // иначе куки/история/сессия могли бы попасть в обычный профиль.
+                    App.Log("INPRIVATE UNAVAILABLE: " + exInPrivate.Message);
+                    tab.IsClosed = true;
+                    try { _tabs.Remove(tab); } catch { }
+                    try { DetachTabVisual(tab); } catch { }
+                    try { OnTabClosedForGroups(tab); } catch { }
+                    try { ContentHost.Children.Remove(view); view.Dispose(); } catch { }
+                    try { RefreshTabStripOrder(); } catch { }
+                    if (ReferenceEquals(_activeTab, tab)) _activeTab = null;
+                    var fallback = _tabs.FirstOrDefault(t => !t.IsClosed);
+                    if (fallback != null)
+                    {
+                        SetActiveTab(fallback, false);
+                        ShowPageToast(fallback, "Приватный режим недоступен");
+                    }
+                    else if (!_switchingWorkspace && !_isClosing)
+                    {
+                        var nt = await CreateTabAsync(NewTabUrl(), activate: true);
+                        if (nt != null) ShowPageToast(nt, "Приватный режим недоступен");
+                    }
+                    UpdateWindowTitle();
+                    return null;
+                }
+            }
+            else
+            {
+                await view.EnsureCoreWebView2Async(_env);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!tab.IsClosed)
+            {
+                App.Log("ENSURE WEBVIEW2 ERROR: " + ex);
+                tab.Title = "WebView2 недоступен";
+                tab.TitleText.Text = tab.Title;
+                if (ReferenceEquals(tab, _activeTab))
+                    ShowFatal("Не удалось создать WebView2 для вкладки.\nПроверьте установленный Microsoft Edge WebView2 Runtime.");
+            }
+            return null;
+        }
+
+        if (tab.IsClosed || _isClosing)
+        {
+            try { ContentHost.Children.Remove(view); view.Dispose(); } catch { }
+            return null;
+        }
+
+        tab.CoreReady = true;
+        try { view.ZoomFactorChanged += (_, _) => OnTabZoomFactorChanged(tab); } catch { }
+        try
+        {
+            await ConfigureCoreAsync(tab, view.CoreWebView2);
+        }
+        catch (Exception ex)
+        {
+            App.Log("CONFIGURE CORE ERROR: " + ex);
+        }
+        if (tab.IsClosed || _isClosing) return null;
+
+        NavigateTab(tab, url);
+        return tab;
+    }
+
+    private async Task ConfigureCoreAsync(BrowserTab tab, CoreWebView2 core)
+    {
+        var s = core.Settings;
+        s.AreDevToolsEnabled = true;
+        s.AreDefaultContextMenusEnabled = true;
+        s.IsStatusBarEnabled = false;
+        s.IsSwipeNavigationEnabled = false;
+        s.IsZoomControlEnabled = true;
+        s.AreBrowserAcceleratorKeysEnabled = true;
+        s.IsBuiltInErrorPageEnabled = true;
+        s.IsPasswordAutosaveEnabled = true;
+        s.IsGeneralAutofillEnabled = true;
+        s.IsWebMessageEnabled = true;
+        s.IsScriptEnabled = true;
+
+        core.SetVirtualHostNameToFolderMapping(AddressResolver.NewTabVirtualHost, AssetFolder(), CoreWebView2HostResourceAccessKind.Allow);
+
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) => OnWebResourceRequested(tab, core, e);
+        core.NavigationStarting += (_, e) => OnNavigationStarting(tab, e);
+        core.SourceChanged += (_, e) => OnSourceChanged(tab, e);
+        core.NavigationCompleted += (_, e) => OnNavigationCompleted(tab, e);
+        core.DocumentTitleChanged += (_, _) => OnDocumentTitleChanged(tab);
+        core.FaviconChanged += (_, _) => { if (!tab.IsNewTab && !tab.IsInternal) _ = TryLoadFaviconAsync(tab); };
+        core.HistoryChanged += (_, _) => OnHistoryChanged(tab);
+        core.NewWindowRequested += (_, e) => OnNewWindowRequested(tab, e);
+        core.ContainsFullScreenElementChanged += (_, _) =>
+        {
+            if (!tab.IsClosed && ReferenceEquals(tab, _activeTab))
+                SetContentFullscreen(tab.Core.ContainsFullScreenElement);
+        };
+        core.WebMessageReceived += (_, e) => OnWebMessageReceived(tab, e);
+        core.PermissionRequested += (_, e) => OnPermissionRequested(tab, e);
+        core.ProcessFailed += (_, e) => OnCoreProcessFailed(tab, e);
+        try { core.LaunchingExternalUriScheme += (_, e) => OnLaunchingExternalUriScheme(tab, e); } catch { }
+
+        _downloads.Attach(core);
+        core.ContextMenuRequested += (_, e) => OnPageContextMenuRequested(tab, e);
+        try { tab.IsMuted = core.IsMuted; } catch { }
+        core.IsMutedChanged += (_, _) => OnTabMutedChanged(tab);
+        core.FrameCreated += (_, e) => AttachTabFrame(tab, e.Frame);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.InitScript);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.RegionScript);
+        await ApplyTabInjectionsAsync(tab);
+    }
+
+    private void NavigateTab(BrowserTab tab, string url)
+    {
+        if (tab.IsClosed || !tab.CoreReady) return;
+        try
+        {
+            tab.Url = url;
+            tab.IsNewTab = IsNewTabUrl(url);
+            tab.IsInternal = AddressResolver.IsInternalUri(url);
+            if (ReferenceEquals(tab, _activeTab) && !_addressEditing) UpdateAddressFromTab();
+            tab.Core.Navigate(url);
+        }
+        catch (Exception ex)
+        {
+            App.Log("NAVIGATE ERROR: " + ex.Message);
+        }
+    }
+
+    private void SetActiveTab(BrowserTab tab, bool focusContent)
+    {
+        if (tab.IsClosed) return;
+        EnsureTabGroupExpanded(tab);
+        if (ReferenceEquals(_activeTab, tab))
+        {
+            UpdateTabsUi();
+            if (focusContent) FocusTabContentSoon(tab);
+            return;
+        }
+
+        if (IsSplitActive && !ReferenceEquals(tab, _splitLeft) && !ReferenceEquals(tab, _splitRight))
+            ExitSplitScreen();
+
+        var prev = _activeTab;
+        _activeTab = tab;
+
+        if (prev != null && !prev.IsClosed)
+        {
+            var keepPrevVisible = IsSplitActive &&
+                ((ReferenceEquals(prev, _splitLeft) && ReferenceEquals(tab, _splitRight)) ||
+                 (ReferenceEquals(prev, _splitRight) && ReferenceEquals(tab, _splitLeft)));
+            if (prev.View != null && !keepPrevVisible) prev.View.Visibility = Visibility.Collapsed;
+            if (prev.CoreReady && !keepPrevVisible) _ = ExecuteScriptSafe(prev, "window.__astraPauseParticles && window.__astraPauseParticles(true);");
+        }
+
+        if (tab.View != null) tab.View.Visibility = Visibility.Visible;
+        if (IsSplitActive) ApplySplitLayout();
+        if (tab.CoreReady)
+        {
+            try
+            {
+                if (tab.IsSuspended || tab.Core.IsSuspended)
+                {
+                    tab.Core.Resume();
+                    tab.IsSuspended = false;
+                    UpdateTabVisual(tab);
+                    _ = ApplyForceDarkAfterNavigationAsync(tab);
+                    _ = ApplyNightModeAfterNavigationAsync(tab);
+                }
+            }
+            catch { tab.IsSuspended = false; }
+        }
+        if (tab.CoreReady && !ShouldPauseNewTabParticles(tab))
+            _ = ExecuteScriptSafe(tab, "window.__astraPauseParticles && window.__astraPauseParticles(false);");
+
+        CloseFindPopup(false);
+        if (TabSearchPopup.IsOpen) TabSearchPopup.IsOpen = false;
+        if (QuickCommandsPopup != null && QuickCommandsPopup.IsOpen) QuickCommandsPopup.IsOpen = false;
+        if (VideoSpeedPopup != null && VideoSpeedPopup.IsOpen) VideoSpeedPopup.IsOpen = false;
+        if (GesturesPopup != null && GesturesPopup.IsOpen) GesturesPopup.IsOpen = false;
+        CloseOmnibox();
+        HideSiteInfoPopup();
+        HideReadAloudPopup();
+        HideQrPopup();
+        HideLinkPreview();
+        HideTabPreview();
+        SetContentFullscreen(false);
+        _addressEditing = false;
+        UpdateTabsUi();
+        UpdateAddressFromTab();
+        UpdateNavButtons();
+        UpdateWindowTitle();
+        UpdateLoadingUi();
+        UpdateShieldUi();
+        UpdateTranslateUi();
+        UpdateBookmarkUi();
+        ApplyBookmarksBarVisibility(false);
+        UpdateReadingUi();
+        UpdateGxUi();
+        UpdateMediaUi();
+        UpdateReadAloudUi();
+        UpdateLockUi();
+        OnActiveTabChangedGx(prev, tab);
+        if (tab.IsInternal) _ = PushInternalStateAsync(tab);
+        if (tab.IsNewTab) _ = ApplyNewTabStateAsync(tab);
+        try { tab.TabVisual.BringIntoView(); } catch { }
+        PersistSession();
+        if (focusContent) FocusTabContentSoon(tab);
+    }
+
+    private void SetContentFullscreen(bool on)
+    {
+        if (_isContentFullscreen == on) return;
+        if (on && IsSplitActive) ExitSplitScreen();
+        _isContentFullscreen = on;
+        ApplyContentFullscreenWindow(on);
+        TitleRow.Height = new GridLength(on ? 0 : 40);
+        ToolRow.Height = new GridLength(on ? 0 : 46);
+        ApplyBookmarksBarVisibility(false);
+        ApplyVerticalTabs(false);
+        ApplyNotesLayout(false);
+        WindowBorder.BorderThickness = (on || WindowState == WindowState.Maximized) ? new Thickness(0) : new Thickness(1);
+        if (on)
+        {
+            MenuPopup.IsOpen = false;
+            CloseFindPopup(false);
+            if (TabSearchPopup.IsOpen) TabSearchPopup.IsOpen = false;
+            if (TabContextPopup.IsOpen) TabContextPopup.IsOpen = false;
+            if (WorkspacePopup.IsOpen) WorkspacePopup.IsOpen = false;
+            if (ClosedTabsPopup.IsOpen) ClosedTabsPopup.IsOpen = false;
+            if (VideoSpeedPopup.IsOpen) VideoSpeedPopup.IsOpen = false;
+            if (GesturesPopup != null && GesturesPopup.IsOpen) GesturesPopup.IsOpen = false;
+            CloseOmnibox();
+            HideSiteInfoPopup();
+            HideReadAloudPopup();
+            HideQrPopup();
+            HideLinkPreview();
+            HideTabPreview();
+            if (TabContextPopup != null && TabContextPopup.IsOpen) TabContextPopup.IsOpen = false;
+            if (GroupEditPopup != null && GroupEditPopup.IsOpen) GroupEditPopup.IsOpen = false;
+        }
+    }
+
+    /// <summary>
+    /// Надёжно поднимает окно над панелью задач (или возвращает обычный z-order).
+    /// Одного WPF-свойства Topmost недостаточно: при смене геометрии/состояния окна
+    /// WPF может сбросить WS_EX_TOPMOST, а после активации окна с WebView2 Windows
+    /// выстраивает рядом служебные IME-окна (Default IME, MSCTFIME UI, CiceroUIWndFrame),
+    /// из-за чего первый SetWindowPos(HWND_TOPMOST) может не сработать. В этом случае
+    /// нормализуем z-order через HWND_NOTOPMOST и повторяем HWND_TOPMOST.
+    /// </summary>
+    private void ApplyFullscreenZOrder(bool topmost)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (Topmost != topmost) Topmost = topmost;
+            if (hwnd == IntPtr.Zero) return;
+
+            const uint flags = 0x0001 /* SWP_NOSIZE */ | 0x0002 /* SWP_NOMOVE */ | 0x0010 /* SWP_NOACTIVATE */;
+            bool IsTopmostHwnd() => (GetWindowLongPtr(hwnd, -20).ToInt64() & 8 /* WS_EX_TOPMOST */) != 0;
+
+            if (topmost)
+            {
+                if (!IsTopmostHwnd())
+                {
+                    SetWindowPos(hwnd, new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0, flags);
+                    if (!IsTopmostHwnd()) App.Log("FULLSCREEN TOPMOST delayed");
+                }
+                if (!IsTopmostHwnd())
+                {
+                    // Первый HWND_TOPMOST не сработал (окно осталось в обычном слое под панелью задач).
+                    // Нормализуем z-order через HWND_NOTOPMOST и повторяем — после этого WS_EX_TOPMOST выставляется.
+                    SetWindowPos(hwnd, new IntPtr(-2) /* HWND_NOTOPMOST */, 0, 0, 0, 0, flags);
+                    SetWindowPos(hwnd, new IntPtr(-1) /* HWND_TOPMOST */, 0, 0, 0, 0, flags);
+                    if (!IsTopmostHwnd()) App.Log("FULLSCREEN TOPMOST failed");
+                }
+            }
+            else if (IsTopmostHwnd())
+            {
+                SetWindowPos(hwnd, new IntPtr(-2) /* HWND_NOTOPMOST */, 0, 0, 0, 0, flags);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log("FULLSCREEN ZORDER: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Сообщает оболочке Windows, что окно полноэкранное (ITaskbarList2::MarkFullscreenWindow).
+    /// Без этой разметки панель задач может оставаться поверх полноэкранного видео.
+    /// </summary>
+    private void ApplyTaskbarFullscreen(bool fullscreen)
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            if (fullscreen)
+            {
+                if (_taskbarList == null)
+                {
+                    var list = (ITaskbarList2)new TaskbarListCoClass();
+                    list.HrInit();
+                    _taskbarList = list;
+                }
+                _taskbarList.MarkFullscreenWindow(hwnd, true);
+                _taskbarFullscreenMarked = true;
+            }
+            else if (_taskbarFullscreenMarked)
+            {
+                _taskbarList?.MarkFullscreenWindow(hwnd, false);
+                _taskbarFullscreenMarked = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log("TASKBAR FULLSCREEN: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Переводит окно в настоящий полноэкранный режим на время видео (и обратно):
+    /// при входе окно разворачивается на весь монитор (WM_GETMINMAXINFO использует rcMonitor),
+    /// помечается полноэкранным для панели задач и поднимается над ней; при выходе возвращается
+    /// прежнее состояние окна.
+    /// </summary>
+    private void ApplyContentFullscreenWindow(bool entering)
+    {
+        if (QaOffscreen)
+        {
+            // Изолированные автотесты не должны перекрывать экран пользователя.
+            if (entering)
+            {
+                _preFullscreenTopmost = Topmost;
+                Left = 2100; Top = 0; Width = 1920; Height = 1080;
+                ApplyFullscreenZOrder(true);
+                ApplyTaskbarFullscreen(true);
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_isContentFullscreen) { ApplyFullscreenZOrder(true); ApplyTaskbarFullscreen(true); }
+                }), DispatcherPriority.ApplicationIdle);
+            }
+            else
+            {
+                Left = 2100; Top = 20; Width = 1400; Height = 900;
+                ApplyFullscreenZOrder(_preFullscreenTopmost);
+                ApplyTaskbarFullscreen(false);
+            }
+            return;
+        }
+        try
+        {
+            if (entering)
+            {
+                _preFullscreenState = WindowState;
+                _preFullscreenTopmost = Topmost;
+                _windowFullscreen = true;
+                if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+                WindowState = WindowState.Maximized;
+                // Поднимаем окно над панелью задач и помечаем его полноэкранным для оболочки Windows.
+                ApplyFullscreenZOrder(true);
+                ApplyTaskbarFullscreen(true);
+                // WPF может применить разворачивание асинхронно и сбросить z-order — подтверждаем после обработки диспетчера.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (_isContentFullscreen) { ApplyFullscreenZOrder(true); ApplyTaskbarFullscreen(true); }
+                }), DispatcherPriority.ApplicationIdle);
+            }
+            else
+            {
+                _windowFullscreen = false;
+                if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+                WindowState = _preFullscreenState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
+                ApplyFullscreenZOrder(_preFullscreenTopmost);
+                ApplyTaskbarFullscreen(false);
+            }
+            UpdateWindowStateUi();
+        }
+        catch (Exception ex)
+        {
+            App.Log("WINDOW FULLSCREEN: " + ex.Message);
+        }
+    }
+
+    private void FocusTabContentSoon(BrowserTab tab)
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (tab.IsClosed || !tab.CoreReady || !ReferenceEquals(tab, _activeTab)) return;
+            if (_windowMinimized) return;
+            if (AddressBox.IsKeyboardFocusWithin || FindBox.IsKeyboardFocusWithin) return;
+            try { tab.View.Focus(); } catch { }
+        }), DispatcherPriority.ApplicationIdle);
+    }
+
+    private void FocusActiveContent()
+    {
+        if (_activeTab == null || !_activeTab.CoreReady) return;
+        try { _activeTab.View.Focus(); } catch { }
+    }
+
+    private void CloseTab(BrowserTab tab)
+    {
+        if (tab.IsClosed) return;
+        CancelTabPreview(tab);
+        ResetReadAloudOnTabEvent(tab);
+        if (ReferenceEquals(tab, _siteInfoTab)) HideSiteInfoPopup();
+        if (ReferenceEquals(tab, _qrTab)) HideQrPopup();
+        if (ReferenceEquals(tab, _activeTab)) CloseOmnibox();
+        RememberClosedTab(tab);
+        ClearGmMenusForTab(tab);
+        ClearPendingVaultOffer(tab);
+        _gmOpenedTabIds.Remove(tab.Id);
+        BrowserTab? splitPartner = null;
+        if (IsSplitActive && (ReferenceEquals(tab, _splitLeft) || ReferenceEquals(tab, _splitRight)))
+        {
+            splitPartner = ReferenceEquals(tab, _splitLeft) ? _splitRight : _splitLeft;
+            ExitSplitScreen();
+        }
+        tab.IsClosed = true;
+
+        var index = _tabs.IndexOf(tab);
+        var wasActive = ReferenceEquals(tab, _activeTab);
+        if (wasActive) _activeTab = null;
+        if (index >= 0) _tabs.RemoveAt(index);
+
+        DetachTabVisual(tab);
+        OnTabClosedForGroups(tab);
+        try
+        {
+            if (tab.View != null)
+            {
+                ContentHost.Children.Remove(tab.View);
+                tab.View.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log("CLOSE TAB DISPOSE: " + ex.Message);
+        }
+
+        if (_tabs.Count == 0)
+        {
+            HideLinkPreview();
+            UpdateWindowTitle();
+            // При переключении рабочего пространства новую вкладку откроет само переключение.
+            if (!_isClosing && _initialized && _env != null && !_switchingWorkspace)
+                _ = CreateTabAsync(NewTabUrl(), activate: true);
+            return;
+        }
+
+        if (wasActive)
+        {
+            var next = (splitPartner != null && !splitPartner.IsClosed && _tabs.Contains(splitPartner))
+                ? splitPartner
+                : _tabs[Math.Clamp(index, 0, _tabs.Count - 1)];
+            SetActiveTab(next, true);
+        }
+        else
+        {
+            UpdateTabsUi();
+            PersistSession();
+        }
+    }
+
+    private void CycleTab(int delta)
+    {
+        if (_tabs.Count < 2 || _activeTab == null) return;
+        var idx = _tabs.IndexOf(_activeTab);
+        if (idx < 0) return;
+        var next = _tabs[((idx + delta) % _tabs.Count + _tabs.Count) % _tabs.Count];
+        SetActiveTab(next, true);
+    }
+
+    private void PersistSession()
+    {
+        if (!_initialized || _switchingWorkspace) return;
+        try
+        {
+            var snapshot = SnapshotOpenTabs();
+            if (snapshot == null) return;
+            SettingsStore.SaveSession(snapshot);
+            if (_workspacesReady) PersistActiveWorkspace(snapshot);
+        }
+        catch (Exception ex)
+        {
+            App.Log("PERSIST SESSION: " + ex.Message);
+        }
+    }
+
+    // ───────────────────────────── события WebView2 ─────────────────────────────
+
+    private void OnWebResourceRequested(BrowserTab tab, CoreWebView2 core, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (tab.IsClosed) return;
+        try
+        {
+            var uriText = e.Request.Uri;
+            if (!Uri.TryCreate(uriText, UriKind.Absolute, out var uri)) return;
+            if (!AdblockEngine.ShouldBlock(uri, e.ResourceContext)) return;
+
+            tab.BlockedCount++;
+            _blockedTotal++;
+            e.Response = core.Environment.CreateWebResourceResponse(
+                new MemoryStream(Array.Empty<byte>()), 403, "Blocked by ASTRA Protect",
+                "Content-Type: text/plain; charset=utf-8");
+            UpdateShieldUi();
+            if (tab.IsNewTab) _ = ApplyNewTabStateAsync(tab);
+        }
+        catch (Exception ex)
+        {
+            App.Log("ADBLOCK: " + ex.Message);
+        }
+    }
+
+    private void OnNavigationStarting(BrowserTab tab, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (tab.IsClosed) return;
+        ClearGmMenusForTab(tab);
+        if (TabContextPopup.IsOpen) TabContextPopup.IsOpen = false;
+        tab.IsLoading = true;
+        if (!IsWebErrorPageUrl(e.Uri))
+        {
+            tab.Url = e.Uri;
+            tab.IsNewTab = IsNewTabUrl(e.Uri);
+            tab.IsInternal = AddressResolver.IsInternalUri(e.Uri);
+        }
+        tab.DetectedLang = "";
+        tab.TranslateLang = "";
+        tab.TranslateBusy = false;
+        tab.ReaderAvailable = false;
+        tab.ReaderActive = false;
+        tab.BlockedCount = 0;
+        ResetReadAloudOnTabEvent(tab);
+        if (ReferenceEquals(tab, _siteInfoTab)) HideSiteInfoPopup();
+        if (ReferenceEquals(tab, _qrTab)) HideQrPopup();
+        if (tab.IsNewTab)
+        {
+            tab.Title = "Новая вкладка";
+            tab.FaviconImage.Source = null;
+            UpdateTabVisual(tab);
+        }
+        else if (tab.IsInternal)
+        {
+            tab.Title = InternalTitle(e.Uri);
+            tab.FaviconImage.Source = null;
+            UpdateTabVisual(tab);
+        }
+        if (ReferenceEquals(tab, _activeTab))
+        {
+            HideLinkPreview();
+            if (VideoSpeedPopup != null && VideoSpeedPopup.IsOpen) VideoSpeedPopup.IsOpen = false;
+            if (GesturesPopup != null && GesturesPopup.IsOpen) GesturesPopup.IsOpen = false;
+            CloseOmnibox();
+            HideReadAloudPopup();
+            CloseFindPopup(false);
+            if (!_addressEditing) UpdateAddressFromTab();
+            UpdateNavButtons();
+            UpdateTranslateUi();
+            UpdateBookmarkUi();
+            ApplyBookmarksBarVisibility(false);
+            UpdateReadingUi();
+            StartLoadingIndicator();
+        }
+    }
+
+    private void OnSourceChanged(BrowserTab tab, CoreWebView2SourceChangedEventArgs e)
+    {
+        if (tab.IsClosed) return;
+        try
+        {
+            var src = tab.Core.Source;
+            if (!string.IsNullOrEmpty(src) && !src.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase) && !IsWebErrorPageUrl(src))
+            {
+                tab.Url = src;
+                tab.IsNewTab = IsNewTabUrl(src);
+                tab.IsInternal = AddressResolver.IsInternalUri(src);
+            }
+        }
+        catch { }
+        if (ReferenceEquals(tab, _activeTab))
+        {
+            if (!_addressEditing) UpdateAddressFromTab();
+            ApplyBookmarksBarVisibility(false);
+            UpdateReadingUi();
+        }
+    }
+
+    private void OnNavigationCompleted(BrowserTab tab, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (tab.IsClosed) return;
+        tab.IsLoading = false;
+        try
+        {
+            var src = tab.Core.Source;
+            if (!string.IsNullOrEmpty(src) && !src.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase) && !IsWebErrorPageUrl(src))
+            {
+                tab.Url = src;
+                tab.IsNewTab = IsNewTabUrl(src);
+                tab.IsInternal = AddressResolver.IsInternalUri(src);
+            }
+        }
+        catch { }
+
+        if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+            App.Log($"NAV COMPLETE FAIL tab={tab.Id} status={e.WebErrorStatus}");
+
+        if (tab.IsNewTab)
+        {
+            tab.Title = "Новая вкладка";
+            tab.FaviconImage.Source = null;
+            _ = ApplyNewTabStateAsync(tab);
+        }
+        else if (tab.IsInternal)
+        {
+            tab.Title = InternalTitle(tab.Url);
+            tab.FaviconImage.Source = null;
+            _ = PushInternalStateAsync(tab);
+        }
+        else
+        {
+            UpdateTitleFromCore(tab);
+            _ = TryLoadFaviconAsync(tab);
+            _ = DetectPageAsync(tab);
+            if (!tab.IsPrivate && e.IsSuccess && (tab.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+                HistoryStore.Add(tab.Url, tab.Title);
+        }
+        UpdateTabVisual(tab);
+
+        if (ReferenceEquals(tab, _activeTab))
+        {
+            if (!_addressEditing) UpdateAddressFromTab();
+            StopLoadingIndicator();
+            UpdateNavButtons();
+            UpdateWindowTitle();
+            UpdateTranslateUi();
+            UpdateBookmarkUi();
+            ApplyBookmarksBarVisibility(false);
+            UpdateReadingUi();
+            UpdateLockUi();
+            FocusTabContentSoon(tab);
+        }
+        ApplyStoredZoomForTab(tab);
+        ApplyStoredVideoSpeed(tab);
+        PushGestureSettings(tab);
+        UpdateReadAloudUi();
+        HandleVaultNavigationCompleted(tab, e.IsSuccess);
+        _ = ApplyForceDarkAfterNavigationAsync(tab);
+        _ = ApplyNightModeAfterNavigationAsync(tab);
+        PersistSession();
+    }
+
+    private void OnDocumentTitleChanged(BrowserTab tab)
+    {
+        if (tab.IsClosed) return;
+        if (tab.IsNewTab) tab.Title = "Новая вкладка";
+        else if (tab.IsInternal) tab.Title = InternalTitle(tab.Url);
+        else
+        {
+            UpdateTitleFromCore(tab);
+            if (!tab.IsPrivate && !string.IsNullOrWhiteSpace(tab.Url)) HistoryStore.UpdateTitle(tab.Url, tab.Title);
+        }
+        UpdateTabVisual(tab);
+        if (ReferenceEquals(tab, _activeTab)) UpdateWindowTitle();
+    }
+
+    private void UpdateTitleFromCore(BrowserTab tab)
+    {
+        try
+        {
+            var t = tab.Core.DocumentTitle;
+            if (!string.IsNullOrWhiteSpace(t)) tab.Title = t.Trim();
+            else if (Uri.TryCreate(tab.Url, UriKind.Absolute, out var u)) tab.Title = u.Host;
+        }
+        catch { }
+    }
+
+    private void OnHistoryChanged(BrowserTab tab)
+    {
+        if (tab.IsClosed) return;
+        if (ReferenceEquals(tab, _activeTab)) UpdateNavButtons();
+        _ = RefreshUrlFromPageAsync(tab);
+    }
+
+    private async Task RefreshUrlFromPageAsync(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady || !ReferenceEquals(tab, _activeTab) || _addressEditing) return;
+        try
+        {
+            var json = await tab.Core.ExecuteScriptAsync("location.href");
+            if (tab.IsClosed || _addressEditing || !ReferenceEquals(tab, _activeTab)) return;
+            var href = JsonSerializer.Deserialize<string>(json);
+            if (!string.IsNullOrEmpty(href) && !href.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase) && !IsWebErrorPageUrl(href))
+            {
+                tab.Url = href;
+                tab.IsNewTab = IsNewTabUrl(href);
+                tab.IsInternal = AddressResolver.IsInternalUri(href);
+                if (!_addressEditing) UpdateAddressFromTab();
+                UpdateNavButtons();
+                PersistSession();
+            }
+        }
+        catch { }
+    }
+
+    private async Task TryLoadFaviconAsync(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady || tab.IsNewTab || tab.IsInternal) return;
+        try
+        {
+            using var stream = await tab.Core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+            if (stream == null || tab.IsClosed || tab.IsNewTab || tab.IsInternal) return;
+            stream.Position = 0;
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = stream;
+            bmp.EndInit();
+            bmp.Freeze();
+            tab.FaviconImage.Source = bmp;
+            tab.FaviconImage.Visibility = Visibility.Visible;
+            tab.FaviconGlyph.Visibility = Visibility.Collapsed;
+        }
+        catch
+        {
+            // оставляем буквенный монохромный значок
+        }
+    }
+
+    private async Task DetectPageAsync(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady || tab.IsNewTab || tab.IsInternal) return;
+        if (!(tab.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))) return;
+        try
+        {
+            var json = await tab.Core.ExecuteScriptAsync("window.__astraDetectLang ? window.__astraDetectLang() : null");
+            if (tab.IsClosed || string.IsNullOrWhiteSpace(json)) return;
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
+            var lang = doc.RootElement.TryGetProperty("lang", out var l) && l.ValueKind == JsonValueKind.String ? (l.GetString() ?? "") : "";
+            var reader = doc.RootElement.TryGetProperty("reader", out var r) && r.ValueKind == JsonValueKind.True;
+            tab.DetectedLang = lang;
+            tab.ReaderAvailable = reader;
+            if (ReferenceEquals(tab, _activeTab)) UpdateTranslateUi();
+        }
+        catch { /* страница могла не поддерживать скрипты */ }
+    }
+
+    private void OnNewWindowRequested(BrowserTab tab, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (tab.IsClosed) return;
+        try
+        {
+            var uriText = e.Uri ?? "";
+            if (!e.IsUserInitiated) return;
+            if (string.IsNullOrWhiteSpace(uriText) || uriText.StartsWith("about:blank", StringComparison.OrdinalIgnoreCase)) return;
+            if (!Uri.TryCreate(uriText, UriKind.Absolute, out var uri)) return;
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            {
+                ShowPageToast(tab, "Внешняя ссылка заблокирована");
+                return;
+            }
+            if (AdblockEngine.ShouldBlock(uri, CoreWebView2WebResourceContext.Other))
+            {
+                _blockedTotal++;
+                UpdateShieldUi();
+                return;
+            }
+            if (!AllowNewWindowRate(tab.Id))
+            {
+                App.Log("NEW WINDOW RATE LIMITED tab=" + tab.Id);
+                return;
+            }
+            // Новая вкладка наследует приватность исходной: ссылка из приватной вкладки
+            // не должна открываться в обычном профиле с сохранённой сессией.
+            _ = CreateTabAsync(uri.AbsoluteUri, activate: true, isPrivate: tab.IsPrivate);
+        }
+        catch (Exception ex)
+        {
+            App.Log("NEW WINDOW: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Сообщения newtab/hub/internal принимаются только от собственных страниц ASTRA (виртуальный хост
+    /// astra.newtab). Внешние сайты тоже умеют вызывать chrome.webview.postMessage, поэтому проверка
+    /// источника обязательна: иначе страница могла бы менять настройки или вызывать действия хаба.
+    /// </summary>
+    private static bool IsTrustedInternalSource(BrowserTab tab, string? source)
+    {
+        if (tab.IsClosed) return false;
+        var s = (source ?? "").Trim();
+        if (s.Length > 0)
+        {
+            if (!Uri.TryCreate(s, UriKind.Absolute, out var u)) return false;
+            return u.Scheme == Uri.UriSchemeHttps &&
+                   string.Equals(u.Host, "astra.newtab", StringComparison.OrdinalIgnoreCase);
+        }
+        // На некоторых сборках WebView2 Source может быть пустым — тогда опираемся на состояние вкладки.
+        return tab.IsNewTab || tab.IsInternal;
+    }
+
+    private void OnWebMessageReceived(BrowserTab tab, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (tab.IsClosed) return;
+        try
+        {
+            var json = e.WebMessageAsJson;
+            if (string.IsNullOrWhiteSpace(json)) return;
+            using var doc = JsonDocument.Parse(json);
+            // Clone отвязывает элемент от JsonDocument: асинхронные обработчики читают его после возврата из метода.
+            var root = doc.RootElement.Clone();
+            if (root.ValueKind != JsonValueKind.Object) return;
+
+            // Мост пользовательских скриптов: сообщения { rb: "gm", ... }.
+            if (root.TryGetProperty("rb", out var rbEl) && rbEl.ValueKind == JsonValueKind.String && rbEl.GetString() == "gm")
+            {
+                HandleGmMessage(tab, root, e.Source, script => { _ = ExecuteScriptSafe(tab, script); });
+                return;
+            }
+
+            if (!root.TryGetProperty("type", out var typeEl) || typeEl.ValueKind != JsonValueKind.String) return;
+            var type = typeEl.GetString();
+            if (type != null && type.StartsWith("vault", StringComparison.Ordinal))
+            {
+                HandleVaultMessage(tab, type, root, e.Source);
+                return;
+            }
+
+            var trustedInternal = IsTrustedInternalSource(tab, e.Source);
+
+            switch (type)
+            {
+                case "navigate":
+                    if (!trustedInternal) break;
+                    if (root.TryGetProperty("url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String)
+                    {
+                        var raw = urlEl.GetString() ?? "";
+                        var resolved = AddressResolver.ResolveExternal(raw, NewTabUrl());
+                        if (resolved != null) NavigateTab(tab, resolved);
+                    }
+                    break;
+
+                case "settings":
+                    if (!trustedInternal) break;
+                    HandleSettingsMessage(root);
+                    break;
+
+                case "shortcut":
+                    if (root.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
+                        HandleShortcut(actEl.GetString() ?? "");
+                    break;
+
+                case "internalReady":
+                    if (!trustedInternal || !tab.IsInternal) break;
+                    _ = PushInternalStateAsync(tab);
+                    OnInternalReady(tab);
+                    break;
+
+                case "internalAction":
+                    if (!trustedInternal || !tab.IsInternal) break;
+                    HandleInternalAction(tab, root);
+                    break;
+
+                case "translateRequest":
+                    HandleTranslateRequest(tab, root);
+                    break;
+
+                case "translateState":
+                    HandleTranslateState(tab, root);
+                    break;
+
+                case "readerState":
+                    tab.ReaderActive = root.TryGetProperty("active", out var ra) && ra.ValueKind == JsonValueKind.True;
+                    if (ReferenceEquals(tab, _activeTab)) UpdateTranslateUi();
+                    break;
+
+                case "pipState":
+                    HandlePipState(tab, root);
+                    break;
+
+                case "linkPreview":
+                    HandleLinkPreview(tab, root);
+                    break;
+
+                case "mouseGesture":
+                    HandleMouseGesture(tab, root);
+                    break;
+
+                case "readAloudState":
+                    HandleReadAloudState(tab, root);
+                    break;
+
+                case "regionShot":
+                    HandleRegionShotMessage(tab, root);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log("WEB MESSAGE: " + ex.Message);
+        }
+    }
+
+    private void HandleSettingsMessage(JsonElement root)
+    {
+        var changed = false;
+        var oldVertical = _settings.VerticalTabs;
+        var oldNight = _settings.NightMode;
+        var oldForceDark = _settings.ForceDarkPages;
+        var oldBookmarksMode = _settings.BookmarksBarMode;
+        var oldTabPreviews = _settings.TabPreviews;
+        if (root.TryGetProperty("theme", out var th) && th.ValueKind == JsonValueKind.String)
+        {
+            var v = th.GetString();
+            if (v is "dark" or "light" or "amoled" && _settings.Theme != v) { _settings.Theme = v; changed = true; }
+        }
+        if (root.TryGetProperty("accent", out var ac) && ac.ValueKind == JsonValueKind.String)
+        {
+            var v = ac.GetString() ?? "";
+            if (HexColorRegex.IsMatch(v))
+            {
+                v = v.ToLowerInvariant();
+                if (_settings.Accent != v) { _settings.Accent = v; changed = true; }
+            }
+        }
+        if (root.TryGetProperty("anim", out var an) && (an.ValueKind == JsonValueKind.True || an.ValueKind == JsonValueKind.False))
+        {
+            var v = an.GetBoolean();
+            if (_settings.Anim != v) { _settings.Anim = v; changed = true; }
+        }
+        if (root.TryGetProperty("engine", out var en) && en.ValueKind == JsonValueKind.String)
+        {
+            var v = en.GetString();
+            if (v is "yandex" or "google" or "ddg" && _settings.Engine != v) { _settings.Engine = v; changed = true; }
+        }
+        var userscriptsChanged = false;
+        if (root.TryGetProperty("passwordAutofill", out var pa) && (pa.ValueKind == JsonValueKind.True || pa.ValueKind == JsonValueKind.False))
+        {
+            var v = pa.GetBoolean();
+            if (_settings.PasswordAutofill != v) { _settings.PasswordAutofill = v; changed = true; }
+        }
+        if (root.TryGetProperty("passwordSavePrompt", out var ps) && (ps.ValueKind == JsonValueKind.True || ps.ValueKind == JsonValueKind.False))
+        {
+            var v = ps.GetBoolean();
+            if (_settings.PasswordSavePrompt != v) { _settings.PasswordSavePrompt = v; changed = true; }
+        }
+        if (root.TryGetProperty("userscriptsEnabled", out var ue) && (ue.ValueKind == JsonValueKind.True || ue.ValueKind == JsonValueKind.False))
+        {
+            var v = ue.GetBoolean();
+            if (_settings.UserscriptsEnabled != v)
+            {
+                _settings.UserscriptsEnabled = v;
+                userscriptsChanged = true;
+                changed = true;
+                if (!v) _gmMenus.Clear();
+            }
+        }
+        if (root.TryGetProperty("userscriptCookies", out var uc) && (uc.ValueKind == JsonValueKind.True || uc.ValueKind == JsonValueKind.False))
+        {
+            var v = uc.GetBoolean();
+            if (_settings.UserscriptCookies != v) { _settings.UserscriptCookies = v; changed = true; }
+        }
+        if (root.TryGetProperty("verticalTabs", out var vt) && (vt.ValueKind == JsonValueKind.True || vt.ValueKind == JsonValueKind.False))
+        {
+            var v = vt.GetBoolean();
+            if (_settings.VerticalTabs != v) { _settings.VerticalTabs = v; changed = true; }
+        }
+        if (root.TryGetProperty("nightMode", out var nm) && (nm.ValueKind == JsonValueKind.True || nm.ValueKind == JsonValueKind.False))
+        {
+            var v = nm.GetBoolean();
+            if (_settings.NightMode != v) { _settings.NightMode = v; changed = true; }
+        }
+        if (root.TryGetProperty("forceDark", out var fd) && (fd.ValueKind == JsonValueKind.True || fd.ValueKind == JsonValueKind.False))
+        {
+            var v = fd.GetBoolean();
+            if (_settings.ForceDarkPages != v) { _settings.ForceDarkPages = v; changed = true; }
+        }
+        if (root.TryGetProperty("autoSleepMinutes", out var sl) && sl.ValueKind == JsonValueKind.Number && sl.TryGetInt32(out var sleepMin))
+        {
+            sleepMin = Math.Clamp(sleepMin, 0, 720);
+            if (_settings.AutoSleepMinutes != sleepMin) { _settings.AutoSleepMinutes = sleepMin; changed = true; }
+        }
+        if (root.TryGetProperty("bookmarksBarMode", out var bm) && bm.ValueKind == JsonValueKind.String)
+        {
+            var v = bm.GetString();
+            if (v is "newtab" or "always" or "never" && _settings.BookmarksBarMode != v) { _settings.BookmarksBarMode = v; changed = true; }
+        }
+        if (root.TryGetProperty("tabPreviews", out var tp) && (tp.ValueKind == JsonValueKind.True || tp.ValueKind == JsonValueKind.False))
+        {
+            var v = tp.GetBoolean();
+            if (_settings.TabPreviews != v) { _settings.TabPreviews = v; changed = true; }
+        }
+        if (!changed) return;
+        SettingsStore.Save(_settings);
+        if (!_settings.TabPreviews || _settings.TabPreviews != oldTabPreviews) HideTabPreview();
+        if (userscriptsChanged) _ = RefreshExtensionInjectionsAsync();
+        if (_settings.VerticalTabs != oldVertical) ApplyVerticalTabs(false);
+        if (_settings.BookmarksBarMode != oldBookmarksMode) ApplyBookmarksBarVisibility(false);
+        if (_settings.ForceDarkPages != oldForceDark)
+        {
+            foreach (var tab in _tabs.ToList())
+                _ = ApplyForceDarkAfterNavigationAsync(tab);
+        }
+        if (_settings.NightMode != oldNight)
+        {
+            foreach (var tab in _tabs.ToList())
+                _ = ApplyNightModeAfterNavigationAsync(tab);
+        }
+        ApplyChromeTheme();
+        BroadcastSettingsToNewTabs();
+    }
+
+    private void HandleShortcut(string action)
+    {
+        switch (action)
+        {
+            case "newtab":
+                _ = CreateTabAsync(NewTabUrl(), activate: true);
+                break;
+            case "privatenewtab":
+                _ = CreateTabAsync(AddressResolver.BuildNewTabUrl(_settings, false, isPrivate: true), activate: true, isPrivate: true);
+                break;
+            case "closetab":
+                if (_activeTab != null) CloseTab(_activeTab);
+                break;
+            case "focusaddr":
+                FocusAddressBar();
+                break;
+            case "nexttab":
+                CycleTab(1);
+                break;
+            case "prevtab":
+                CycleTab(-1);
+                break;
+            case "history":
+                _ = CreateTabAsync(InternalUrl("history"), activate: true);
+                break;
+            case "downloads":
+                _ = CreateTabAsync(InternalUrl("downloads"), activate: true);
+                break;
+            case "bookmark":
+                ToggleBookmarkForActiveTab();
+                break;
+            case "togglebookmarks":
+                CycleBookmarksBarMode();
+                break;
+            case "verticaltabs":
+                ToggleVerticalTabs();
+                break;
+            case "readlater":
+                ToggleReadLaterForActiveTab();
+                break;
+            case "splitview":
+                ToggleSplitScreen();
+                break;
+            case "myflow":
+                ToggleNotesPanel();
+                break;
+            case "cleardata":
+                _ = CreateTabAsync(InternalUrl("clear"), activate: true);
+                break;
+            case "savepage":
+                _ = SavePageMhtmlAsync();
+                break;
+            case "screenshot":
+                _ = CapturePageScreenshotAsync();
+                break;
+            case "find":
+                OpenFindPopup();
+                break;
+            case "reopentab":
+                ReopenClosedTab();
+                break;
+            case "tabsearch":
+                OpenTabSearch();
+                break;
+            case "quickcommands":
+                OpenQuickCommands();
+                break;
+            case "regionshot":
+                StartRegionScreenshot();
+                break;
+            case "zoomin":
+                ZoomActive(1);
+                break;
+            case "zoomout":
+                ZoomActive(-1);
+                break;
+            case "zoomreset":
+                ZoomResetActive();
+                break;
+            case "pip":
+                _ = TogglePipForActiveTabAsync();
+                break;
+            case "videospeed":
+                OpenVideoSpeedPopup();
+                break;
+            case "workspaces":
+                OpenWorkspacePopup();
+                break;
+            case "readaloud":
+                OpenReadAloudPopup();
+                break;
+        }
+    }
+
+    private string SettingsJson() => JsonSerializer.Serialize(new
+    {
+        theme = _settings.Theme,
+        accent = _settings.Accent,
+        anim = _settings.Anim,
+        engine = _settings.Engine,
+        verticalTabs = _settings.VerticalTabs,
+        nightMode = _settings.NightMode,
+        forceDark = _settings.ForceDarkPages,
+        autoSleepMinutes = _settings.AutoSleepMinutes,
+        bookmarksBarMode = _settings.BookmarksBarMode,
+        tabPreviews = _settings.TabPreviews
+    });
+
+    private void BroadcastSettingsToNewTabs()
+    {
+        var json = SettingsJson();
+        foreach (var tab in _tabs)
+        {
+            if (tab.IsClosed || !tab.CoreReady || !tab.IsNewTab) continue;
+            _ = ExecuteScriptSafe(tab, $"window.__astraApplySettings && window.__astraApplySettings({json});");
+        }
+    }
+
+    private async Task PushNewTabTopAsync(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady || !tab.IsNewTab) return;
+        try
+        {
+            var top = HistoryStore.TopSites(8);
+            var favicons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var site in top)
+            {
+                if (string.IsNullOrWhiteSpace(site.Host)) continue;
+                var fav = FaviconService.FaviconUrlForUrl(site.Url);
+                if (!string.IsNullOrWhiteSpace(fav)) favicons[site.Host.ToLowerInvariant()] = fav;
+            }
+            var json = JsonSerializer.Serialize(new { sites = top, favicons }, CamelOpts);
+            await ExecuteScriptSafe(tab, $"window.__astraPushTop && window.__astraPushTop({json});");
+        }
+        catch { }
+    }
+
+    private async Task RefreshNewTabTopAsync()
+    {
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || !t.CoreReady || !t.IsNewTab) continue;
+            await PushNewTabTopAsync(t);
+        }
+    }
+
+    private async Task ApplyNewTabStateAsync(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady || !tab.IsNewTab) return;
+        await ExecuteScriptSafe(tab, $"window.__astraApplySettings && window.__astraApplySettings({SettingsJson()});");
+        await ExecuteScriptSafe(tab, $"window.__astraProtect && window.__astraProtect({_blockedTotal});");
+        await PushNewTabTopAsync(tab);
+        if (tab.IsClosed || !tab.CoreReady) return;
+        var paused = ShouldPauseNewTabParticles(tab);
+        await ExecuteScriptSafe(tab, $"window.__astraPauseParticles && window.__astraPauseParticles({(paused ? "true" : "false")});");
+    }
+
+    private async Task ExecuteScriptSafe(BrowserTab tab, string script)
+    {
+        if (tab.IsClosed || !tab.CoreReady) return;
+        try { await tab.Core.ExecuteScriptAsync(script); }
+        catch (Exception ex)
+        {
+            if (!tab.IsClosed) App.Log("EXEC SCRIPT: " + ex.Message);
+        }
+    }
+
+    private void PauseActiveLiving(bool paused)
+    {
+        if (_activeTab == null || _activeTab.IsClosed || !_activeTab.CoreReady || !_activeTab.IsNewTab) return;
+        _ = ExecuteScriptSafe(_activeTab, $"window.__astraPauseParticles && window.__astraPauseParticles({(paused ? "true" : "false")});");
+    }
+
+    // ───────────────────────────── внутренние страницы ─────────────────────────────
+
+    /// <summary>Пушит свежее состояние во все открытые внутренние страницы нужных разделов.</summary>
+    private async Task SyncInternalViewsAsync(params string[] views)
+    {
+        var wanted = views != null && views.Length > 0 ? new HashSet<string>(views, StringComparer.OrdinalIgnoreCase) : null;
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || !t.CoreReady || !t.IsInternal) continue;
+            var view = AddressResolver.InternalViewOf(t.Url);
+            if (wanted != null && !wanted.Contains(view)) continue;
+            await PushInternalStateAsync(t);
+        }
+    }
+
+    private async Task PushInternalStateAsync(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.CoreReady || !tab.IsInternal) return;
+        try
+        {
+            var view = AddressResolver.InternalViewOf(tab.Url);
+            if (view is "extensions" or "passwords" or "import")
+            {
+                await PushHubStateAsync(tab);
+                return;
+            }
+            object payload;
+            if (tab.Url.Contains("view=downloads", StringComparison.OrdinalIgnoreCase))
+                payload = new { view = "downloads", items = _downloads.Items.ToList() };
+            else if (tab.Url.Contains("view=bookmarks", StringComparison.OrdinalIgnoreCase))
+                payload = new { view = "bookmarks", items = BookmarksStore.All() };
+            else if (tab.Url.Contains("view=reading", StringComparison.OrdinalIgnoreCase))
+                payload = new { view = "reading", items = ReadingListStore.All() };
+            else if (tab.Url.Contains("view=clear", StringComparison.OrdinalIgnoreCase))
+            {
+                await PushClearStateAsync(tab);
+                return;
+            }
+            else
+                payload = new { view = "history", items = HistoryStore.Recent(300) };
+            var json = JsonSerializer.Serialize(payload, CamelOpts);
+            await ExecuteScriptSafe(tab, $"window.__astraInternal && window.__astraInternal({json});");
+        }
+        catch (Exception ex)
+        {
+            App.Log("INTERNAL STATE: " + ex.Message);
+        }
+    }
+
+    private void HandleInternalAction(BrowserTab tab, JsonElement root)
+    {
+        if (!root.TryGetProperty("action", out var actEl) || actEl.ValueKind != JsonValueKind.String) return;
+        var action = actEl.GetString() ?? "";
+        if (IsHubAction(action))
+        {
+            HandleHubAction(tab, root.Clone(), action);
+            return;
+        }
+        string Str(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
+
+        switch (action)
+        {
+            case "navigate":
+                var url = AddressResolver.ResolveExternal(Str("url"), NewTabUrl());
+                if (url != null)
+                {
+                    SetActiveTab(tab, true);
+                    NavigateTab(tab, url);
+                    FocusActiveContent();
+                }
+                break;
+            case "clearHistory":
+                HistoryStore.Clear();
+                _ = SyncInternalViewsAsync("history", "clear");
+                _ = RefreshNewTabTopAsync();
+                break;
+            case "clearDownloads":
+                _downloads.ClearHistory();
+                _ = SyncInternalViewsAsync("clear");
+                break;
+            case "removeBookmark":
+                BookmarksStore.Remove(Str("id"));
+                UpdateBookmarkUi();
+                UpdateBookmarksBarItems();
+                _ = SyncInternalViewsAsync("bookmarks");
+                break;
+            case "reading":
+                HandleReadingListAction(tab, Str("op"), Str("id"));
+                break;
+            case "clearData":
+                _ = HandleClearDataGxAsync(tab, root);
+                break;
+            case "download":
+                var id = Str("id");
+                switch (Str("op"))
+                {
+                    case "open": _downloads.Open(id, this); break;
+                    case "show": _downloads.ShowInFolder(id); break;
+                    case "pause": _downloads.Pause(id); break;
+                    case "resume": _downloads.Resume(id); break;
+                    case "cancel": _downloads.Cancel(id); break;
+                    case "remove": _downloads.Remove(id); break;
+                }
+                break;
+        }
+    }
+
+    // ───────────────────────────── загрузки ─────────────────────────────
+
+    private void OnDownloadsChanged()
+    {
+        try
+        {
+            UpdateDownloadsUi();
+            if (DownloadsPopup.IsOpen) RenderDownloadsPopup();
+            _downloadsPushTimer.Stop();
+            _downloadsPushTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            App.Log("DOWNLOADS UI: " + ex.Message);
+        }
+    }
+
+    private List<DownloadItem> ActiveDownloads() => _downloads.Items.Where(x => x.State == "active" || x.State == "paused").ToList();
+
+    private void UpdateDownloadsUi()
+    {
+        var active = ActiveDownloads();
+        if (active.Count == 0)
+        {
+            DownloadRing.Visibility = Visibility.Collapsed;
+            DownloadsBtn.ToolTip = "Загрузки (Ctrl+J)";
+            return;
+        }
+        var primary = active[0];
+        var paused = primary.State == "paused";
+        var label = paused ? "На паузе" : "Загрузка";
+        DownloadRing.Visibility = Visibility.Visible;
+        const double totalUnits = 49.09; // длина окружности кольца (25px) в единицах толщины штриха
+        if (primary.TotalBytes > 0)
+        {
+            var frac = Math.Clamp((double)primary.BytesReceived / primary.TotalBytes, 0.02, 1);
+            DownloadRing.StrokeDashArray = new DoubleCollection { frac * totalUnits, totalUnits };
+            DownloadsBtn.ToolTip = $"{label}: {primary.FileName} · {frac * 100:0}%";
+        }
+        else
+        {
+            DownloadRing.StrokeDashArray = new DoubleCollection { 8, totalUnits };
+            DownloadsBtn.ToolTip = $"{label}: {primary.FileName}";
+        }
+        if (active.Count > 1) DownloadsBtn.ToolTip += $" (+ ещё {active.Count - 1})";
+    }
+
+    private static string FormatBytes(long n)
+    {
+        if (n < 0) return "";
+        if (n < 1024) return n + " Б";
+        string[] units = { "КБ", "МБ", "ГБ", "ТБ" };
+        double v = n; var i = -1;
+        do { v /= 1024; i++; } while (v >= 1024 && i < units.Length - 1);
+        return v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00").Replace('.', ',') + " " + units[i];
+    }
+
+    private static string DownloadStateText(DownloadItem it)
+    {
+        switch (it.State)
+        {
+            case "active":
+                if (it.TotalBytes > 0)
+                {
+                    var pct = Math.Min(100, (int)Math.Round((double)it.BytesReceived / it.TotalBytes * 100));
+                    return $"{pct}% · {FormatBytes(it.BytesReceived)} из {FormatBytes(it.TotalBytes)}";
+                }
+                return FormatBytes(it.BytesReceived);
+            case "paused":
+                if (it.TotalBytes > 0)
+                {
+                    var pct = Math.Min(100, (int)Math.Round((double)it.BytesReceived / it.TotalBytes * 100));
+                    return $"пауза · {pct}% · {FormatBytes(it.BytesReceived)} из {FormatBytes(it.TotalBytes)}";
+                }
+                return "пауза";
+            case "completed": return $"{FormatBytes(it.TotalBytes > 0 ? it.TotalBytes : it.BytesReceived)} · загружено";
+            case "cancelled": return "отменено";
+            case "interrupted": return it.CanResume ? "прервано · можно продолжить" : "прервано";
+            default: return it.State;
+        }
+    }
+
+    private Button MakeMiniIconButton(string pathData, string tip, Action onClick, bool danger = false)
+    {
+        var canvas = new Canvas { Width = 12, Height = 12 };
+        var path = new Shapes.Path
+        {
+            Data = Geometry.Parse(pathData),
+            StrokeThickness = 1.35,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round
+        };
+        path.SetBinding(Shapes.Shape.StrokeProperty, new Binding("Foreground")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+        });
+        canvas.Children.Add(path);
+        var btn = new Button
+        {
+            Style = (Style)FindResource("MiniIconButtonStyle"),
+            Content = canvas,
+            ToolTip = tip
+        };
+        btn.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
+        btn.Click += (_, e) => { e.Handled = true; onClick(); };
+        return btn;
+    }
+
+    private void RenderDownloadsPopup()
+    {
+        DownloadsList.Children.Clear();
+        var all = _downloads.Items.ToList();
+        var active = all.Count(x => x.State == "active");
+        var paused = all.Count(x => x.State == "paused");
+        DownloadsHeaderCount.Text = active > 0 || paused > 0
+            ? (active > 0 ? $"активных: {active}" : "") + (paused > 0 ? (active > 0 ? " · " : "") + $"на паузе: {paused}" : "")
+            : (all.Count > 0 ? $"последних: {Math.Min(all.Count, 6)}" : "");
+        ClearDownloadsBtn.IsEnabled = all.Any(x => x.State != "active" && x.State != "paused");
+
+        if (all.Count == 0)
+        {
+            DownloadsList.Children.Add(new TextBlock
+            {
+                Text = "Пока нет загрузок",
+                FontSize = 12.5,
+                Foreground = (Brush)FindResource("MutedBrush"),
+                Margin = new Thickness(12, 14, 12, 16)
+            });
+            return;
+        }
+
+        foreach (var it in all.Take(6))
+        {
+            var row = new Border
+            {
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(8, 7, 6, 7)
+            };
+            row.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock
+            {
+                Text = it.FileName,
+                FontSize = 12.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 262,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Cursor = it.State == "completed" ? Cursors.Hand : Cursors.Arrow
+            };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            if (it.State == "completed")
+            {
+                name.ToolTip = "Открыть файл";
+                name.MouseLeftButtonUp += (_, e) => { e.Handled = true; _downloads.Open(it.Id, this); };
+            }
+            left.Children.Add(name);
+            var meta = new TextBlock
+            {
+                Text = DownloadStateText(it),
+                FontSize = 11,
+                Margin = new Thickness(0, 1, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 262
+            };
+            meta.SetResourceReference(TextBlock.ForegroundProperty, it.State == "active" || it.State == "paused" ? "AccentInkBrush" : "MutedBrush");
+            left.Children.Add(meta);
+            if (it.State == "active" || it.State == "paused")
+            {
+                var prog = new Border { Height = 2, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0), CornerRadius = new CornerRadius(1) };
+                prog.SetResourceReference(Border.BackgroundProperty, "ChromeBorder");
+                var fill = new Border { Height = 2, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left };
+                fill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                if (it.State == "paused") fill.Opacity = .5;
+                if (it.TotalBytes > 0) fill.Width = Math.Max(2, 240 * Math.Clamp((double)it.BytesReceived / it.TotalBytes, 0, 1));
+                else fill.Width = 64;
+                prog.Child = fill;
+                left.Children.Add(prog);
+            }
+            Grid.SetColumn(left, 0);
+            grid.Children.Add(left);
+
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            if (it.State == "active")
+            {
+                var id = it.Id;
+                actions.Children.Add(MakeMiniIconButton("M3.4,2.4 V9.6 M8.6,2.4 V9.6", "Пауза", () => _downloads.Pause(id)));
+                actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", "Отменить загрузку", () => _downloads.Cancel(id), true));
+            }
+            else if (it.State == "paused" || (it.State == "interrupted" && it.CanResume))
+            {
+                var id = it.Id;
+                actions.Children.Add(MakeMiniIconButton("M3.4,2.2 L10,6 L3.4,9.8 Z", "Продолжить", () => _downloads.Resume(id)));
+                actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", it.State == "paused" ? "Отменить загрузку" : "Убрать из списка", () => { if (it.State == "paused") _downloads.Cancel(id); else _downloads.Remove(id); }, true));
+            }
+            else
+            {
+                if (it.State == "completed")
+                {
+                    var id = it.Id;
+                    actions.Children.Add(MakeMiniIconButton("M1.5,3.8 H5 L6.2,5.1 H10.5 V10.2 H1.5 Z M1.5,3.8 V2 H4.8 L6,3.8", "Показать в папке", () => _downloads.ShowInFolder(id)));
+                }
+                var rid = it.Id;
+                actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", "Удалить из списка", () => _downloads.Remove(rid), true));
+            }
+            Grid.SetColumn(actions, 1);
+            grid.Children.Add(actions);
+
+            row.Child = grid;
+            DownloadsList.Children.Add(row);
+        }
+    }
+
+    private void DownloadsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (DownloadsPopup.IsOpen) { DownloadsPopup.IsOpen = false; return; }
+        RenderDownloadsPopup();
+        DownloadsPopup.HorizontalOffset = -(388 - 32) - 8;
+        DownloadsPopup.IsOpen = true;
+    }
+
+    private void AllDownloadsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        DownloadsPopup.IsOpen = false;
+        _ = CreateTabAsync(InternalUrl("downloads"), activate: true);
+    }
+
+    private void ClearDownloadsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _downloads.ClearHistory();
+        RenderDownloadsPopup();
+    }
+
+    // ───────────────────────────── перевод страницы ─────────────────────────────
+
+    private static string HostOf(string? url)
+    {
+        try { return Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host.ToLowerInvariant() : ""; } catch { return ""; }
+    }
+
+    private static string LangName(string code) => code switch
+    {
+        "ru" => "Русский", "en" => "Английский", "uk" => "Украинский", "be" => "Белорусский", "de" => "Немецкий", "es" => "Испанский", _ => code
+    };
+
+    private bool CanTranslateActive()
+    {
+        var t = _activeTab;
+        if (t == null || t.IsClosed || !t.CoreReady || t.IsNewTab || t.IsInternal) return false;
+        if (!(t.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))) return false;
+        if (string.IsNullOrEmpty(t.DetectedLang) || t.DetectedLang == "ru") return false;
+        var host = HostOf(t.Url);
+        if (host.Length > 0 && _settings.DoNotTranslateSites.Contains(host)) return false;
+        return true;
+    }
+
+    private void UpdateTranslateUi()
+    {
+        var t = _activeTab;
+        var show = CanTranslateActive();
+        TranslateBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show && t != null)
+        {
+            var active = !string.IsNullOrEmpty(t.TranslateLang);
+            TranslateBtn.SetResourceReference(Control.ForegroundProperty, active ? "AccentInkBrush" : "MutedBrush");
+            TranslateBtn.ToolTip = active ? "Перевод включён · изменить язык" : "Перевести страницу";
+        }
+        var reader = t != null && !t.IsClosed && t.CoreReady && !t.IsNewTab && !t.IsInternal && t.ReaderAvailable;
+        ReaderBtn.Visibility = reader ? Visibility.Visible : Visibility.Collapsed;
+        if (reader && t != null)
+        {
+            ReaderBtn.SetResourceReference(Control.ForegroundProperty, t.ReaderActive ? "AccentInkBrush" : "MutedBrush");
+            ReaderBtn.ToolTip = t.ReaderActive ? "Закрыть режим чтения" : "Режим чтения";
+        }
+    }
+
+    private void UpdateTranslatePopup()
+    {
+        var t = _activeTab;
+        if (t == null) return;
+        TranslateDetected.Text = "Язык страницы: " + (string.IsNullOrEmpty(t.DetectedLang) ? "не определён" : LangName(t.DetectedLang));
+        var checks = new Dictionary<string, TextBlock>
+        {
+            ["ru"] = TCheckRu, ["en"] = TCheckEn, ["uk"] = TCheckUk, ["be"] = TCheckBe, ["de"] = TCheckDe, ["es"] = TCheckEs
+        };
+        foreach (var (code, block) in checks)
+            block.Visibility = (!string.IsNullOrEmpty(t.TranslateLang) && t.TranslateLang == code) ? Visibility.Visible : Visibility.Collapsed;
+        TranslateOriginalBtn.IsEnabled = !string.IsNullOrEmpty(t.TranslateLang) && !t.TranslateBusy;
+        TranslateNeverBtn.IsEnabled = !t.TranslateBusy;
+    }
+
+    private void TranslateBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanTranslateActive()) return;
+        UpdateTranslatePopup();
+        TranslatePopup.IsOpen = true;
+    }
+
+    private void TranslateLang_Click(object sender, RoutedEventArgs e)
+    {
+        TranslatePopup.IsOpen = false;
+        var t = _activeTab;
+        var lang = (sender as Button)?.Tag as string;
+        if (t == null || string.IsNullOrEmpty(lang)) return;
+        t.TranslateBusy = true;
+        t.TranslateLang = "";
+        _ = ExecuteScriptSafe(t, $"window.__astraTranslate && window.__astraTranslate({JsonSerializer.Serialize(lang)});");
+    }
+
+    private void TranslateOriginalBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TranslatePopup.IsOpen = false;
+        var t = _activeTab;
+        if (t == null) return;
+        _ = ExecuteScriptSafe(t, "window.__astraShowOriginal && window.__astraShowOriginal();");
+    }
+
+    private void TranslateNeverBtn_Click(object sender, RoutedEventArgs e)
+    {
+        TranslatePopup.IsOpen = false;
+        var t = _activeTab;
+        if (t == null) return;
+        var host = HostOf(t.Url);
+        if (host.Length > 0 && !_settings.DoNotTranslateSites.Contains(host))
+        {
+            _settings.DoNotTranslateSites.Add(host);
+            SettingsStore.Save(_settings);
+        }
+        _ = ExecuteScriptSafe(t, "window.__astraShowOriginal && window.__astraShowOriginal();");
+        t.TranslateLang = "";
+        t.TranslateBusy = false;
+        UpdateTranslateUi();
+        ShowPageToast(t, "Перевод отключён для " + host);
+    }
+
+    private void HandleTranslateRequest(BrowserTab tab, JsonElement root)
+    {
+        if (!root.TryGetProperty("id", out var idEl) || !root.TryGetProperty("texts", out var textsEl) || textsEl.ValueKind != JsonValueKind.Array) return;
+        var id = idEl.GetInt32();
+        var lang = root.TryGetProperty("lang", out var langEl) && langEl.ValueKind == JsonValueKind.String ? (langEl.GetString() ?? "ru") : "ru";
+        var texts = textsEl.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
+        _ = Task.Run(async () =>
+        {
+            var (ok, translated, error) = await TranslationService.TranslateAsync(texts, lang);
+            try
+            {
+                var resultJson = JsonSerializer.Serialize(new { ok, texts = ok ? translated : Array.Empty<string>(), error });
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!tab.IsClosed && tab.CoreReady)
+                        _ = ExecuteScriptSafe(tab, $"window.__astraTranslateResult && window.__astraTranslateResult({id}, {resultJson});");
+                }));
+            }
+            catch { }
+        });
+    }
+
+    private void HandleTranslateState(BrowserTab tab, JsonElement root)
+    {
+        var active = root.TryGetProperty("active", out var a) && a.ValueKind == JsonValueKind.True;
+        var lang = root.TryGetProperty("lang", out var l) && l.ValueKind == JsonValueKind.String ? (l.GetString() ?? "") : "";
+        var error = root.TryGetProperty("error", out var er) && er.ValueKind == JsonValueKind.String ? (er.GetString() ?? "") : "";
+        tab.TranslateBusy = false;
+        tab.TranslateLang = active ? lang : "";
+        if (ReferenceEquals(tab, _activeTab))
+        {
+            UpdateTranslateUi();
+            if (TranslatePopup.IsOpen) UpdateTranslatePopup();
+        }
+        if (!string.IsNullOrEmpty(error)) ShowPageToast(tab, error == "timeout" || error == "translate failed" ? "Не удалось перевести страницу" : "Перевод недоступен: " + error);
+        else if (active) ShowPageToast(tab, "Страница переведена · " + LangName(lang));
+    }
+
+    private void ShowPageToast(BrowserTab tab, string text)
+    {
+        if (tab.IsClosed || !tab.CoreReady) return;
+        _ = ExecuteScriptSafe(tab, $"window.__astraToast && window.__astraToast({JsonSerializer.Serialize(text)});");
+    }
+
+    private void ReaderBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var t = _activeTab;
+        if (t == null || !t.ReaderAvailable) return;
+        _ = ExecuteScriptSafe(t, "window.__astraToggleReader && window.__astraToggleReader();");
+    }
+
+    // ───────────────────────────── поиск по странице ─────────────────────────────
+
+    private void OpenFindPopup()
+    {
+        var t = _activeTab;
+        if (t == null || t.IsClosed || !t.CoreReady) return;
+        FindPopup.IsOpen = true;
+        FindPopup.HorizontalOffset = Math.Max(8, ContentHost.ActualWidth - 404 - 8 - 12);
+        FindBox.Focus();
+        FindBox.SelectAll();
+    }
+
+    private void CloseFindPopup(bool clearSelection)
+    {
+        if (!FindPopup.IsOpen) return;
+        FindPopup.IsOpen = false;
+        FindBox.Text = "";
+        FindCount.Text = "0/0";
+        if (clearSelection && _activeTab != null && _activeTab.CoreReady)
+            _ = ExecuteScriptSafe(_activeTab, "window.getSelection && window.getSelection().removeAllRanges();");
+    }
+
+    private void RunFind(int dir, bool fresh)
+    {
+        var t = _activeTab;
+        if (t == null || t.IsClosed || !t.CoreReady) return;
+        var q = FindBox.Text;
+        if (string.IsNullOrEmpty(q))
+        {
+            FindCount.Text = "0/0";
+            _ = ExecuteScriptSafe(t, "window.__astraFind && window.__astraFind('', 1, true);");
+            return;
+        }
+        _ = RunFindAsync(t, q, dir, fresh);
+    }
+
+    private async Task RunFindAsync(BrowserTab tab, string q, int dir, bool fresh)
+    {
+        if (tab.IsClosed || !tab.CoreReady) return;
+        try
+        {
+            var script = $"window.__astraFind ? window.__astraFind({JsonSerializer.Serialize(q)}, {dir}, {(fresh ? "true" : "false")}) : null";
+            var json = await tab.Core.ExecuteScriptAsync(script);
+            if (tab.IsClosed || !ReferenceEquals(tab, _activeTab) || FindBox.Text != q) return;
+            using var doc = JsonDocument.Parse(json ?? "null");
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
+            var count = doc.RootElement.TryGetProperty("count", out var c) ? c.GetInt32() : 0;
+            var index = doc.RootElement.TryGetProperty("index", out var i) ? i.GetInt32() : 0;
+            FindCount.Text = count > 0 ? $"{index}/{count}" : "0/0";
+        }
+        catch { }
+    }
+
+    private void FindBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!FindPopup.IsOpen) return;
+        RunFind(1, true);
+    }
+
+    private void FindBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            CloseFindPopup(true);
+            FocusActiveContent();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            RunFind((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1, false);
+            e.Handled = true;
+        }
+    }
+
+    private void FindPrevBtn_Click(object sender, RoutedEventArgs e) => RunFind(-1, false);
+    private void FindNextBtn_Click(object sender, RoutedEventArgs e) => RunFind(1, false);
+    private void FindCloseBtn_Click(object sender, RoutedEventArgs e) { CloseFindPopup(true); FocusActiveContent(); }
+
+    // ───────────────────────────── закладки и панель закладок ─────────────────────────────
+
+    private void UpdateBookmarkUi()
+    {
+        var t = _activeTab;
+        var can = t != null && !t.IsClosed && t.CoreReady && !t.IsNewTab && !t.IsInternal &&
+                  (t.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+        StarBtn.Visibility = can ? Visibility.Visible : Visibility.Collapsed;
+        if (!can || t == null) return;
+        var marked = BookmarksStore.Contains(t.Url);
+        StarPath.SetResourceReference(Shapes.Shape.StrokeProperty, marked ? "AccentInkBrush" : "MutedBrush");
+        if (marked) StarPath.SetResourceReference(Shapes.Shape.FillProperty, "AccentBrush");
+        else StarPath.Fill = Brushes.Transparent;
+        StarBtn.ToolTip = marked ? "Убрать из закладок (Ctrl+D)" : "Добавить в закладки (Ctrl+D)";
+    }
+
+    private void ToggleBookmarkForActiveTab()
+    {
+        var t = _activeTab;
+        if (t == null || t.IsClosed || t.IsNewTab || t.IsInternal ||
+            !(t.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || t.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (t != null) ShowPageToast(t, "Эту страницу нельзя добавить в закладки");
+            return;
+        }
+        var added = BookmarksStore.Toggle(t.Url, t.Title);
+        UpdateBookmarkUi();
+        UpdateBookmarksBarItems();
+        RefreshBookmarksInternalPages();
+        ShowPageToast(t, added ? "Закладка добавлена" : "Закладка удалена");
+    }
+
+    private void StarBtn_Click(object sender, RoutedEventArgs e) => ToggleBookmarkForActiveTab();
+
+    // ───────────────────────────── панель закладок ─────────────────────────────
+
+    private static string BookmarksBarModeLabel(string? mode) => mode switch
+    {
+        "always" => "всегда",
+        "never" => "скрыта",
+        _ => "на новой"
+    };
+
+    private bool BookmarksBarShouldShow()
+    {
+        if (_isContentFullscreen) return false;
+        return _settings.BookmarksBarMode switch
+        {
+            "always" => true,
+            "never" => false,
+            _ => _activeTab != null && !_activeTab.IsClosed && _activeTab.IsNewTab
+        };
+    }
+
+    private void ApplyBookmarksBarVisibility(bool save)
+    {
+        if (save) SettingsStore.Save(_settings);
+        var mode = _settings.BookmarksBarMode is "always" or "never" ? _settings.BookmarksBarMode : "newtab";
+        var show = BookmarksBarShouldShow();
+        if (MenuBookmarksCheck != null)
+            MenuBookmarksCheck.Visibility = mode == "never" ? Visibility.Collapsed : Visibility.Visible;
+        if (MenuBookmarksHint != null)
+            MenuBookmarksHint.Text = BookmarksBarModeLabel(mode);
+        if (show == _bookmarksBarShownApplied && mode == _bookmarksBarModeApplied) return;
+        _bookmarksBarShownApplied = show;
+        _bookmarksBarModeApplied = mode;
+        BookmarksBar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        BookmarkRow.Height = new GridLength(show ? 34 : 0);
+        if (!show && BookmarkContextPopup != null) BookmarkContextPopup.IsOpen = false;
+        UpdateBookmarksBarItems();
+    }
+
+    private void SetBookmarksBarMode(string mode)
+    {
+        if (mode is not ("always" or "newtab" or "never")) mode = "newtab";
+        _settings.BookmarksBarMode = mode;
+        ApplyBookmarksBarVisibility(true);
+        BroadcastSettingsToNewTabs();
+    }
+
+    private void CycleBookmarksBarMode()
+    {
+        var next = _settings.BookmarksBarMode switch
+        {
+            "newtab" => "always",
+            "always" => "never",
+            _ => "newtab"
+        };
+        _settings.BookmarksBarMode = next;
+        ApplyBookmarksBarVisibility(true);
+        BroadcastSettingsToNewTabs();
+        var t = _activeTab;
+        if (t != null && !t.IsClosed && t.CoreReady)
+        {
+            var text = next switch
+            {
+                "always" => "Панель закладок: всегда показывать",
+                "never" => "Панель закладок скрыта",
+                _ => "Панель закладок: только на новой вкладке"
+            };
+            ShowPageToast(t, text);
+        }
+    }
+
+    private void UpdateBookmarksBarItems()
+    {
+        if (BookmarksPanel == null) return;
+        BookmarksPanel.Children.Clear();
+        var items = BookmarksStore.All();
+        if (items.Count == 0)
+        {
+            var hint = new TextBlock
+            {
+                Text = "Панель закладок пуста — нажмите Ctrl+D, чтобы добавить страницу",
+                FontSize = 11.5,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            BookmarksPanel.Children.Add(hint);
+            return;
+        }
+        foreach (var b in items)
+        {
+            var titleText = string.IsNullOrWhiteSpace(b.Title) ? b.Url : b.Title;
+            var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+            var iconHost = new Grid { Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            var glyph = new TextBlock
+            {
+                Text = BookmarkInitial(titleText),
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            glyph.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            var image = new Image
+            {
+                Width = 16,
+                Height = 16,
+                Stretch = Stretch.Uniform,
+                Visibility = Visibility.Collapsed,
+                SnapsToDevicePixels = true
+            };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            iconHost.Children.Add(glyph);
+            iconHost.Children.Add(image);
+
+            var title = new TextBlock
+            {
+                Text = titleText,
+                FontSize = 12,
+                Margin = new Thickness(6, 0, 0, 0),
+                MaxWidth = 168,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            sp.Children.Add(iconHost);
+            sp.Children.Add(title);
+
+            var chip = new Border
+            {
+                Height = 28,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(7, 0, 8, 0),
+                Margin = new Thickness(0, 0, 2, 0),
+                Background = Brushes.Transparent,
+                Cursor = Cursors.Hand,
+                Child = sp,
+                ToolTip = titleText + "\n" + b.Url
+            };
+
+            var cached = FaviconService.TryGetCached(b.Url);
+            if (cached != null)
+            {
+                image.Source = cached;
+                image.Visibility = Visibility.Visible;
+                glyph.Visibility = Visibility.Collapsed;
+            }
+            else if (!FaviconService.IsFailed(b.Url))
+            {
+                _ = LoadBookmarkFaviconAsync(b.Url, image, glyph);
+            }
+
+            chip.MouseEnter += (_, _) => chip.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+            chip.MouseLeave += (_, _) => { chip.Background = Brushes.Transparent; chip.ClearValue(Border.BackgroundProperty); };
+            chip.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                if (_activeTab != null) { NavigateTab(_activeTab, b.Url); FocusActiveContent(); }
+            };
+            chip.MouseDown += (_, e) =>
+            {
+                if (e.ChangedButton == MouseButton.Middle)
+                {
+                    e.Handled = true;
+                    _ = CreateTabAsync(b.Url, activate: false);
+                }
+            };
+            chip.MouseRightButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                OpenBookmarkContextMenu(b);
+            };
+            BookmarksPanel.Children.Add(chip);
+        }
+    }
+
+    private static string BookmarkInitial(string? text)
+    {
+        var s = (text ?? "").Trim();
+        if (s.Length == 0) return "•";
+        try
+        {
+            var first = System.Globalization.StringInfo.GetNextTextElement(s);
+            return first.ToUpperInvariant();
+        }
+        catch { return "•"; }
+    }
+
+    private async Task LoadBookmarkFaviconAsync(string url, Image image, TextBlock glyph)
+    {
+        var source = await FaviconService.GetAsync(url);
+        if (source == null) return;
+        void Apply()
+        {
+            try
+            {
+                image.Source = source;
+                image.Visibility = Visibility.Visible;
+                glyph.Visibility = Visibility.Collapsed;
+            }
+            catch { }
+        }
+        if (Dispatcher.CheckAccess()) Apply();
+        else _ = Dispatcher.BeginInvoke(new Action(Apply));
+    }
+
+    private void BookmarksScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (BookmarksScroll.ScrollableWidth <= 0) return;
+        BookmarksScroll.ScrollToHorizontalOffset(Math.Clamp(BookmarksScroll.HorizontalOffset - e.Delta, 0, BookmarksScroll.ScrollableWidth));
+        e.Handled = true;
+    }
+
+    // ───────────────────────────── ресурсы и вкладки ─────────────────────────────
+
+    private long GetAstraMemoryMb()
+    {
+        try
+        {
+            var myPid = (uint)Environment.ProcessId;
+            var children = new Dictionary<uint, List<uint>>();
+            var snap = CreateToolhelp32Snapshot(2 /* TH32CS_SNAPPROCESS */, 0);
+            if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return Environment.WorkingSet / 1048576;
+            try
+            {
+                var pe = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32>() };
+                if (Process32First(snap, ref pe))
+                {
+                    do
+                    {
+                        if (!children.TryGetValue(pe.th32ParentProcessID, out var list)) { list = new List<uint>(); children[pe.th32ParentProcessID] = list; }
+                        list.Add(pe.th32ProcessID);
+                    } while (Process32Next(snap, ref pe));
+                }
+            }
+            finally { CloseHandle(snap); }
+
+            long total = 0;
+            var queue = new Queue<uint>();
+            var seen = new HashSet<uint> { myPid };
+            queue.Enqueue(myPid);
+            while (queue.Count > 0)
+            {
+                var pid = queue.Dequeue();
+                try
+                {
+                    using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+                    total += p.WorkingSet64;
+                }
+                catch { }
+                if (!children.TryGetValue(pid, out var kids)) continue;
+                foreach (var k in kids)
+                    if (seen.Add(k)) queue.Enqueue(k);
+            }
+            return total / 1048576;
+        }
+        catch
+        {
+            return Environment.WorkingSet / 1048576;
+        }
+    }
+
+    private void RefreshResources()
+    {
+        ResourceMemText.Text = $"Память ASTRA: {GetAstraMemoryMb()} МБ";
+        var live = _tabs.Where(t => !t.IsClosed).ToList();
+        ResourceSubText.Text = $"Вкладок: {live.Count} · фоновых: {live.Count(t => !ReferenceEquals(t, _activeTab))} · приостановлено: {live.Count(t => t.IsSuspended)}";
+        ResourcesList.Children.Clear();
+        foreach (var tab in live)
+        {
+            var isActive = ReferenceEquals(tab, _activeTab);
+            var row = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 6, 6, 6) };
+            row.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var titleText = (tab.IsPrivate ? "◐ " : (isActive ? "● " : "")) + tab.Title;
+            var title = new TextBlock
+            {
+                Text = titleText,
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = tab.Url
+            };
+            title.SetResourceReference(TextBlock.ForegroundProperty, isActive ? "TextBrush" : "Text2Brush");
+            Grid.SetColumn(title, 0);
+            grid.Children.Add(title);
+
+            var state = new TextBlock
+            {
+                Text = tab.IsSuspended ? "сон" : (isActive ? "активна" : "фон"),
+                FontSize = 10.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 8, 0)
+            };
+            state.SetResourceReference(TextBlock.ForegroundProperty, tab.IsSuspended ? "AccentInkBrush" : "MutedBrush");
+            Grid.SetColumn(state, 1);
+            grid.Children.Add(state);
+
+            if (!isActive)
+            {
+                var action = new TextBlock
+                {
+                    Text = tab.IsSuspended ? "Разбудить" : "Усыпить",
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Cursor = Cursors.Hand,
+                    Padding = new Thickness(4, 2, 4, 2)
+                };
+                action.SetResourceReference(TextBlock.ForegroundProperty, "AccentInkBrush");
+                var captured = tab;
+                action.MouseLeftButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
+                    if (captured.IsSuspended) ResumeTab(captured); else _ = SuspendTabAsync(captured);
+                };
+                Grid.SetColumn(action, 2);
+                grid.Children.Add(action);
+            }
+            row.Child = grid;
+            ResourcesList.Children.Add(row);
+        }
+    }
+
+    private Task SuspendTabAsync(BrowserTab tab) => SuspendTabGxAsync(tab, "manual");
+
+    private void ResumeTab(BrowserTab tab)
+    {
+        if (tab.IsClosed || !tab.IsSuspended || !tab.CoreReady) return;
+        try { tab.Core.Resume(); } catch { }
+        tab.IsSuspended = false;
+        UpdateTabVisual(tab);
+        _ = ApplyForceDarkAfterNavigationAsync(tab);
+        _ = ApplyNightModeAfterNavigationAsync(tab);
+        if (ResourcesPopup.IsOpen) RefreshResources();
+    }
+
+    private void SleepBackgroundBtn_Click(object sender, RoutedEventArgs e)
+    {
+        foreach (var t in _tabs.Where(t => !t.IsClosed && !ReferenceEquals(t, _activeTab) && !t.IsSuspended && t.CoreReady).ToList())
+            _ = SuspendTabAsync(t);
+    }
+
+    // ───────────────────────────── интерфейс хрома ─────────────────────────────
+
+    private void BuildTabVisual(BrowserTab tab)
+    {
+        // Полностью скруглённая вкладка-пилюля, без острых нижних углов.
+        var border = new Border
+        {
+            Width = 190,
+            Height = 32,
+            Margin = new Thickness(0, 4, 2, 4),
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(1),
+            BorderBrush = Brushes.Transparent,
+            CornerRadius = new CornerRadius(10),
+            Cursor = Cursors.Hand,
+            Focusable = false
+        };
+
+        var grid = new Grid();
+        var faviconColumn = new ColumnDefinition { Width = new GridLength(32) };
+        var titleColumn = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) };
+        var actionsColumn = new ColumnDefinition { Width = new GridLength(43) };
+        grid.ColumnDefinitions.Add(faviconColumn);
+        grid.ColumnDefinitions.Add(titleColumn);
+        grid.ColumnDefinitions.Add(actionsColumn);
+
+        var faviconHost = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var glyph = new TextBlock
+        {
+            Text = "✦",
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var image = new Image { Width = 16, Height = 16, Stretch = Stretch.Uniform, Visibility = Visibility.Collapsed, SnapsToDevicePixels = true };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        faviconHost.Children.Add(glyph);
+        faviconHost.Children.Add(image);
+        Grid.SetColumn(faviconHost, 0);
+        grid.Children.Add(faviconHost);
+
+        var title = new TextBlock
+        {
+            Text = tab.Title,
+            FontSize = 12.5,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(1, 0, 4, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap
+        };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
+
+        var mute = new Shapes.Path
+        {
+            Data = Geometry.Parse("M1.4,4.5 H3.6 L6.1,2.4 V9.6 L3.6,7.5 H1.4 Z M8.2,4.3 L10.9,8.1 M10.9,4.3 L8.2,8.1"),
+            StrokeThickness = 1.1,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 1, 0),
+            Visibility = Visibility.Collapsed,
+            IsHitTestVisible = false
+        };
+        var close = new Button
+        {
+            Width = 20,
+            Height = 20,
+            Margin = new Thickness(0),
+            Style = (Style)FindResource("TabCloseButtonStyle"),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Content = BuildTabCloseIcon()
+        };
+        close.Click += (_, e) => { e.Handled = true; CloseTab(tab); };
+        var tabActions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        tabActions.Children.Add(mute);
+        tabActions.Children.Add(close);
+        Grid.SetColumn(tabActions, 2);
+        grid.Children.Add(tabActions);
+
+        border.Child = grid;
+
+        border.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ChangedButton != MouseButton.Left) return;
+            SetActiveTab(tab, false);
+            if (e.ClickCount >= 2)
+            {
+                CancelTabDragIfPending();
+                e.Handled = true;
+                return;
+            }
+            BeginTabDragCandidate(tab, border, e);
+            e.Handled = true;
+        };
+        border.MouseLeftButtonUp += (_, e) =>
+        {
+            if (TabDrag_MouseLeftButtonUpForTab(tab, border, e)) e.Handled = true;
+        };
+        border.MouseMove += (_, e) => TabDrag_MouseMoveForTab(tab, border, e);
+        border.LostMouseCapture += (_, _) => TabDrag_LostMouseCaptureForTab(tab, border);
+        border.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            CancelTabDragIfPending();
+            OpenTabContextMenu(tab);
+        };
+        border.MouseDown += (_, e) =>
+        {
+            if (e.ChangedButton == MouseButton.Middle) { CloseTab(tab); e.Handled = true; }
+        };
+        border.MouseEnter += (_, _) =>
+        {
+            tab.Hovered = true;
+            UpdateTabVisual(tab);
+            ScheduleTabPreview(tab);
+        };
+        border.MouseLeave += (_, _) =>
+        {
+            tab.Hovered = false;
+            UpdateTabVisual(tab);
+            CancelTabPreview(tab);
+        };
+
+        tab.TabVisual = border;
+        tab.FaviconImage = image;
+        tab.FaviconGlyph = glyph;
+        tab.TitleText = title;
+        tab.CloseButton = close;
+        tab.MuteIcon = mute;
+        tab.FaviconColumn = faviconColumn;
+        tab.TitleColumn = titleColumn;
+        tab.ActionsColumn = actionsColumn;
+        tab.ActionsPanel = tabActions;
+    }
+
+    private static Canvas BuildTabCloseIcon()
+    {
+        var canvas = new Canvas { Width = 10, Height = 10 };
+        var path = new Shapes.Path
+        {
+            Data = Geometry.Parse("M1.6,1.6 L8.4,8.4 M8.4,1.6 L1.6,8.4"),
+            StrokeThickness = 1.15,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+        path.SetBinding(Shapes.Shape.StrokeProperty, new Binding("Foreground")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+        });
+        canvas.Children.Add(path);
+        return canvas;
+    }
+
+    private static string FallbackGlyph(BrowserTab tab)
+    {
+        if (tab.IsPrivate) return "◐";
+        if (tab.IsNewTab) return "✦";
+        if (tab.IsInternal)
+        {
+            if (tab.Url.Contains("view=history", StringComparison.OrdinalIgnoreCase)) return "↺";
+            if (tab.Url.Contains("view=downloads", StringComparison.OrdinalIgnoreCase)) return "↓";
+            if (tab.Url.Contains("view=bookmarks", StringComparison.OrdinalIgnoreCase)) return "★";
+            if (tab.Url.Contains("view=reading", StringComparison.OrdinalIgnoreCase)) return "▤";
+            if (tab.Url.Contains("view=clear", StringComparison.OrdinalIgnoreCase)) return "⌫";
+            if (tab.Url.Contains("view=extensions", StringComparison.OrdinalIgnoreCase)) return "⬡";
+            if (tab.Url.Contains("view=passwords", StringComparison.OrdinalIgnoreCase)) return "⚿";
+            if (tab.Url.Contains("view=import", StringComparison.OrdinalIgnoreCase)) return "⇄";
+            return "✦";
+        }
+        try
+        {
+            if (Uri.TryCreate(tab.Url, UriKind.Absolute, out var u))
+            {
+                var host = u.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? u.Host[4..] : u.Host;
+                if (host.Length > 0) return char.ToUpperInvariant(host[0]).ToString();
+            }
+        }
+        catch { }
+        return "•";
+    }
+
+    private void UpdateTabVisual(BrowserTab tab)
+    {
+        if (tab.TabVisual == null) return;
+        var active = ReferenceEquals(_activeTab, tab);
+
+        // Закреплённая вкладка сжимается до одной иконки и остаётся слева.
+        var vertical = _settings.VerticalTabs;
+        var group = GroupOfTab(tab);
+        if (tab.IsPinned)
+        {
+            if (vertical)
+            {
+                tab.TabVisual.Width = 40;
+                tab.TabVisual.Height = 32;
+                tab.TabVisual.Margin = new Thickness(6, 3, 0, 3);
+                tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Left;
+                tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
+                tab.FaviconColumn.Width = new GridLength(40);
+            }
+            else
+            {
+                tab.TabVisual.Width = 42;
+                tab.TabVisual.Height = 32;
+                tab.TabVisual.Margin = new Thickness(0, 4, 2, 4);
+                tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Left;
+                tab.TabVisual.VerticalAlignment = VerticalAlignment.Bottom;
+                tab.FaviconColumn.Width = new GridLength(42);
+            }
+            tab.TitleColumn.Width = new GridLength(0);
+            tab.ActionsColumn.Width = new GridLength(0);
+            tab.TitleText.Visibility = Visibility.Collapsed;
+            tab.ActionsPanel.Visibility = Visibility.Collapsed;
+        }
+        else if (vertical)
+        {
+            if (group != null)
+            {
+                tab.TabVisual.Width = double.NaN;
+                tab.TabVisual.Height = 32;
+                tab.TabVisual.Margin = new Thickness(4, 1, 4, 1);
+                tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Stretch;
+                tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
+                tab.FaviconColumn.Width = new GridLength(28);
+                tab.TitleColumn.Width = new GridLength(1, GridUnitType.Star);
+                tab.ActionsColumn.Width = new GridLength(36);
+            }
+            else
+            {
+                tab.TabVisual.Width = double.NaN;
+                tab.TabVisual.Height = 34;
+                tab.TabVisual.Margin = new Thickness(5, 2, 5, 2);
+                tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Stretch;
+                tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
+                tab.FaviconColumn.Width = new GridLength(30);
+                tab.TitleColumn.Width = new GridLength(1, GridUnitType.Star);
+                tab.ActionsColumn.Width = new GridLength(38);
+            }
+            tab.TitleText.Visibility = Visibility.Visible;
+            tab.ActionsPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            if (group != null)
+            {
+                tab.TabVisual.Width = 176;
+                tab.TabVisual.Height = 32;
+                tab.TabVisual.Margin = new Thickness(0, 0, 2, 0);
+                tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Left;
+                tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
+                tab.FaviconColumn.Width = new GridLength(30);
+                tab.TitleColumn.Width = new GridLength(1, GridUnitType.Star);
+                tab.ActionsColumn.Width = new GridLength(41);
+            }
+            else
+            {
+                tab.TabVisual.Width = 190;
+                tab.TabVisual.Height = 32;
+                tab.TabVisual.Margin = new Thickness(0, 4, 2, 4);
+                tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Left;
+                tab.TabVisual.VerticalAlignment = VerticalAlignment.Bottom;
+                tab.FaviconColumn.Width = new GridLength(32);
+                tab.TitleColumn.Width = new GridLength(1, GridUnitType.Star);
+                tab.ActionsColumn.Width = new GridLength(43);
+            }
+            tab.TitleText.Visibility = Visibility.Visible;
+            tab.ActionsPanel.Visibility = Visibility.Visible;
+        }
+
+        if (active)
+        {
+            tab.TabVisual.SetResourceReference(Border.BackgroundProperty, "TabActiveBrush");
+            tab.TabVisual.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
+        }
+        else if (tab.Hovered)
+        {
+            tab.TabVisual.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+            tab.TabVisual.BorderBrush = Brushes.Transparent;
+        }
+        else
+        {
+            tab.TabVisual.Background = Brushes.Transparent;
+            tab.TabVisual.BorderBrush = Brushes.Transparent;
+        }
+
+        tab.TitleText.Text = tab.Title;
+        tab.TitleText.SetResourceReference(TextBlock.ForegroundProperty, active ? "TabTextActiveBrush" : "TabTextInactiveBrush");
+        tab.CloseButton.SetResourceReference(Control.ForegroundProperty, active ? "TabTextActiveBrush" : "MutedBrush");
+        tab.CloseButton.Opacity = active ? 0.9 : 0.62;
+        if (tab.MuteIcon != null)
+        {
+            tab.MuteIcon.SetResourceReference(Shapes.Shape.StrokeProperty, active ? "TabTextActiveBrush" : "MutedBrush");
+            tab.MuteIcon.Visibility = tab.IsMuted ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        tab.FaviconGlyph.Text = FallbackGlyph(tab);
+        if (tab.IsNewTab || tab.IsInternal || tab.FaviconImage.Source == null)
+        {
+            tab.FaviconGlyph.Visibility = Visibility.Visible;
+            tab.FaviconImage.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            tab.FaviconGlyph.Visibility = Visibility.Collapsed;
+            tab.FaviconImage.Visibility = Visibility.Visible;
+        }
+        tab.FaviconGlyph.SetResourceReference(TextBlock.ForegroundProperty,
+            (tab.IsNewTab || tab.IsPrivate) ? "AccentInkBrush" : (active ? "TabTextActiveBrush" : "MutedBrush"));
+
+        var tip = string.IsNullOrWhiteSpace(tab.Title) ? "Новая вкладка" : tab.Title;
+        var displayUrl = AddressResolver.DisplayUrl(tab.Url);
+        if (!string.IsNullOrWhiteSpace(displayUrl) && !tab.IsNewTab) tip += "\n" + displayUrl;
+        if (tab.IsPinned) tip += "\nЗакреплённая вкладка";
+        if (group != null) tip += $"\nГруппа «{group.Name}»{(group.Collapsed ? " · свёрнута" : "")}";
+        if (tab.IsPrivate) tip += "\nПриватная вкладка · история не сохраняется";
+        if (tab.IsSuspended) tip += "\nСпящая вкладка · клик, чтобы разбудить";
+        if (IsSplitActive && (ReferenceEquals(tab, _splitLeft) || ReferenceEquals(tab, _splitRight))) tip += "\nРазделённый экран";
+        tab.TabVisual.ToolTip = tip;
+        var sleeping = tab.IsSuspended;
+        tab.TitleText.Opacity = sleeping ? 0.55 : 1.0;
+        tab.FaviconImage.Opacity = sleeping ? 0.4 : 1.0;
+        tab.FaviconGlyph.Opacity = sleeping ? 0.4 : 1.0;
+    }
+
+    private void UpdateTabsUi()
+    {
+        foreach (var tab in _tabs) UpdateTabVisual(tab);
+    }
+
+    private void UpdateAddressFromTab()
+    {
+        var text = AddressResolver.DisplayUrl(_activeTab?.Url);
+        if (AddressBox.Text != text) AddressBox.Text = text;
+        AddressPlaceholder.Visibility = string.IsNullOrEmpty(AddressBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateWindowTitle()
+    {
+        if (_activeTab == null) { Title = "ASTRA"; return; }
+        if (_activeTab.IsPrivate)
+        {
+            Title = _activeTab.IsNewTab ? "ASTRA — приватная вкладка" : $"{_activeTab.Title} — ASTRA (приватно)";
+            return;
+        }
+        Title = _activeTab.IsNewTab || string.IsNullOrWhiteSpace(_activeTab.Title) || _activeTab.Title == "Новая вкладка"
+            ? "ASTRA — новая вкладка"
+            : $"{_activeTab.Title} — ASTRA";
+    }
+
+    private void UpdateNavButtons()
+    {
+        var ready = _activeTab != null && _activeTab.CoreReady;
+        var canBack = false;
+        var canForward = false;
+        if (ready)
+        {
+            try { canBack = _activeTab!.Core.CanGoBack; canForward = _activeTab.Core.CanGoForward; } catch { }
+        }
+        BackBtn.IsEnabled = canBack;
+        FwdBtn.IsEnabled = canForward;
+        ReloadBtn.IsEnabled = _activeTab != null;
+        HomeBtn.IsEnabled = _activeTab != null;
+    }
+
+    private void UpdateShieldUi()
+    {
+        ShieldCount.Text = _blockedTotal > 0 ? _blockedTotal.ToString() : "0";
+        ShieldBtn.ToolTip = _blockedTotal > 0
+            ? $"ASTRA Protect: заблокировано запросов — {_blockedTotal}"
+            : "ASTRA Protect: реклама и трекеры блокируются";
+    }
+
+    private void UpdateLoadingUi()
+    {
+        if (_activeTab != null && _activeTab.IsLoading) StartLoadingIndicator();
+        else StopLoadingIndicator();
+    }
+
+    private void StartLoadingIndicator()
+    {
+        if (!_initialized) return;
+        var width = Math.Max(900, ContentHost.ActualWidth + 200);
+        _loadAnim = new DoubleAnimation(-170, width, TimeSpan.FromMilliseconds(1100)) { RepeatBehavior = RepeatBehavior.Forever };
+        LoadBarTransform.BeginAnimation(TranslateTransform.XProperty, _loadAnim);
+        LoadBar.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(100)));
+    }
+
+    private void StopLoadingIndicator()
+    {
+        LoadBarTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        LoadBar.BeginAnimation(OpacityProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(220)));
+    }
+
+    private void FocusAddressBar()
+    {
+        AddressBox.Focus();
+        AddressBox.SelectAll();
+    }
+
+    // ───────────────────────────── обработчики XAML ─────────────────────────────
+
+    private void NewTabBtn_Click(object sender, RoutedEventArgs e) => _ = CreateTabAsync(NewTabUrl(), activate: true);
+
+    private void BackBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTab?.CoreReady == true) { try { if (_activeTab.Core.CanGoBack) _activeTab.Core.GoBack(); } catch { } }
+    }
+
+    private void FwdBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTab?.CoreReady == true) { try { if (_activeTab.Core.CanGoForward) _activeTab.Core.GoForward(); } catch { } }
+    }
+
+    private void ReloadBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTab?.CoreReady == true) { try { _activeTab.Core.Reload(); } catch { } }
+    }
+
+    private void HomeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeTab == null || !_activeTab.CoreReady) return;
+        _addressEditing = false;
+        NavigateTab(_activeTab, NewTabUrl());
+        FocusActiveContent();
+    }
+
+    private void TabsHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // «+» всегда сразу после вкладок; при переполнении лента вкладок сжимается и прокручивается.
+        const double plusWidth = 36;
+        TabScroll.MaxWidth = Math.Max(0, TabsHost.ActualWidth - plusWidth);
+    }
+
+    private void TabScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (TabScroll.ScrollableWidth <= 0) return;
+        TabScroll.ScrollToHorizontalOffset(Math.Clamp(TabScroll.HorizontalOffset - e.Delta, 0, TabScroll.ScrollableWidth));
+        e.Handled = true;
+    }
+
+    private void AddressBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        _addressEditing = true;
+        AddressBorder.SetResourceReference(Border.BorderBrushProperty, "AccentInkBrush");
+        AddressBox.SelectAll();
+        OnOmniboxGotFocus();
+    }
+
+    private void AddressBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        CloseOmnibox();
+        _addressEditing = false;
+        AddressBorder.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
+        UpdateAddressFromTab();
+    }
+
+    private void AddressBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!AddressBox.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            FocusAddressBar();
+        }
+    }
+
+    private void AddressBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        AddressPlaceholder.Visibility = string.IsNullOrEmpty(AddressBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        OnOmniboxTextChanged(e);
+    }
+
+    private void AddressBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (HandleOmniboxKeyDown(e)) return;
+        if (e.Key == Key.Escape)
+        {
+            _addressEditing = false;
+            UpdateAddressFromTab();
+            FocusActiveContent();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        var raw = AddressBox.Text.Trim();
+        if (raw.Length == 0)
+        {
+            _addressEditing = false;
+            UpdateAddressFromTab();
+            FocusActiveContent();
+            return;
+        }
+        var url = AddressResolver.Resolve(raw, _settings.Engine, NewTabUrl());
+        _addressEditing = false;
+        if (_activeTab != null && url != null)
+        {
+            AddressBox.Text = AddressResolver.DisplayUrl(url);
+            NavigateTab(_activeTab, url);
+            FocusActiveContent();
+        }
+    }
+
+    private void ThemeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.Theme = _settings.Theme == "light" ? "dark" : "light";
+        SettingsStore.Save(_settings);
+        ApplyChromeTheme();
+        BroadcastSettingsToNewTabs();
+    }
+
+    private void ShieldBtn_Click(object sender, RoutedEventArgs e) => OpenNewTabSettings();
+
+    private void MenuBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (MenuPopup.IsOpen) { MenuPopup.IsOpen = false; return; }
+        HideLinkPreview();
+        CloseOmnibox();
+        HideSiteInfoPopup();
+        HideReadAloudPopup();
+        HideQrPopup();
+        if (GesturesPopup != null && GesturesPopup.IsOpen) GesturesPopup.IsOpen = false;
+        RebuildGmMenu();
+        UpdateReadingUi();
+        UpdateGxUi();
+        UpdateWorkspaceUi();
+        UpdateClosedTabsMenuUi();
+        UpdateMediaUi();
+        UpdateReadAloudUi();
+        UpdateGesturesUi();
+        try { MenuScroll.MaxHeight = Math.Max(230, ActualHeight - 112); } catch { }
+        MenuPopup.IsOpen = true;
+    }
+
+    private void MenuNewTab_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        _ = CreateTabAsync(NewTabUrl(), activate: true);
+    }
+
+    private void MenuHistory_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        _ = CreateTabAsync(InternalUrl("history"), activate: true);
+    }
+
+    private void MenuDownloads_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        _ = CreateTabAsync(InternalUrl("downloads"), activate: true);
+    }
+
+    private void MenuPrivate_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        _ = CreateTabAsync(AddressResolver.BuildNewTabUrl(_settings, false, isPrivate: true), activate: true, isPrivate: true);
+    }
+
+    private void MenuBookmarksBar_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        CycleBookmarksBarMode();
+    }
+
+    private void MenuResources_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        RefreshResources();
+        ResourcesPopup.HorizontalOffset = -312;
+        ResourcesPopup.IsOpen = true;
+    }
+
+    private async void MenuSettings_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        await OpenNewTabSettingsAsync();
+    }
+
+    private async Task OpenNewTabSettingsAsync()
+    {
+        if (_activeTab != null && _activeTab.IsNewTab && _activeTab.CoreReady)
+        {
+            await ExecuteScriptSafe(_activeTab,
+                "(function(){var b=document.getElementById('openSettings'); if(b && !document.getElementById('drawer').classList.contains('open')) b.click();})();");
+        }
+        else
+        {
+            await CreateTabAsync(NewTabSettingsUrl(), activate: true);
+        }
+    }
+
+    private void OpenNewTabSettings() => _ = OpenNewTabSettingsAsync();
+
+    private void MenuAbout_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        try
+        {
+            var about = new AboutWindow { Owner = this };
+            about.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            App.Log("ABOUT: " + ex.Message);
+        }
+    }
+
+    private void MenuExit_Click(object sender, RoutedEventArgs e)
+    {
+        MenuPopup.IsOpen = false;
+        Close();
+    }
+}
