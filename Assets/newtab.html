@@ -1990,6 +1990,8 @@
         starCol = "232,236,242";
         starAccentCol = accent.join(",");
       }
+      COL.logo = mixHex(accentHex, "#ffe8b4", .48);
+      COL.logoGlow = mixHex(accentHex, "#ffdf9e", .32);
       snowCol = light ? "82,82,75" : (body.dataset.theme === "amoled" ? "244,247,252" : "232,238,246");
       snowAccentCol = accent.join(",");
     }
@@ -2245,6 +2247,71 @@
         v = 1;
       }
       return v;
+    }
+
+    // Крошечный логотип ASTRA в зрачке: четырёхлучевая звезда с орбитой,
+    // еле тёплое свечение — заметно лишь если приглядеться.
+    function drawPupilLogo(ix, iy, RpNow, open, now, reduced) {
+      const clipR = RpNow - cw * .82;
+      if (clipR < 3 || fontPx <= 0) return;
+      const R = RpNow * .38;
+      if (R < 2.2) return;
+      const pulse = reduced ? 1 : .80 + .20 * (.5 + .5 * Math.sin(now * .00105));
+      const duLift = gy * .26, dlShift = gy * .18;
+      ex.save();
+      // обрезка по раскрытой глазной щели (лого не вылезает за веки при моргании)
+      ex.beginPath();
+      let started = false;
+      for (let i = 0; i < colInfos.length; i++) {
+        const g = colInfos[i];
+        if (Math.abs(g.nx) >= 1) continue;
+        const yU = cy - ry * g.upC * open + duLift;
+        if (!started) { ex.moveTo(g.px, yU); started = true; } else ex.lineTo(g.px, yU);
+      }
+      if (!started) { ex.restore(); return; }
+      for (let i = colInfos.length - 1; i >= 0; i--) {
+        const g = colInfos[i];
+        if (Math.abs(g.nx) >= 1) continue;
+        ex.lineTo(g.px, cy + ry * g.loC * open + dlShift);
+      }
+      ex.closePath();
+      ex.clip();
+      ex.beginPath();
+      ex.arc(ix, iy, clipR, 0, Math.PI * 2);
+      ex.clip();
+
+      const glowRgb = parseHex(COL.logoGlow) || [255, 223, 158];
+      const gcol = glowRgb.join(",");
+      const halo = ex.createRadialGradient(ix, iy, R * .1, ix, iy, clipR);
+      halo.addColorStop(0, "rgba(" + gcol + ",0.06)");
+      halo.addColorStop(.46, "rgba(" + gcol + ",0.022)");
+      halo.addColorStop(1, "rgba(" + gcol + ",0)");
+      ex.globalAlpha = pulse;
+      ex.fillStyle = halo;
+      ex.beginPath(); ex.arc(ix, iy, clipR, 0, Math.PI * 2); ex.fill();
+
+      // тонкая наклонённая орбита, как на иконке приложения
+      ex.strokeStyle = COL.logo;
+      ex.globalAlpha = .07 * pulse;
+      ex.lineWidth = Math.max(.55, R * .075);
+      ex.beginPath(); ex.ellipse(ix, iy, R * 1.30, R * .46, -.42, 0, Math.PI * 2); ex.stroke();
+
+      // четырёхлучевая звезда ASTRA с мягким свечением
+      ex.globalAlpha = .09 * pulse;
+      ex.fillStyle = COL.logo;
+      ex.shadowColor = "rgba(" + gcol + ",0.70)";
+      ex.shadowBlur = Math.max(2, R * .80);
+      const inner = R * .235;
+      ex.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const ang = -Math.PI / 2 + k * Math.PI / 4;
+        const rr = (k & 1) ? inner : R;
+        const px2 = ix + Math.cos(ang) * rr, py2 = iy + Math.sin(ang) * rr;
+        if (k === 0) ex.moveTo(px2, py2); else ex.lineTo(px2, py2);
+      }
+      ex.closePath();
+      ex.fill();
+      ex.restore();
     }
 
     function drawEye(now, elapsedMs) {
@@ -2508,6 +2575,7 @@
         ex.fillText(digitFor(dv), px, py);
       }
       ex.globalAlpha = 1;
+      if (!closed && open > .075) drawPupilLogo(ix, iy, RpNow, open, now, reduced);
     }
 
     // ── общий цикл ──
