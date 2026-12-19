@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -10,7 +11,8 @@ namespace Astra;
 /// Переключатели попапов (меню, загрузки, рабочие пространства, сведения о сайте,
 /// перевод, быстрые вкладки). WPF при StaysOpen="False" закрывает попап на mouse-down
 /// вне его, поэтому к моменту Click по кнопке-триггеру IsOpen уже false и обработчик
-/// открывал попап заново. Запоминаем такое закрытие и «съедаем» этот Click.
+/// открывал попап заново. Событие Closed приходит с задержкой анимации (150 мс),
+/// поэтому ловим синхронное изменение IsOpen и «съедаем» этот Click.
 /// </summary>
 public partial class MainWindow
 {
@@ -29,16 +31,23 @@ public partial class MainWindow
     private void TrackTogglePopup(Popup? popup, params FrameworkElement?[] triggers)
     {
         if (popup == null) return;
-        popup.Closed += (_, _) =>
+        try
         {
-            try
+            var descriptor = DependencyPropertyDescriptor.FromProperty(Popup.IsOpenProperty, typeof(Popup));
+            if (descriptor == null) return;
+            descriptor.AddValueChanged(popup, (_, _) =>
             {
-                if (Mouse.LeftButton != MouseButtonState.Pressed) return;
-                if (IsPointerOverAny(triggers))
-                    _popupTriggerClosedAt[popup] = Environment.TickCount64;
-            }
-            catch { }
-        };
+                try
+                {
+                    if (popup.IsOpen) return;
+                    if (Mouse.LeftButton != MouseButtonState.Pressed) return;
+                    if (IsPointerOverAny(triggers))
+                        _popupTriggerClosedAt[popup] = Environment.TickCount64;
+                }
+                catch { }
+            });
+        }
+        catch { }
     }
 
     private bool ConsumeTriggerToggleClose(Popup? popup)

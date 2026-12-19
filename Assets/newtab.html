@@ -3062,9 +3062,9 @@
       snowPtr.x = e.clientX;
       snowPtr.y = e.clientY;
       snowPtr.active = true;
-      lastPointerAt = performance.now();
+      lastPointerAt = wallNowMs();
     }, { passive: true });
-    function resetGaze() { ptr.x = 0; ptr.y = 0; gazeTX = 0; gazeTY = 0; snowPtr.active = false; lastPointerAt = performance.now() - 900; }
+    function resetGaze() { ptr.x = 0; ptr.y = 0; gazeTX = 0; gazeTY = 0; snowPtr.active = false; lastPointerAt = wallNowMs() - 900; }
     document.addEventListener("pointerleave", resetGaze, { passive: true });
     document.documentElement.addEventListener("mouseleave", resetGaze, { passive: true });
     addEventListener("blur", resetGaze);

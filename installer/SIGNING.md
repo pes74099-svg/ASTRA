@@ -34,9 +34,9 @@ Actions`):
 
 ```powershell
 signtool sign /fd SHA256 /f cert.pfx /p "<пароль>" /tr http://timestamp.digicert.com /td SHA256 `
-  stage\portable\ASTRA-1.2.2-win-x64-portable\ASTRA.exe `
-  stage\lite\ASTRA-1.2.2-win-x64-lite\ASTRA.exe `
-  dist\ASTRA-1.2.2-win-x64-setup.exe
+  stage\portable\ASTRA-1.2.3-win-x64-portable\ASTRA.exe `
+  stage\lite\ASTRA-1.2.3-win-x64-lite\ASTRA.exe `
+  dist\ASTRA-1.2.3-win-x64-setup.exe
 ```
 
-Проверка: `signtool verify /pa /v dist\ASTRA-1.2.2-win-x64-setup.exe`.
+Проверка: `signtool verify /pa /v dist\ASTRA-1.2.3-win-x64-setup.exe`.
