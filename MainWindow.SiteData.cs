@@ -364,7 +364,7 @@ public partial class MainWindow
         var parts = new List<string>();
         if (_settings.ClearOnExitHistory)
         {
-            HistoryStore.Clear();
+            HistoryStore.SealAndClear();
             webKinds |= CoreWebView2BrowsingDataKinds.BrowsingHistory;
             parts.Add("история");
         }
@@ -416,7 +416,7 @@ public partial class MainWindow
         var webKinds = (CoreWebView2BrowsingDataKinds)0;
         if (_settings.ClearOnExitHistory)
         {
-            try { HistoryStore.Clear(); } catch { }
+            try { HistoryStore.SealAndClear(); } catch { }
             webKinds |= CoreWebView2BrowsingDataKinds.BrowsingHistory;
         }
         if (_settings.ClearOnExitCache) webKinds |= CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage;

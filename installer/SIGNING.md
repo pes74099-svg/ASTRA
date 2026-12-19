@@ -1,4 +1,4 @@
-# Подпись кода ASTRA
+﻿# Подпись кода ASTRA
 
 Сборки ASTRA пока выходят **без подписи издателя**: бесплатный доверенный сертификат нельзя получить
 автоматически — его выдают только после проверки личности/проекта (SignPath Foundation, Azure Trusted
@@ -34,9 +34,9 @@ Actions`):
 
 ```powershell
 signtool sign /fd SHA256 /f cert.pfx /p "<пароль>" /tr http://timestamp.digicert.com /td SHA256 `
-  stage\portable\ASTRA-1.2.1-win-x64-portable\ASTRA.exe `
-  stage\lite\ASTRA-1.2.1-win-x64-lite\ASTRA.exe `
-  dist\ASTRA-1.2.1-win-x64-setup.exe
+  stage\portable\ASTRA-1.2.2-win-x64-portable\ASTRA.exe `
+  stage\lite\ASTRA-1.2.2-win-x64-lite\ASTRA.exe `
+  dist\ASTRA-1.2.2-win-x64-setup.exe
 ```
 
-Проверка: `signtool verify /pa /v dist\ASTRA-1.2.1-win-x64-setup.exe`.
+Проверка: `signtool verify /pa /v dist\ASTRA-1.2.2-win-x64-setup.exe`.

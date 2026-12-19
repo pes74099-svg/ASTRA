@@ -145,6 +145,7 @@
     width: min(500px, 84vw, 49vh);
     aspect-ratio: 440 / 216;
     margin-top: 2px;
+    top: -7px;
     pointer-events: none;
     flex: none;
   }
@@ -248,6 +249,49 @@
   .engine:active { transform: translateY(1px); transition-duration: 120ms; }
   .engine:focus-visible { outline: 1px solid var(--line-strong); outline-offset: -2px; color: var(--text); }
   .engine svg { width: 11px; height: 11px; opacity: .65; }
+  .engine-caret { transition: transform var(--fast) var(--ease); }
+  .engine[aria-expanded="true"] { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .engine[aria-expanded="true"] .engine-caret { transform: rotate(180deg); }
+  .engine-wrap { position: relative; flex: none; display: inline-flex; align-items: center; }
+  .engine-menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    min-width: 208px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 14px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.38);
+    z-index: 40;
+  }
+  body[data-theme="light"] .engine-menu { box-shadow: 0 16px 38px rgba(20,20,18,.16); }
+  .engine-menu[hidden] { display: none; }
+  .engine-menu button {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: .01em;
+    text-align: left;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .engine-menu button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+  .engine-menu button[aria-checked="true"] { color: var(--text); }
+  .engine-menu .tick { width: 13px; height: 13px; flex: none; color: var(--accent-ink); opacity: 0; }
+  .engine-menu button[aria-checked="true"] .tick { opacity: 1; }
 
   /* ───────────── ярлыки ───────────── */
   .tiles {
@@ -509,7 +553,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    width: min(348px, 100vw);
+    width: min(820px, 100vw);
     display: flex;
     flex-direction: column;
     background: var(--panel);
@@ -520,6 +564,36 @@
     will-change: transform;
   }
   .drawer.open { transform: translateX(0); visibility: visible; transition: transform 280ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
+  .drawer-content { flex: 1; min-height: 0; display: flex; }
+  .set-nav {
+    width: 196px;
+    flex: none;
+    padding: 12px 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  .set-nav button {
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: left;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .set-nav button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+  .set-nav button.active { background: color-mix(in srgb, var(--accent-ink) 14%, transparent); color: var(--text); }
+  @media (max-width: 720px) {
+    .drawer { width: min(430px, 100vw); }
+    .set-nav { display: none; }
+  }
   .drawer-head {
     display: flex;
     align-items: flex-start;
@@ -789,6 +863,7 @@
     <symbol id="g-star" viewBox="0 0 24 24"><path d="M12 2.2c.75 5.75 3.95 8.95 9.7 9.7v.2c-5.75.75-8.95 3.95-9.7 9.7h-.2c-.75-5.75-3.95-8.95-9.7-9.7v-.2c5.75-.75 8.95-3.95 9.7-9.7z" fill="currentColor"/></symbol>
     <symbol id="g-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="6.2"/><path d="M15.7 15.7 20 20"/></symbol>
     <symbol id="g-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="g-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.6 4.3 4.3L19 6.9"/></symbol>
     <symbol id="g-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="g-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="g-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
@@ -829,10 +904,13 @@
   <form class="search" id="searchForm" role="search" autocomplete="off">
     <svg class="search-icon" aria-hidden="true"><use href="#g-search"/></svg>
     <input id="q" name="q" type="text" inputmode="search" enterkeyhint="go" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Поиск или адрес сайта" aria-label="Поиск или адрес сайта">
-    <button class="engine" id="engineBtn" type="button" aria-label="Сменить поисковую систему" title="Сменить поисковую систему">
-      <span id="engineLabel">Яндекс</span>
-      <svg aria-hidden="true"><use href="#g-chevron"/></svg>
-    </button>
+    <div class="engine-wrap" id="engineWrap">
+      <button class="engine" id="engineBtn" type="button" aria-label="Поисковая система" title="Выбрать поисковую систему" aria-haspopup="menu" aria-expanded="false" aria-controls="engineMenu">
+        <span id="engineLabel">Яндекс</span>
+        <svg class="engine-caret" aria-hidden="true"><use href="#g-chevron"/></svg>
+      </button>
+      <div class="engine-menu" id="engineMenu" role="menu" aria-label="Поисковая система" hidden></div>
+    </div>
   </form>
 
   <nav class="tiles" id="tiles" aria-label="Быстрые ссылки"></nav>
@@ -871,6 +949,16 @@
       <svg aria-hidden="true"><use href="#g-close"/></svg>
     </button>
   </header>
+  <div class="drawer-content">
+  <nav class="set-nav" id="setNav" aria-label="Разделы настроек">
+    <button type="button" data-target="setLook">Оформление</button>
+    <button type="button" data-target="setSearch">Поиск</button>
+    <button type="button" data-target="setSnow">Снег и эффекты</button>
+    <button type="button" data-target="setBrowser">Браузер</button>
+    <button type="button" data-target="setPrivacy">Защита и сеть</button>
+    <button type="button" data-target="setClearExit">Очистка при выходе</button>
+    <button type="button" data-target="setTiles">Ярлыки</button>
+  </nav>
   <div class="drawer-body">
     <section class="set-group" aria-labelledby="setLook">
       <div class="set-title" id="setLook">Оформление</div>
@@ -907,13 +995,6 @@
         </div>
         <button class="switch" id="animToggle" type="button" role="switch" aria-checked="true" aria-label="Плавные переходы"><span></span></button>
       </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Снег на новой вкладке</span>
-          <small>Лёгкие частицы, реагируют на курсор</small>
-        </div>
-        <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="true" aria-label="Снег на новой вкладке"><span></span></button>
-      </div>
     </section>
 
     <section class="set-group" aria-labelledby="setSearch">
@@ -929,6 +1010,39 @@
       <div class="opt">
         <span class="opt-label">Быстрые команды «!»</span>
         <small>Начните запрос с кода сайта в адресной строке или быстрых командах: <code>!w</code> Википедия, <code>!gh</code> GitHub, <code>!yt</code> YouTube, <code>!kp</code> Кинопоиск, <code>!ozon</code> Ozon.</small>
+      </div>
+    </section>
+
+    <section class="set-group" aria-labelledby="setSnow">
+      <div class="set-title" id="setSnow">Снег и эффекты</div>
+      <div class="opt opt-row">
+        <div>
+          <span class="opt-label">Снег на новой вкладке</span>
+          <small>Лёгкие частицы, реагируют на курсор</small>
+        </div>
+        <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="true" aria-label="Снег на новой вкладке"><span></span></button>
+      </div>
+      <div class="opt opt-row" id="snowDriftsRow">
+        <div>
+          <span class="opt-label">Сугробы</span>
+          <small>Снег постепенно собирается в сугробы у нижнего края и так же незаметно тает</small>
+        </div>
+        <button class="switch" id="snowDriftsToggle" type="button" role="switch" aria-checked="false" aria-label="Сугробы"><span></span></button>
+      </div>
+      <div class="opt opt-row" id="snowPlowRow">
+        <div>
+          <span class="opt-label">Снегоуборочная машина</span>
+          <small>Иногда проезжает и убирает сугробы. По умолчанию выключена</small>
+        </div>
+        <button class="switch" id="snowPlowToggle" type="button" role="switch" aria-checked="false" aria-label="Снегоуборочная машина"><span></span></button>
+      </div>
+      <div class="opt">
+        <span class="opt-label" id="snowIntensityLabel">Интенсивность снега</span>
+        <div class="seg" id="snowIntensitySeg" role="group" aria-labelledby="snowIntensityLabel">
+          <button type="button" data-snow="light">Мало</button>
+          <button type="button" data-snow="normal">Обычно</button>
+          <button type="button" data-snow="heavy">Много</button>
+        </div>
       </div>
     </section>
 
@@ -1073,11 +1187,12 @@
       <div class="opt opt-row">
         <div>
           <span class="opt-label">Стандартный набор</span>
-          <small>Вернуть Яндекс, YouTube, GitHub и другие ярлыки</small>
+          <small>Вернуть стандартный набор: YouTube, Карты, Google, Gmail и другие</small>
         </div>
         <button class="link-btn" id="resetTiles" type="button">Сбросить</button>
       </div>
     </section>
+  </div>
   </div>
   <footer class="drawer-foot">ASTRA 1.2 · новая вкладка</footer>
 </aside>
@@ -1144,12 +1259,25 @@
   const LS_TILES = "astra_tiles_v1";
   const DEFAULT_TILES = [
     { name: "YouTube", url: "https://www.youtube.com/", glyph: "play" },
+    { name: "Карты", url: "https://www.google.com/maps", glyph: "" },
+    { name: "Google", url: "https://www.google.com/", glyph: "" },
+    { name: "Gmail", url: "https://mail.google.com/", glyph: "" },
     { name: "GitHub", url: "https://github.com/", glyph: "git" },
-    { name: "Киного", url: "https://lv.kinogo.ec/", glyph: "film" },
-    { name: "Twitch", url: "https://www.twitch.tv/", glyph: "chat" },
-    { name: "Steam", url: "https://store.steampowered.com/", glyph: "pad" },
-    { name: "Яндекс", url: "https://ya.ru/", glyph: "ya" }
+    { name: "Twitch", url: "https://www.twitch.tv/", glyph: "chat" }
   ];
+  // Старый стандартный набор (Киного, Яндекс и т. п.) — обновляем его один раз,
+  // только если пользователь не менял ярлыки.
+  const LEGACY_DEFAULT_URLS = [
+    "https://www.youtube.com/", "https://github.com/", "https://lv.kinogo.ec/",
+    "https://www.twitch.tv/", "https://store.steampowered.com/", "https://ya.ru/"
+  ];
+  function isLegacyDefaultTiles(arr) {
+    if (!Array.isArray(arr) || arr.length !== LEGACY_DEFAULT_URLS.length) return false;
+    for (let i = 0; i < arr.length; i++) {
+      if (!arr[i] || arr[i].url !== LEGACY_DEFAULT_URLS[i]) return false;
+    }
+    return true;
+  }
 
   function readLS(key, fallback) {
     try {
@@ -1195,6 +1323,9 @@
     if (!isFinite(n) || n <= 0) return 0;
     return Math.min(102400, Math.round(n));
   }
+  function normalizeSnowIntensity(v) {
+    return (v === "light" || v === "heavy") ? v : "normal";
+  }
 
   const saved = readLS(LS_SETTINGS, {});
   const state = {
@@ -1203,6 +1334,9 @@
     anim: PARAMS.has("anim") ? normalizeAnim(PARAMS.get("anim")) : normalizeAnim(saved.anim),
     engine: normalizeEngine(PARAMS.get("engine") || saved.engine),
     snow: normalizeSnow(saved.snow),
+    snowDrifts: normalizeSwitch(saved.snowDrifts, false),
+    snowPlow: normalizeSwitch(saved.snowPlow, false),
+    snowIntensity: normalizeSnowIntensity(saved.snowIntensity),
     verticalTabs: normalizeSwitch(saved.verticalTabs, false),
     tabPreviews: normalizeSwitch(saved.tabPreviews, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
@@ -1250,6 +1384,14 @@
     });
     const eng = EASE_ENGINES.find(function (e) { return e.id === state.engine; }) || EASE_ENGINES[0];
     document.getElementById("engineLabel").textContent = eng.label;
+    const engineBtnEl = document.getElementById("engineBtn");
+    if (engineBtnEl) {
+      engineBtnEl.setAttribute("aria-label", "Поисковая система: " + eng.label);
+      engineBtnEl.title = "Выбрать поисковую систему";
+    }
+    document.querySelectorAll("#engineMenu button").forEach(function (b) {
+      b.setAttribute("aria-checked", b.dataset.engine === state.engine ? "true" : "false");
+    });
     const av = document.getElementById("accentValue");
     if (av) av.textContent = ACCENT_NAMES[state.accent] || state.accent;
     const setSwitch = function (id, on) {
@@ -1258,6 +1400,17 @@
     };
     setSwitch("animToggle", state.anim);
     setSwitch("snowToggle", state.snow);
+    setSwitch("snowDriftsToggle", state.snowDrifts);
+    setSwitch("snowPlowToggle", state.snowPlow);
+    [["snowDriftsRow", state.snow], ["snowPlowRow", state.snow && state.snowDrifts]].forEach(function (pair) {
+      const row = document.getElementById(pair[0]);
+      if (row) row.classList.toggle("dim", !pair[1]);
+    });
+    document.querySelectorAll("#snowIntensitySeg button").forEach(function (b) {
+      const on = b.dataset.snow === state.snowIntensity;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     setSwitch("verticalTabsToggle", state.verticalTabs);
     setSwitch("tabPreviewsToggle", state.tabPreviews);
     setSwitch("nightModeToggle", state.nightMode);
@@ -1317,7 +1470,11 @@
         clearOnExit: state.clearOnExit,
         clearOnExitSiteData: state.clearOnExitSiteData,
         clearOnExitCache: state.clearOnExitCache,
-        clearOnExitHistory: state.clearOnExitHistory
+        clearOnExitHistory: state.clearOnExitHistory,
+        snow: state.snow,
+        snowDrifts: state.snowDrifts,
+        snowPlow: state.snowPlow,
+        snowIntensity: state.snowIntensity
       });
     }
   }
@@ -1327,6 +1484,9 @@
     if (patch.anim !== undefined) state.anim = normalizeAnim(patch.anim);
     if (patch.engine !== undefined) state.engine = normalizeEngine(patch.engine);
     if (patch.snow !== undefined) state.snow = normalizeSnow(patch.snow);
+    if (patch.snowDrifts !== undefined) state.snowDrifts = normalizeSwitch(patch.snowDrifts, false);
+    if (patch.snowPlow !== undefined) state.snowPlow = normalizeSwitch(patch.snowPlow, false);
+    if (patch.snowIntensity !== undefined) state.snowIntensity = normalizeSnowIntensity(patch.snowIntensity);
     if (patch.verticalTabs !== undefined) state.verticalTabs = normalizeSwitch(patch.verticalTabs, false);
     if (patch.tabPreviews !== undefined) state.tabPreviews = normalizeSwitch(patch.tabPreviews, true);
     if (patch.nightMode !== undefined) state.nightMode = normalizeSwitch(patch.nightMode, false);
@@ -1434,13 +1594,61 @@
   const engineNow = function () {
     return EASE_ENGINES.find(function (e) { return e.id === state.engine; }) || EASE_ENGINES[0];
   };
-  function cycleEngine() {
-    const i = EASE_ENGINES.findIndex(function (e) { return e.id === state.engine; });
-    const next = EASE_ENGINES[(i + 1) % EASE_ENGINES.length];
-    setSettings({ engine: next.id });
-    qInput.focus();
+  const engineWrap = document.getElementById("engineWrap");
+  const engineMenu = document.getElementById("engineMenu");
+  function renderEngineMenu() {
+    if (!engineMenu) return;
+    engineMenu.textContent = "";
+    EASE_ENGINES.forEach(function (e) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.engine = e.id;
+      b.setAttribute("role", "menuitemradio");
+      b.setAttribute("aria-checked", e.id === state.engine ? "true" : "false");
+      const name = document.createElement("span");
+      name.textContent = e.label;
+      b.appendChild(name);
+      const tick = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      tick.setAttribute("class", "tick");
+      tick.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+      use.setAttribute("href", "#g-check");
+      tick.appendChild(use);
+      b.appendChild(tick);
+      b.addEventListener("click", function () {
+        setSettings({ engine: e.id });
+        closeEngineMenu(true);
+      });
+      engineMenu.appendChild(b);
+    });
   }
-  engineBtn.addEventListener("click", cycleEngine);
+  function openEngineMenu() {
+    if (!engineMenu) return;
+    renderEngineMenu();
+    engineMenu.hidden = false;
+    engineBtn.setAttribute("aria-expanded", "true");
+  }
+  function closeEngineMenu(refocus) {
+    if (!engineMenu || engineMenu.hidden) return;
+    engineMenu.hidden = true;
+    engineBtn.setAttribute("aria-expanded", "false");
+    if (refocus) { try { engineBtn.focus(); } catch (e) {} }
+  }
+  engineBtn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (engineMenu.hidden) openEngineMenu(); else closeEngineMenu(false);
+  });
+  document.addEventListener("click", function (e) {
+    if (!engineMenu || engineMenu.hidden) return;
+    if (engineWrap && e.target instanceof Node && engineWrap.contains(e.target)) return;
+    closeEngineMenu(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && engineMenu && !engineMenu.hidden) {
+      e.preventDefault();
+      closeEngineMenu(true);
+    }
+  });
   function resolveBang(raw) {
     const m = /^!([a-z]+)\s+(\S[\s\S]*)$/i.exec(raw);
     if (!m) return null;
@@ -1501,6 +1709,7 @@
     let arr = null;
     try { arr = JSON.parse(raw); } catch (e) {}
     if (!Array.isArray(arr)) return DEFAULT_TILES.map(function (t) { return Object.assign({}, t); });
+    if (isLegacyDefaultTiles(arr)) return DEFAULT_TILES.map(function (t) { return Object.assign({}, t); });
     return arr.filter(validTile).slice(0, 24).map(function (t) {
       return { name: String(t.name).slice(0, 24), url: t.url, glyph: typeof t.glyph === "string" ? t.glyph : "" };
     });
@@ -1806,6 +2015,23 @@
   /* ───────────────────────── панель настроек ───────────────────────── */
   const drawer = document.getElementById("drawer");
   const scrim = document.getElementById("scrim");
+  const setNav = document.getElementById("setNav");
+  const setNavButtons = setNav ? Array.prototype.slice.call(setNav.querySelectorAll("button[data-target]")) : [];
+  function setNavActive(id) {
+    if (!setNavButtons.length) return;
+    setNavButtons.forEach(function (x) { x.classList.toggle("active", x.dataset.target === id); });
+  }
+  function updateNavFromScroll() {
+    if (!setNavButtons.length) return;
+    const bodyEl = drawer.querySelector(".drawer-body");
+    if (!bodyEl) return;
+    const top = bodyEl.getBoundingClientRect().top + 12;
+    let current = setNavButtons[0].dataset.target;
+    bodyEl.querySelectorAll(".set-title").forEach(function (title) {
+      if (title.getBoundingClientRect().top <= top) current = title.id;
+    });
+    setNavActive(current);
+  }
   let drawerOpen = false;
   function openDrawer() {
     if (dialogOpen) return;
@@ -1813,9 +2039,12 @@
     scrim.classList.add("open");
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
+    if (!setNavButtons.some(function (x) { return x.classList.contains("active"); }))
+      setNavActive(setNavButtons.length ? setNavButtons[0].dataset.target : "setLook");
     setTimeout(function () {
       const active = drawer.querySelector(".seg button.active") || drawer.querySelector("button");
       if (active) active.focus();
+      updateNavFromScroll();
     }, 80);
   }
   function closeDrawer() {
@@ -1829,6 +2058,30 @@
   document.getElementById("openSettings").addEventListener("click", openDrawer);
   document.getElementById("closeSettings").addEventListener("click", closeDrawer);
   scrim.addEventListener("click", closeDrawer);
+  if (setNav) {
+    setNav.addEventListener("click", function (e) {
+      const b = e.target.closest("button[data-target]");
+      if (!b) return;
+      const target = document.getElementById(b.dataset.target);
+      if (target) {
+        try { target.scrollIntoView({ behavior: state.anim === false ? "auto" : "smooth", block: "start" }); }
+        catch (err) { target.scrollIntoView(); }
+      }
+      setNavActive(b.dataset.target);
+    });
+  }
+  const drawerBodyEl = drawer.querySelector(".drawer-body");
+  if (drawerBodyEl) {
+    let navSpyPending = false;
+    drawerBodyEl.addEventListener("scroll", function () {
+      if (navSpyPending) return;
+      navSpyPending = true;
+      requestAnimationFrame(function () {
+        navSpyPending = false;
+        updateNavFromScroll();
+      });
+    }, { passive: true });
+  }
   document.getElementById("themeSeg").addEventListener("click", function (e) {
     const b = e.target.closest("button[data-theme]");
     if (b) setSettings({ theme: b.dataset.theme });
@@ -1844,6 +2097,8 @@
   [
     ["animToggle", function () { setSettings({ anim: !state.anim }); }],
     ["snowToggle", function () { setSettings({ snow: !state.snow }); }],
+    ["snowDriftsToggle", function () { setSettings({ snowDrifts: !state.snowDrifts }); }],
+    ["snowPlowToggle", function () { setSettings({ snowPlow: !state.snowPlow }); }],
     ["verticalTabsToggle", function () { setSettings({ verticalTabs: !state.verticalTabs }); }],
     ["tabPreviewsToggle", function () { setSettings({ tabPreviews: !state.tabPreviews }); }],
     ["nightModeToggle", function () { setSettings({ nightMode: !state.nightMode }); }],
@@ -1869,6 +2124,11 @@
   if (netLimitSeg) netLimitSeg.addEventListener("click", function (e) {
     const b = e.target.closest("button[data-netlimit]");
     if (b) setSettings({ networkLimitKbps: Number(b.dataset.netlimit) });
+  });
+  const snowIntensitySeg = document.getElementById("snowIntensitySeg");
+  if (snowIntensitySeg) snowIntensitySeg.addEventListener("click", function (e) {
+    const b = e.target.closest("button[data-snow]");
+    if (b) setSettings({ snowIntensity: b.dataset.snow });
   });
   const sleepSeg = document.getElementById("sleepSeg");
   if (sleepSeg) sleepSeg.addEventListener("click", function (e) {
@@ -2025,11 +2285,10 @@
         });
       }
     }
-    function drawStars(elapsedMs, fade) {
+    function drawStars(tsec, fade) {
       sx.clearRect(0, 0, SW, SH);
       const px = reducedNow ? 0 : ptr.sx, py = reducedNow ? 0 : ptr.sy;
       const cxp = SW / 2, cyp = SH / 2;
-      const tsec = elapsedMs / 1000;
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         let x = s.x + tsec * s.drift * .9;
@@ -2066,66 +2325,214 @@
     let snow = [], NW = 1, NH = 1, ND = 1;
     let snowEnabled = state.snow !== false;
     let snowFade = 0;
+    let snowDriftFade = 0;
+    let snowIntensityApplied = state.snowIntensity;
     const snowPtr = { x: -9999, y: -9999, active: false };
+    const snowMix = function (a, b, t) { t = Math.max(0, Math.min(1, t)); return a + (b - a) * t; };
+    const snowSmooth = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    function snowFactor() {
+      return state.snowIntensity === "light" ? .55 : state.snowIntensity === "heavy" ? 1.55 : 1;
+    }
     function snowResize() {
       NW = Math.max(1, innerWidth); NH = Math.max(1, innerHeight);
       ND = Math.min(devicePixelRatio || 1, 1.75);
       nc.width = Math.round(NW * ND); nc.height = Math.round(NH * ND);
       nx.setTransform(ND, 0, 0, ND, 0, 0);
-      const count = Math.max(38, Math.min(112, Math.round(NW * NH / 25500)));
+      const baseCount = Math.max(38, Math.min(112, Math.round(NW * NH / 25500)));
+      const count = Math.max(14, Math.min(190, Math.round(baseCount * snowFactor())));
       snow = [];
+      // Детерминированный снег: одинаковый набор частиц во всех вкладках «Новая вкладка».
+      let snowSeed = 20261219;
+      const srnd = function () {
+        snowSeed = (Math.imul(snowSeed, 1664525) + 1013904223) >>> 0;
+        return snowSeed / 4294967296;
+      };
       for (let i = 0; i < count; i++) {
-        const z = .22 + Math.random() * .78;
+        const z = .22 + srnd() * .78;
         snow.push({
-          x: Math.random() * NW,
-          y: Math.random() * NH,
+          x: srnd() * NW,
+          y: srnd() * NH,
           z: z,
           r: .55 + z * 1.55,
           a: .10 + z * .40,
           vy: 8 + z * 20,
           amp: 3 + z * 11,
-          freq: .22 + Math.random() * .75,
-          ph: Math.random() * 6.283,
-          ac: Math.random() < .055,
-          star: z > .80 && Math.random() < .42,
-          px: 0, py: 0, vx: 0, vy2: 0
+          freq: .22 + srnd() * .75,
+          ph: srnd() * 6.283,
+          ac: srnd() < .055,
+          star: z > .80 && srnd() < .42
         });
       }
       snowFade = 0;
     }
+    // Высота сугроба от общего времени: детерминированно и плавно.
+    function snowDriftState(tsec, reduced, plowOn) {
+      if (state.snowDrifts === false) return { level: 0, plowX: null };
+      if (reduced) return { level: .5, plowX: null };
+      if (plowOn) {
+        const cycle = 190, growEnd = 150, plowDur = 11;
+        const ph = ((tsec % cycle) + cycle) % cycle;
+        if (ph < growEnd) return { level: .92 * (0.5 - 0.5 * Math.cos(Math.PI * ph / growEnd)), plowX: null };
+        if (ph < growEnd + plowDur) {
+          const p = (ph - growEnd) / plowDur;
+          return { level: .92 * (1 - snowSmooth(p)), plowX: -86 + p * (NW + 172) };
+        }
+        return { level: 0, plowX: null };
+      }
+      const cycle = 600;
+      const ph = ((tsec % cycle) + cycle) % cycle;
+      return { level: .92 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph / cycle)), plowX: null };
+    }
+    function snowDriftTop(x, base, layer) {
+      const k = layer === 0 ? 1 : .68;
+      return NH - base * k - (Math.sin(x * .009 + layer * 1.7) * 7 + Math.sin(x * .021 + layer * .6) * 3.2 + Math.sin(x * .004 + 2.1) * 5) * (base / 34);
+    }
+    function drawSnowDrifts(level, tsec, reduced, fade) {
+      if (level <= .002) return;
+      const light = body.dataset.theme === "light";
+      const col = snowCol;
+      for (let layer = 2; layer >= 0; layer--) {
+        const layerK = layer === 2 ? 1 : layer === 1 ? .72 : .46;
+        const base = 7 + level * (26 + Math.min(18, NH * .028)) * layerK;
+        if (base < 1.2) continue;
+        nx.beginPath();
+        nx.moveTo(0, NH);
+        const step = 12;
+        for (let x = 0; x <= NW + step; x += step) {
+          nx.lineTo(x, snowDriftTop(x, base, layer));
+        }
+        nx.lineTo(NW, NH);
+        nx.closePath();
+        nx.fillStyle = "rgb(" + col + ")";
+        nx.globalAlpha = (light ? .16 : .13) * layerK * fade * Math.min(1, level * 1.6);
+        nx.fill();
+      }
+      // Мягкий блик по гребню и редкие искры на сугробе.
+      if (level > .15) {
+        nx.beginPath();
+        const base = 7 + level * (26 + Math.min(18, NH * .028));
+        for (let x = 0; x <= NW + 12; x += 12) {
+          const y = snowDriftTop(x, base, 2) + 1.2;
+          if (x === 0) nx.moveTo(x, y); else nx.lineTo(x, y);
+        }
+        nx.strokeStyle = "rgb(" + col + ")";
+        nx.lineWidth = 1;
+        nx.globalAlpha = (light ? .18 : .2) * fade;
+        nx.stroke();
+        for (let i = 0; i < 9; i++) {
+          const hx = hash01(i * 13 + 5) * NW;
+          const hy = snowDriftTop(hx, base, 2) - 1 - hash01(i * 7 + 2) * 4;
+          const tw = reduced ? .5 : .35 + .35 * Math.sin(tsec * (1.1 + hash01(i) * 1.4) + i * 2.1);
+          nx.globalAlpha = Math.max(0, tw) * .5 * fade * Math.min(1, level);
+          nx.fillStyle = light ? "rgb(120,140,155)" : "rgb(255,255,255)";
+          nx.beginPath(); nx.arc(hx, hy, .9 + hash01(i * 3) * .7, 0, 6.2832); nx.fill();
+        }
+      }
+      nx.globalAlpha = 1;
+    }
+    function drawSnowPlow(x, tsec, reduced, fade) {
+      const baseY = NH - 5;
+      const bob = reduced ? 0 : Math.sin(tsec * 13) * .7;
+      const y = baseY + bob;
+      nx.save();
+      nx.globalAlpha = .78 * fade;
+      // Отвал спереди (машина едет слева направо).
+      nx.fillStyle = "rgb(" + snowCol + ")";
+      nx.beginPath();
+      nx.moveTo(x + 28, y);
+      nx.lineTo(x + 37, y - 18);
+      nx.lineTo(x + 26, y - 15);
+      nx.lineTo(x + 21, y);
+      nx.closePath();
+      nx.fill();
+      // Кузов и кабина.
+      nx.beginPath();
+      nx.rect(x - 22, y - 19, 38, 14);
+      nx.rect(x - 15, y - 30, 21, 12);
+      nx.fill();
+      // Стёкла (вырез цветом фона панели).
+      nx.globalAlpha = .55 * fade;
+      nx.fillStyle = "rgb(" + snowCol + ")";
+      nx.fillRect(x - 12, y - 28, 6, 7);
+      nx.fillRect(x - 3, y - 28, 6, 7);
+      // Колёса.
+      nx.globalAlpha = .9 * fade;
+      nx.fillStyle = "rgb(20,20,20)";
+      nx.beginPath(); nx.arc(x - 12, y - 3, 4.2, 0, 6.2832); nx.arc(x + 10, y - 3, 4.2, 0, 6.2832); nx.fill();
+      nx.fillStyle = "rgb(" + snowCol + ")";
+      nx.beginPath(); nx.arc(x - 12, y - 3, 1.5, 0, 6.2832); nx.arc(x + 10, y - 3, 1.5, 0, 6.2832); nx.fill();
+      // Проблесковый маячок.
+      const blink = reduced ? 1 : (.45 + .55 * Math.max(0, Math.sin(tsec * 9)));
+      nx.globalAlpha = .85 * blink * fade;
+      nx.fillStyle = "rgb(255,176,64)";
+      nx.beginPath(); nx.arc(x - 6, y - 32, 1.9, 0, 6.2832); nx.fill();
+      // Фары и лёгкий световой конус.
+      nx.globalAlpha = .9 * fade;
+      nx.fillStyle = "rgb(255,244,214)";
+      nx.beginPath(); nx.arc(x + 18, y - 8, 1.5, 0, 6.2832); nx.fill();
+      nx.globalAlpha = .08 * fade;
+      nx.beginPath();
+      nx.moveTo(x + 18, y - 10);
+      nx.lineTo(x + 74, y - 16);
+      nx.lineTo(x + 74, y + 2);
+      nx.lineTo(x + 18, y - 5);
+      nx.closePath();
+      nx.fillStyle = "rgb(255,244,214)";
+      nx.fill();
+      // Лёгкий снежный шлейф позади.
+      if (!reduced) {
+        nx.globalAlpha = .16 * fade;
+        nx.fillStyle = "rgb(" + snowCol + ")";
+        for (let i = 0; i < 5; i++) {
+          const px = x - 24 - i * 9;
+          const py = y - 3 - i * 2 - Math.sin(tsec * 5 + i) * 2;
+          nx.beginPath(); nx.arc(px, py, 2.4 - i * .3, 0, 6.2832); nx.fill();
+        }
+      }
+      nx.restore();
+    }
+    // Аналитическое положение снежинки от общего времени (wall clock): две вкладки
+    // с одинаковым размером окна рисуют одинаковый снег в один и тот же момент.
     function drawSnow(dt, tsec, fade) {
       nx.clearRect(0, 0, NW, NH);
       if (!snowEnabled || fade <= .001) return;
       const reduced = reducedNow;
-      const wind = reduced ? 0 : ptr.sx * 4.8;
+      const t = reduced ? 0 : tsec;
       const mx = snowPtr.active && !reduced ? snowPtr.x : -9999;
       const my = snowPtr.active && !reduced ? snowPtr.y : -9999;
       const R = 126;
+      const driftTarget = state.snowDrifts !== false && snowEnabled ? 1 : 0;
+      const fadeStep = Math.min(1, (dt > 0 ? dt : .016) * 2.6);
+      snowDriftFade += (driftTarget - snowDriftFade) * fadeStep;
+      if (Math.abs(driftTarget - snowDriftFade) < .003) snowDriftFade = driftTarget;
+      const drift = snowDriftState(tsec, reduced, state.snowPlow === true);
+      const driftLevel = drift.level * snowDriftFade;
+      drawSnowDrifts(driftLevel, tsec, reduced, fade);
+      const spanY = NH + 28, spanX = NW + 28;
+      const driftFloor = NH - (driftLevel * 18);
       for (let i = 0; i < snow.length; i++) {
         const f = snow[i];
-        if (!reduced && dt > 0) {
-          f.x += (Math.cos(tsec * f.freq + f.ph) * f.amp + wind * f.z) * dt;
-          f.y += f.vy * dt;
-          const dx = f.x + f.px - mx, dy = f.y + f.py - my;
+        let x = f.x + Math.sin(t * f.freq + f.ph) * (f.amp / Math.max(.3, f.freq));
+        let y = f.y + t * f.vy;
+        x = ((x % spanX) + spanX) % spanX - 14;
+        y = ((y % spanY) + spanY) % spanY - 14;
+        if (mx > -9000) {
+          const dx = x - mx, dy = y - my;
           const d = Math.hypot(dx, dy);
-          if (d < R && d > .4) {
+          if (d > .4 && d < R) {
             const force = 1 - d / R;
-            const tx = -dy / d, ty = dx / d;
-            f.vx += (dx / d * 1.5 + tx * .55) * force * 620 * dt;
-            f.vy2 += (dy / d * 1.5 + ty * .55) * force * 620 * dt;
+            x += dx / d * force * 24 * f.z;
+            y += dy / d * force * 24 * f.z;
           }
-          f.vx += -f.px * 24 * dt;
-          f.vy2 += -f.py * 24 * dt;
-          const damp = Math.exp(-5.5 * dt);
-          f.vx *= damp; f.vy2 *= damp;
-          f.px += f.vx * dt; f.py += f.vy2 * dt;
-          if (f.y > NH + 14) { f.y = -14; f.x = Math.random() * NW; f.px = 0; f.py = 0; f.vx = 0; f.vy2 = 0; }
-          if (f.x < -14) f.x += NW + 28;
-          else if (f.x > NW + 14) f.x -= NW + 28;
         }
-        const x = f.x + f.px, y = f.y + f.py;
         if (x < -20 || x > NW + 20 || y < -20 || y > NH + 20) continue;
-        let a = f.a * fade;
+        if (y > driftFloor && driftLevel > .05) {
+          nx.globalAlpha = f.a * fade * .35;
+          nx.fillStyle = "rgb(" + snowCol + ")";
+          nx.beginPath(); nx.arc(x, driftFloor + 1.5, f.r * .55, 0, 6.2832); nx.fill();
+          continue;
+        }
+        let a = f.a * fade * (f.z < .4 ? .8 : 1);
         if (mx > -9000) {
           const hd = Math.hypot(x - mx, y - my);
           if (hd < R) a = Math.min(.9, a + (1 - hd / R) * .16);
@@ -2147,12 +2554,19 @@
           nx.beginPath(); nx.arc(x, y, f.r, 0, 6.2832); nx.fill();
         }
       }
+      if (drift.plowX !== null && snowDriftFade > .02) drawSnowPlow(drift.plowX, tsec, reduced, snowDriftFade);
       nx.globalAlpha = 1;
     }
     window.__astraSetSnow = function (on) {
-      snowEnabled = on !== false;
-      snowFade = 0;
-      if (!snowEnabled) nx.clearRect(0, 0, NW, NH);
+      const next = on !== false;
+      const turned = next !== snowEnabled;
+      snowEnabled = next;
+      if (snowIntensityApplied !== state.snowIntensity) {
+        snowIntensityApplied = state.snowIntensity;
+        snowResize();
+      } else if (turned) {
+        snowFade = 0;
+      }
       syncRun();
     };
 
@@ -2161,10 +2575,17 @@
     const EYE_COLS = 88, EYE_ROWS = 29;
     let EW = 0, EH = 0, ED = 1, cx = 0, cy = 0, rx = 0, ry = 0, Ri = 0, Rp = 0;
     let cells = [], colInfos = [], rows = 0, cols = 0, cw = 0, ch = 0, fontPx = 8;
-    let gazeTX = 0, gazeTY = 0, gx = 0, gy = 0, pupilScale = 1, lastEyeNow = 0;
-    let blinkAt = performance.now() + 3200, blinkStart = 0, blinking = false, doubleBlink = false;
-    // «рассеянные» саккады, когда курсор долго неподвижен
-    let lastPointerAt = -1e9, sacTargetX = 0, sacTargetY = 0, sacNextAt = performance.now() + 2200;
+    let gazeTX = 0, gazeTY = 0, gx = 0, gy = 0, pupilScale = 1, lastEyeNow = 0, snapGaze = false;
+    // Детерминированные моргания и «рассеянные» саккады от общего времени (wall clock):
+    // две вкладки «Новая вкладка» выглядят одинаково в любой момент.
+    const hash01 = function (n) {
+      let h = (Math.imul((n | 0) ^ 0x9e3779b9, 2654435761) >>> 0);
+      h ^= h >>> 15;
+      h = Math.imul(h, 2246822519) >>> 0;
+      h ^= h >>> 13;
+      return (h >>> 0) / 4294967296;
+    };
+    let lastPointerAt = -1e9;
     const easeIO = function (t) { return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; };
     const smooth = function (a, b, x) {
       const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -2228,25 +2649,27 @@
       }
     }
 
-    function blinkOpenAt(now) {
-      if (isReduced()) return 1;
-      if (!blinking && now >= blinkAt) { blinking = true; blinkStart = now; }
-      if (!blinking) return 1;
-      const dur = 270;
-      const p = Math.min(1, (now - blinkStart) / dur);
+    function blinkCurve(p) {
       let v;
       if (p < .40) v = 1 - easeIO(p / .40);
       else v = easeIO((p - .40) / .60);
-      if (p >= 1) {
-        blinking = false;
-        if (doubleBlink) { doubleBlink = false; blinkAt = now + 200; }
-        else {
-          blinkAt = now + 3600 + Math.random() * 4200;
-          doubleBlink = Math.random() < .2;
-        }
-        v = 1;
-      }
       return v;
+    }
+    function blinkOpenAt(now) {
+      if (isReduced()) return 1;
+      const dur = 270, period = 5200, base = 3200;
+      const k = Math.floor((now - base) / period);
+      for (let j = k - 1; j <= k; j++) {
+        if (j < 0) continue;
+        const start = base + j * period;
+        const p = (now - start) / dur;
+        if (p >= 0 && p < 1) return blinkCurve(p);
+        if (hash01(j * 7 + 3) < .2) {
+          const p2 = (now - (start + dur + 200)) / dur;
+          if (p2 >= 0 && p2 < 1) return blinkCurve(p2);
+        }
+      }
+      return 1;
     }
 
     // Крошечный логотип ASTRA в зрачке: четырёхлучевая звезда с орбитой,
@@ -2326,18 +2749,16 @@
       let txN = 0, tyN = 0;
       if (!reduced) {
         if (idleFor > 1500) {
-          if (now >= sacNextAt) {
-            sacNextAt = now + 1500 + Math.random() * 2900;
-            sacTargetX = (Math.random() * 2 - 1) * .54;
-            sacTargetY = (Math.random() * 2 - 1) * .28;
-          }
-          txN = sacTargetX; tyN = sacTargetY;
+          const sacK = Math.floor(now / 2600);
+          txN = (hash01(sacK * 2 + 11) * 2 - 1) * .54;
+          tyN = (hash01(sacK * 2 + 12) * 2 - 1) * .28;
         } else {
           txN = gazeTX; tyN = gazeTY;
         }
       }
       const targetX = txN * rx * .36;
       const targetY = tyN * ry * .22;
+      if (snapGaze) { gx = targetX; gy = targetY; snapGaze = false; }
       const follow = reduced ? 1 : 1 - Math.exp(-dt * (idleFor > 1500 ? 10 : 11));
       gx += (targetX - gx) * follow;
       gy += (targetY - gy) * follow;
@@ -2580,6 +3001,7 @@
 
     // ── общий цикл ──
     let raf = 0, lastTS = 0, elapsedMs = 0, eyeDrawAt = 0, reducedNow = isReduced();
+    function wallNowMs() { return performance.timeOrigin + performance.now(); }
     function loop(ts) {
       raf = 0;
       if (paused || reducedNow || document.hidden) return;
@@ -2587,14 +3009,16 @@
       const dt = Math.min(.05, Math.max(.001, (ts - lastTS) / 1000));
       lastTS = ts;
       elapsedMs += dt * 1000;
+      const wallMs = performance.timeOrigin + ts;
+      const wallSec = wallMs / 1000;
       const k = Math.min(1, dt * 5.5);
       ptr.sx += (ptr.x - ptr.sx) * k;
       ptr.sy += (ptr.y - ptr.sy) * k;
-      drawStars(elapsedMs, Math.min(1, elapsedMs / 1200));
+      drawStars(wallSec, Math.min(1, elapsedMs / 1200));
       snowFade = Math.min(1, snowFade + dt * .9);
-      drawSnow(dt, elapsedMs / 1000, snowFade);
+      drawSnow(dt, wallSec, snowFade);
       if (ts - eyeDrawAt >= 20) { // ≈ 45 fps для глаза
-        drawEye(ts, elapsedMs);
+        drawEye(wallMs, elapsedMs);
         eyeDrawAt = ts;
       }
       raf = requestAnimationFrame(loop);
@@ -2603,7 +3027,7 @@
       ptr.sx = 0; ptr.sy = 0;
       drawStars(0, 1);
       drawSnow(0, 0, 1);
-      drawEye(performance.now(), 0);
+      drawEye(wallNowMs(), 0);
     }
     function syncRun() {
       const r = isReduced();
@@ -2615,14 +3039,14 @@
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         drawStars(0, 1);
         drawSnow(0, 0, 1);
-        drawEye(performance.now(), 0);
+        drawEye(wallNowMs(), 0);
         return;
       }
       if (paused || document.hidden) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         return;
       }
-      if (!raf) { lastTS = 0; raf = requestAnimationFrame(loop); }
+      if (!raf) { lastTS = 0; snapGaze = true; raf = requestAnimationFrame(loop); }
     }
 
     addEventListener("pointermove", function (e) {
@@ -2661,7 +3085,9 @@
 
     // Общий хук паузы для фоновых/свёрнутых состояний.
     window.__astraPauseParticles = function (on) {
+      const wasPaused = paused;
       paused = !!on;
+      if (wasPaused && !paused) snapGaze = true;
       syncRun();
     };
     window.__astraSetAnim = function (on) {

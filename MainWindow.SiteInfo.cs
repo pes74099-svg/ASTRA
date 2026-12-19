@@ -82,6 +82,7 @@ public partial class MainWindow
     private void OpenSiteInfoPopup()
     {
         if (SiteInfoPopup == null || SiteInfoBorder == null) return;
+        if (ConsumeTriggerToggleClose(SiteInfoPopup)) return;
         if (SiteInfoPopup.IsOpen) { SiteInfoPopup.IsOpen = false; return; }
         CloseOmnibox();
         HideLinkPreview();

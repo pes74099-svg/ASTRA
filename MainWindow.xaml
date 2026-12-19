@@ -693,7 +693,7 @@
               </Canvas>
             </Button>
             <Border Width="1" Height="18" Background="{DynamicResource ChromeBorder}" Margin="5,0,5,0" VerticalAlignment="Center"/>
-            <Button x:Name="ShieldBtn" Style="{StaticResource PillButtonStyle}" ToolTip="ASTRA Protect: реклама и трекеры блокируются" Click="ShieldBtn_Click">
+            <Button x:Name="ShieldBtn" Style="{StaticResource PillButtonStyle}" ToolTip="Расширения и скрипты · ASTRA Protect: реклама и трекеры блокируются" Click="ShieldBtn_Click">
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Canvas Width="14" Height="14" VerticalAlignment="Center">
                   <Path Data="M7,1.2 L12.2,3.1 V6.6 C12.2,9.5 10.2,11.6 7,12.9 C3.8,11.6 1.8,9.5 1.8,6.6 V3.1 Z M4.9,7 L6.4,8.5 L9.2,5.6"

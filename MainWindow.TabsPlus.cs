@@ -457,6 +457,8 @@ public partial class MainWindow
     private void OpenTabSearch()
     {
         if (_tabs.Count == 0 || TabSearchPopup == null) return;
+        if (ConsumeTriggerToggleClose(TabSearchPopup)) return;
+        if (TabSearchPopup.IsOpen) { TabSearchPopup.IsOpen = false; return; }
         _tabSearchIndex = 0;
         TabSearchBox.Text = "";
         RenderTabSearch("");

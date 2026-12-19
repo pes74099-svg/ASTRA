@@ -102,6 +102,7 @@ public partial class MainWindow : Window
     private bool _preFullscreenTopmost;
     private ITaskbarList2? _taskbarList;
     private bool _taskbarFullscreenMarked;
+    private bool _fsReasserting;
     private long _blockedTotal;
     private DoubleAnimation? _loadAnim;
     private bool _bookmarksBarShownApplied;
@@ -178,6 +179,7 @@ public partial class MainWindow : Window
         AddressBox.PreviewMouseLeftButtonDown += AddressBox_PreviewMouseLeftButtonDown;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         ResourcesPopup.Closed += (_, _) => { };
+        InitPopupToggles();
 
         ApplyChromeTheme();
         UpdateWindowStateUi();
@@ -290,6 +292,22 @@ public partial class MainWindow : Window
                 return IntPtr.Zero;
             }
             const int WM_GETMINMAXINFO = 0x0024;
+            if (_isContentFullscreen && !_fsReasserting && (msg == 0x0047 /* WM_WINDOWPOSCHANGED */ || msg == 0x0006 /* WM_ACTIVATE */ || msg == 0x001C /* WM_ACTIVATEAPP */))
+            {
+                // Другие окна/оболочка могут переставить z-order — возвращаем полноэкранный слой поверх панели задач.
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_isContentFullscreen || _fsReasserting) return;
+                    _fsReasserting = true;
+                    try
+                    {
+                        ForceFullscreenBounds();
+                        ApplyFullscreenZOrder(true);
+                        ApplyTaskbarFullscreen(true);
+                    }
+                    finally { _fsReasserting = false; }
+                }), DispatcherPriority.Input);
+            }
             if (msg == WM_GETMINMAXINFO)
             {
                 try
@@ -988,6 +1006,33 @@ public partial class MainWindow : Window
     /// Сообщает оболочке Windows, что окно полноэкранное (ITaskbarList2::MarkFullscreenWindow).
     /// Без этой разметки панель задач может оставаться поверх полноэкранного видео.
     /// </summary>
+    /// <summary>
+    /// Принудительно растягивает окно на весь монитор в физических пикселях.
+    /// Разворачивание WPF иногда оставляет окно в рабочей области (панель задач сверху),
+    /// особенно если оно уже было maximized до входа в полноэкранное видео.
+    /// </summary>
+    private void ForceFullscreenBounds()
+    {
+        if (QaOffscreen) return;
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var monitor = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+            var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetMonitorInfo(monitor, ref info)) return;
+            var width = info.rcMonitor.Right - info.rcMonitor.Left;
+            var height = info.rcMonitor.Bottom - info.rcMonitor.Top;
+            if (width <= 0 || height <= 0) return;
+            const uint flags = 0x0004 /* SWP_NOZORDER */ | 0x0010 /* SWP_NOACTIVATE */;
+            SetWindowPos(hwnd, IntPtr.Zero, info.rcMonitor.Left, info.rcMonitor.Top, width, height, flags);
+        }
+        catch (Exception ex)
+        {
+            App.Log("FULLSCREEN BOUNDS: " + ex.Message);
+        }
+    }
+
     private void ApplyTaskbarFullscreen(bool fullscreen)
     {
         try
@@ -1059,10 +1104,11 @@ public partial class MainWindow : Window
                 // Поднимаем окно над панелью задач и помечаем его полноэкранным для оболочки Windows.
                 ApplyFullscreenZOrder(true);
                 ApplyTaskbarFullscreen(true);
+                ForceFullscreenBounds();
                 // WPF может применить разворачивание асинхронно и сбросить z-order — подтверждаем после обработки диспетчера.
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    if (_isContentFullscreen) { ApplyFullscreenZOrder(true); ApplyTaskbarFullscreen(true); }
+                    if (_isContentFullscreen) { ForceFullscreenBounds(); ApplyFullscreenZOrder(true); ApplyTaskbarFullscreen(true); }
                 }), DispatcherPriority.ApplicationIdle);
             }
             else
@@ -1593,7 +1639,7 @@ public partial class MainWindow : Window
 
                 case "settings":
                     if (!trustedInternal) break;
-                    HandleSettingsMessage(root);
+                    HandleSettingsMessage(root, tab);
                     break;
 
                 case "shortcut":
@@ -1652,7 +1698,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void HandleSettingsMessage(JsonElement root)
+    private void HandleSettingsMessage(JsonElement root, BrowserTab? source = null)
     {
         var changed = false;
         var oldVertical = _settings.VerticalTabs;
@@ -1687,6 +1733,29 @@ public partial class MainWindow : Window
         {
             var v = en.GetString();
             if (v is "yandex" or "google" or "ddg" && _settings.Engine != v) { _settings.Engine = v; changed = true; }
+        }
+        // Снег хранится в localStorage новой вкладки; сразу раздаём изменения остальным
+        // открытым новым вкладкам, чтобы настройки применялись без перезагрузки.
+        var snowParts = new List<string>();
+        if (root.TryGetProperty("snow", out var sn) && (sn.ValueKind == JsonValueKind.True || sn.ValueKind == JsonValueKind.False))
+            snowParts.Add("\"snow\":" + (sn.GetBoolean() ? "true" : "false"));
+        if (root.TryGetProperty("snowDrifts", out var sd) && (sd.ValueKind == JsonValueKind.True || sd.ValueKind == JsonValueKind.False))
+            snowParts.Add("\"snowDrifts\":" + (sd.GetBoolean() ? "true" : "false"));
+        if (root.TryGetProperty("snowPlow", out var sp) && (sp.ValueKind == JsonValueKind.True || sp.ValueKind == JsonValueKind.False))
+            snowParts.Add("\"snowPlow\":" + (sp.GetBoolean() ? "true" : "false"));
+        if (root.TryGetProperty("snowIntensity", out var si) && si.ValueKind == JsonValueKind.String)
+        {
+            var v = si.GetString();
+            if (v is "light" or "normal" or "heavy") snowParts.Add("\"snowIntensity\":\"" + v + "\"");
+        }
+        if (snowParts.Count > 0)
+        {
+            var snowJson = "{" + string.Join(",", snowParts) + "}";
+            foreach (var t in _tabs)
+            {
+                if (t.IsClosed || !t.CoreReady || !t.IsNewTab || ReferenceEquals(t, source)) continue;
+                _ = ExecuteScriptSafe(t, $"window.__astraApplySettings && window.__astraApplySettings({snowJson});");
+            }
         }
         var userscriptsChanged = false;
         if (root.TryGetProperty("passwordAutofill", out var pa) && (pa.ValueKind == JsonValueKind.True || pa.ValueKind == JsonValueKind.False))
@@ -2356,6 +2425,7 @@ public partial class MainWindow : Window
 
     private void DownloadsBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (ConsumeTriggerToggleClose(DownloadsPopup)) return;
         if (DownloadsPopup.IsOpen) { DownloadsPopup.IsOpen = false; return; }
         RenderDownloadsPopup();
         DownloadsPopup.HorizontalOffset = -(388 - 32) - 8;
@@ -2457,6 +2527,8 @@ public partial class MainWindow : Window
 
     private void TranslateBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (ConsumeTriggerToggleClose(TranslatePopup)) return;
+        if (TranslatePopup.IsOpen) { TranslatePopup.IsOpen = false; return; }
         if (!CanTranslateActive()) return;
         UpdateTranslatePopup();
         TranslatePopup.IsOpen = true;
@@ -3433,8 +3505,8 @@ public partial class MainWindow : Window
     {
         ShieldCount.Text = _blockedTotal > 0 ? _blockedTotal.ToString() : "0";
         ShieldBtn.ToolTip = _blockedTotal > 0
-            ? $"ASTRA Protect: заблокировано запросов — {_blockedTotal}"
-            : "ASTRA Protect: реклама и трекеры блокируются";
+            ? $"Расширения и скрипты · ASTRA Protect: заблокировано запросов — {_blockedTotal}"
+            : "Расширения и скрипты · ASTRA Protect: реклама и трекеры блокируются";
     }
 
     private void UpdateLoadingUi()
@@ -3599,10 +3671,11 @@ public partial class MainWindow : Window
         BroadcastSettingsToNewTabs();
     }
 
-    private void ShieldBtn_Click(object sender, RoutedEventArgs e) => OpenNewTabSettings();
+    private void ShieldBtn_Click(object sender, RoutedEventArgs e) => _ = CreateTabAsync(InternalUrl("extensions"), activate: true);
 
     private void MenuBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (ConsumeTriggerToggleClose(MenuPopup)) return;
         if (MenuPopup.IsOpen) { MenuPopup.IsOpen = false; return; }
         HideLinkPreview();
         CloseOmnibox();

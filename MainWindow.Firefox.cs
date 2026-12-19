@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Astra.Services;
 
 namespace Astra;
@@ -50,6 +51,13 @@ public partial class MainWindow
         (tab.TabVisual.Parent as Panel)?.Children.Remove(tab.TabVisual);
     }
 
+    private DispatcherTimer? _vtAnimTimer;
+    private long _vtAnimStart;
+    private double _vtAnimFrom;
+    private double _vtAnimTo;
+    private bool _vtAnimShow;
+    private bool _vtAppliedOnce;
+
     private void ApplyVerticalTabs(bool save)
     {
         if (save) SettingsStore.Save(_settings);
@@ -58,8 +66,6 @@ public partial class MainWindow
         var showSidebar = vertical && !_isContentFullscreen;
         if (MenuVerticalTabsCheck != null)
             MenuVerticalTabsCheck.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
-        SidebarColumn.Width = new GridLength(showSidebar ? 232 : 0);
-        VerticalSidebar.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
         if (TitleBrand != null) TitleBrand.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
         if (TabsHost != null) TabsHost.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
         if (TitleRow != null && !_isContentFullscreen) TitleRow.Height = new GridLength(40);
@@ -68,6 +74,96 @@ public partial class MainWindow
         var shouldRefresh = _tabs.Any(t => !t.IsClosed && t.TabVisual != null && !ReferenceEquals(t.TabVisual.Parent, target));
         if (shouldRefresh) RefreshTabStripOrder();
         UpdateTabsUi();
+
+        const double sidebarWidth = 232;
+        var to = showSidebar ? sidebarWidth : 0;
+        var from = SidebarColumn.Width.IsAbsolute ? SidebarColumn.Width.Value : (showSidebar ? 0 : sidebarWidth);
+        var animate = _vtAppliedOnce && IsLoaded && Math.Abs(from - to) > 0.5 && !_isContentFullscreen;
+        if (!animate)
+        {
+            _vtAnimTimer?.Stop();
+            SidebarColumn.Width = new GridLength(to);
+            VerticalSidebar.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
+            _vtAppliedOnce = true;
+            RefreshWebViewLayout();
+            return;
+        }
+
+        VerticalSidebar.ClipToBounds = true;
+        if (showSidebar) VerticalSidebar.Visibility = Visibility.Visible;
+        _vtAnimFrom = from;
+        _vtAnimTo = to;
+        _vtAnimShow = showSidebar;
+        _vtAnimStart = Environment.TickCount64;
+        if (_vtAnimTimer == null)
+        {
+            _vtAnimTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
+            _vtAnimTimer.Tick += (_, _) => TickVerticalTabsAnimation();
+        }
+        _vtAnimTimer.Start();
+        _vtAppliedOnce = true;
+    }
+
+    private void TickVerticalTabsAnimation()
+    {
+        const int durationMs = 210;
+        var t = Math.Clamp((Environment.TickCount64 - _vtAnimStart) / (double)durationMs, 0, 1);
+        var eased = 1 - Math.Pow(1 - t, 3);
+        var w = _vtAnimFrom + (_vtAnimTo - _vtAnimFrom) * eased;
+        if (SidebarColumn != null) SidebarColumn.Width = new GridLength(w);
+        if (t >= 1)
+        {
+            _vtAnimTimer?.Stop();
+            if (SidebarColumn != null) SidebarColumn.Width = new GridLength(_vtAnimTo);
+            if (VerticalSidebar != null && !_vtAnimShow) VerticalSidebar.Visibility = Visibility.Collapsed;
+            RefreshWebViewLayout();
+        }
+    }
+
+    /// <summary>
+    /// После изменения ширины боковой панели/раскладки WebView2 иногда не пересчитывает
+    /// область отрисовки до следующего ресайза окна. Принудительно прогоняем цикл
+    /// раскладки и дважды позиционируем HwndHost, чтобы контроллер WebView2 получил новые bounds.
+    /// </summary>
+    private void RefreshWebViewLayout()
+    {
+        try
+        {
+            UpdateLayout();
+            ContentHost?.UpdateLayout();
+            var views = new List<FrameworkElement>();
+            foreach (var t in _tabs)
+            {
+                if (t.IsClosed || t.View == null) continue;
+                try
+                {
+                    t.View.InvalidateMeasure();
+                    t.View.InvalidateArrange();
+                    views.Add(t.View);
+                }
+                catch { }
+            }
+            ContentHost?.UpdateLayout();
+            if (views.Count == 0) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    foreach (var v in views)
+                    {
+                        try { var m = v.Margin; v.Margin = new Thickness(m.Left, m.Top, m.Right, m.Bottom + 1); } catch { }
+                    }
+                    ContentHost?.UpdateLayout();
+                    foreach (var v in views)
+                    {
+                        try { var m = v.Margin; v.Margin = new Thickness(m.Left, m.Top, m.Right, Math.Max(0, m.Bottom - 1)); } catch { }
+                    }
+                    ContentHost?.UpdateLayout();
+                }
+                catch { }
+            }), DispatcherPriority.Loaded);
+        }
+        catch { }
     }
 
     private void ToggleVerticalTabs()

@@ -433,6 +433,7 @@ public partial class MainWindow
     private void WorkspaceBtn_Click(object sender, RoutedEventArgs e)
     {
         if (WorkspacePopup == null) return;
+        if (ConsumeTriggerToggleClose(WorkspacePopup)) return;
         if (WorkspacePopup.IsOpen) { WorkspacePopup.IsOpen = false; return; }
         OpenWorkspacePopup();
     }

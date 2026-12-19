@@ -515,6 +515,7 @@ public static class HistoryStore
 {
     private static readonly object Sync = new();
     private static List<HistoryEntry> _items = null!;
+    private static bool _sealed;
     private static string FilePath => Path.Combine(SettingsStore.DataDir, "history.json");
     private static readonly JsonSerializerOptions Opts = new() { WriteIndented = false };
 
@@ -533,6 +534,7 @@ public static class HistoryStore
         if (string.IsNullOrWhiteSpace(url) || !(url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))) return;
         lock (Sync)
         {
+            if (_sealed) return;
             EnsureLoaded();
             // SPA-переходы не плодим: обновляем время у последней записи с тем же адресом
             var last = _items.Count > 0 ? _items[^1] : null;
@@ -561,6 +563,7 @@ public static class HistoryStore
         int added = 0, skipped = 0;
         lock (Sync)
         {
+            if (_sealed) return (0, 0);
             EnsureLoaded();
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var byUrl = new Dictionary<string, HistoryEntry>(StringComparer.OrdinalIgnoreCase);
@@ -605,6 +608,7 @@ public static class HistoryStore
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(title)) return;
         lock (Sync)
         {
+            if (_sealed) return;
             EnsureLoaded();
             var e = _items.LastOrDefault(x => string.Equals(x.Url, url, StringComparison.OrdinalIgnoreCase));
             if (e == null || e.Title == title) return;
@@ -638,6 +642,21 @@ public static class HistoryStore
     {
         lock (Sync)
         {
+            EnsureLoaded();
+            _items.Clear();
+            SaveLocked();
+        }
+    }
+
+    /// <summary>
+    /// Очистка истории при выходе: после неё история закрывается на запись, чтобы
+    /// запоздавшие события навигации во время ожидания WebView2 не вернули записи.
+    /// </summary>
+    public static void SealAndClear()
+    {
+        lock (Sync)
+        {
+            _sealed = true;
             EnsureLoaded();
             _items.Clear();
             SaveLocked();
