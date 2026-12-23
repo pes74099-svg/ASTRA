@@ -1,8 +1,8 @@
 ; ASTRA — установщик Inno Setup 6 (per-user, без прав администратора).
-; Сборка: ISCC.exe /DMyAppVersion=1.2.3 /DMySourceDir=C:/path/to/ASTRA-1.2.3-win-x64-portable /Odist installer\ASTRA.iss
+; Сборка: ISCC.exe /DMyAppVersion=1.2.4 /DMySourceDir=C:/path/to/ASTRA-1.2.4-win-x64-portable /Odist installer\ASTRA.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.3"
+  #define MyAppVersion "1.2.4"
 #endif
 #ifndef MySourceDir
   #define MySourceDir "..\..\stage-portable\ASTRA-" + MyAppVersion + "-win-x64-portable"

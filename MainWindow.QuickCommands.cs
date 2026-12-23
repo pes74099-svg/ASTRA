@@ -30,6 +30,15 @@ public partial class MainWindow
     private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.IsRepeat) return;
+        if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && _isContentFullscreen)
+        {
+            // Esc при фокусе на хроме (адресная строка/меню) в полноэкранном режиме:
+            // выходим из полноэкранного видео и возвращаем панели.
+            e.Handled = true;
+            RequestPageExitFullscreen();
+            SetContentFullscreen(false);
+            return;
+        }
         if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None && TryCancelTabInteraction())
         {
             e.Handled = true;
@@ -48,6 +57,11 @@ public partial class MainWindow
         {
             e.Handled = true;
             OpenQuickCommands();
+        }
+        else if (ctrl && !shift && e.Key == Key.B)
+        {
+            e.Handled = true;
+            ToggleSidebar();
         }
         else if (ctrl && shift && e.Key == Key.D4)
         {
@@ -157,7 +171,8 @@ public partial class MainWindow
         // ── рабочее пространство окна ──
         Add(cmd, "◫", "Разделить экран", "Две страницы рядом", "Ctrl+Shift+X", ToggleSplitScreen, "split view razdelenie");
         Add(cmd, "✎", "Заметки", "Боковая панель «Мой поток»", "Ctrl+Shift+M", ToggleNotesPanel, "notes zapiski flow");
-        Add(cmd, "▥", "Вертикальные вкладки", "Панель вкладок слева", "Ctrl+Shift+E", ToggleVerticalTabs, "vertical tabs vertikalnye");
+        Add(cmd, "▥", "Вкладки слева", "Вертикальные вкладки в боковой панели", "Ctrl+Shift+E", ToggleVerticalTabs, "vertical tabs vertikalnye");
+        Add(cmd, "▤", "Боковая панель", "Закладки, история и список для чтения", "Ctrl+B", ToggleSidebar, "sidebar panel bokovaya panel");
         Add(cmd, "◐", "Тема: светлая", "Белый интерфейс", _settings.Theme == "light" ? "выбрана" : "", () => SetTheme("light"), "theme light svetlaya belaya");
         Add(cmd, "◑", "Тема: тёмная", "Тёмный графит", _settings.Theme == "dark" ? "выбрана" : "", () => SetTheme("dark"), "theme dark temnaya");
         Add(cmd, "●", "Тема: AMOLED", "Чёрный с экономией энергии", _settings.Theme == "amoled" ? "выбрана" : "", () => SetTheme("amoled"), "theme amoled black chernaya");
@@ -170,7 +185,7 @@ public partial class MainWindow
         Add(cmd, "◷", "Читать позже", "Добавить или убрать из списка", "Ctrl+Shift+L", ToggleReadLaterForActiveTab, "read later chtenie");
         Add(cmd, "◷", "Открыть список для чтения", "Отложенные страницы", "", OpenReadingList, "reading list spisok chtenie");
         Add(cmd, "♪", "Читать вслух", "Озвучить текущую страницу", "Ctrl+Shift+O", OpenReadAloudPopup, "read aloud ozvuchit golos");
-        Add(cmd, "▤", "Режим чтения", "Очистить страницу от лишнего", "", () => ReaderBtn_Click(this, new RoutedEventArgs()), "reader rezhim chteniya");
+        Add(cmd, "▤", "Режим чтения", "Очистить страницу от лишнего", "Ctrl+Alt+R", () => ReaderBtn_Click(this, new RoutedEventArgs()), "reader rezhim chteniya");
         Add(cmd, "⇄", "Перевести страницу", "Перевод на русский", "", () => TranslateBtn_Click(this, new RoutedEventArgs()), "translate perevod");
         {
             var webTab = _activeTab != null && !_activeTab.IsClosed && IsWebPageUrl(_activeTab.Url) ? _activeTab : null;

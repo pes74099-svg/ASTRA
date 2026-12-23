@@ -33,6 +33,12 @@ public static class BrowserScripts
           try { window.chrome.webview.postMessage({ type: "shortcut", action: "fullscreen" }); } catch (_) {}
           return;
         }
+        if (e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && (e.key || "").toLowerCase() === "r") {
+          e.preventDefault();
+          e.stopPropagation();
+          try { window.chrome.webview.postMessage({ type: "shortcut", action: "reader" }); } catch (_) {}
+          return;
+        }
         if (!e.ctrlKey || e.altKey || e.metaKey) return;
         var k = (e.key || "").toLowerCase();
         var action = null;
@@ -65,6 +71,7 @@ public static class BrowserScripts
           else if (k === "w") action = "closetab";
           else if (k === "l") action = "focusaddr";
           else if (k === "h") action = "history";
+          else if (k === "b") action = "sidebar";
           else if (k === "j") action = "downloads";
           else if (k === "d") action = "bookmark";
           else if (k === "f") action = "find";
@@ -654,63 +661,190 @@ public static class BrowserScripts
       }
       return count >= 3 && total >= 320;
     };
+
+    var readerCfg = { theme: "auto", fontSize: 17, width: 720, autoTheme: "dark" };
+    try {
+      var rcSaved = JSON.parse(localStorage.getItem("astra.reader.cfg") || "null");
+      if (rcSaved && typeof rcSaved === "object") {
+        if (rcSaved.theme === "auto" || rcSaved.theme === "light" || rcSaved.theme === "dark") readerCfg.theme = rcSaved.theme;
+        if (isFinite(Number(rcSaved.fontSize))) readerCfg.fontSize = Math.min(26, Math.max(14, Number(rcSaved.fontSize)));
+        if (isFinite(Number(rcSaved.width))) readerCfg.width = Math.min(1100, Math.max(520, Number(rcSaved.width)));
+      }
+    } catch (_) {}
+
+    var readerOverlay = null;
+    var readerStyleEl = null;
     function postReaderState(active) {
       try { window.chrome.webview.postMessage({ type: "readerState", active: !!active }); } catch (_) {}
     }
-    window.__astraToggleReader = function () {
+    function postReaderPrefs() {
+      try {
+        window.chrome.webview.postMessage({ type: "readerPrefs", theme: readerCfg.theme, fontSize: readerCfg.fontSize, width: readerCfg.width });
+      } catch (_) {}
+      try { localStorage.setItem("astra.reader.cfg", JSON.stringify({ theme: readerCfg.theme, fontSize: readerCfg.fontSize, width: readerCfg.width })); } catch (_) {}
+    }
+    function readerResolvedTheme() {
+      if (readerCfg.theme === "light" || readerCfg.theme === "dark") return readerCfg.theme;
+      return readerCfg.autoTheme === "light" ? "light" : "dark";
+    }
+    var READER_PALETTES = {
+      dark: { bg: "#12110f", fg: "#d8d2c7", title: "#f3f0e9", muted: "#938c80", border: "#39352e", block: "#c0baae", codeBg: "#1b1916", codeFg: "#c4beb3", accent: "#c7a76b", btnBg: "#1f1d19", bar: "rgba(18,17,15,.94)" },
+      light: { bg: "#fbf8f1", fg: "#2d2a25", title: "#14120f", muted: "#7a7469", border: "#d9d2c4", block: "#4b463d", codeBg: "#f0ebe1", codeFg: "#3a362f", accent: "#8a6a2f", btnBg: "#fffdf8", bar: "rgba(251,248,241,.95)" }
+    };
+    function readerCss() {
+      var p = READER_PALETTES[readerResolvedTheme()];
+      var fs = readerCfg.fontSize;
+      var w = readerCfg.width;
+      return ":host{all:initial}" +
+        ".ar-overlay{position:fixed;inset:0;z-index:2147483645;overflow-y:auto;background:" + p.bg + ";color:" + p.fg + ";text-align:left;" +
+        "font:" + fs + "px/1.72 Georgia,'Times New Roman',serif;-webkit-font-smoothing:antialiased;overscroll-behavior:contain;box-sizing:border-box}" +
+        ".ar-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:6px;justify-content:space-between;padding:10px 18px;" +
+        "background:" + p.bar + ";border-bottom:1px solid " + p.border + ";backdrop-filter:blur(8px);" +
+        "font:12px 'Segoe UI',system-ui,sans-serif;color:" + p.muted + ";letter-spacing:.04em}" +
+        ".ar-brand{text-transform:uppercase;white-space:nowrap}" +
+        ".ar-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}" +
+        ".ar-btn{background:" + p.btnBg + ";border:1px solid " + p.border + ";color:" + p.title + ";border-radius:8px;padding:5px 9px;" +
+        "font:12px 'Segoe UI',system-ui,sans-serif;cursor:pointer;line-height:1.2}" +
+        ".ar-btn:hover{border-color:" + p.accent + "}" +
+        ".ar-btn:focus-visible{outline:2px solid " + p.accent + ";outline-offset:1px}" +
+        ".ar-box{max-width:" + w + "px;margin:0 auto;padding:44px 32px 96px;outline:none}" +
+        ".ar-title{margin:0 0 14px;font:400 " + Math.round(fs * 2) + "px/1.2 'Segoe UI Variable Display','Segoe UI',sans-serif;color:" + p.title + ";letter-spacing:-.015em}" +
+        ".ar-meta{margin:0 0 26px;color:" + p.muted + ";font:12px 'Segoe UI',sans-serif}" +
+        ".ar-h{margin:30px 0 10px;font:600 " + Math.round(fs * 1.3) + "px/1.3 'Segoe UI',sans-serif;color:" + p.title + "}" +
+        ".ar-p{margin:0 0 15px;color:" + p.fg + "}" +
+        ".ar-quote{margin:16px 0;padding:2px 0 2px 16px;border-left:2px solid " + p.border + ";color:" + p.block + "}" +
+        ".ar-pre{font:13px/1.55 Consolas,monospace;color:" + p.codeFg + ";background:" + p.codeBg + ";border:1px solid " + p.border + ";border-radius:8px;padding:12px 14px;overflow-x:auto;white-space:pre-wrap}" +
+        "@media (max-width:720px){.ar-box{padding:26px 18px 72px}.ar-brand{display:none}}";
+    }
+    function applyReaderStyle() {
+      if (!readerOverlay) return;
+      if (readerStyleEl) readerStyleEl.textContent = readerCss();
+      var tBtn = readerOverlay.__arThemeBtn;
+      var fsLabel = readerOverlay.__arFontLabel;
+      if (tBtn) tBtn.textContent = "Тема: " + (readerCfg.theme === "auto" ? "авто" : readerCfg.theme === "light" ? "светлая" : "тёмная");
+      if (fsLabel) fsLabel.textContent = Math.round(readerCfg.fontSize) + "px";
+    }
+    function setReaderCfg(patch, persist) {
+      if (patch) {
+        if (patch.theme === "auto" || patch.theme === "light" || patch.theme === "dark") readerCfg.theme = patch.theme;
+        var fs = Number(patch.fontSize);
+        if (isFinite(fs)) readerCfg.fontSize = Math.min(26, Math.max(14, fs));
+        var w = Number(patch.width);
+        if (isFinite(w)) readerCfg.width = Math.min(1100, Math.max(520, Math.round(w)));
+      }
+      applyReaderStyle();
+      if (persist) postReaderPrefs();
+    }
+    window.__astraReaderConfig = function (cfg) {
+      if (!cfg || typeof cfg !== "object") return { theme: readerCfg.theme, fontSize: readerCfg.fontSize, width: readerCfg.width };
+      if (cfg.autoTheme === "light" || cfg.autoTheme === "dark") readerCfg.autoTheme = cfg.autoTheme;
+      setReaderCfg(cfg, false);
+      return { theme: readerCfg.theme, fontSize: readerCfg.fontSize, width: readerCfg.width };
+    };
+    function closeReader() {
       var old = document.getElementById("astra-reader");
-      if (old) { old.parentNode.removeChild(old); postReaderState(false); return false; }
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      readerOverlay = null;
+      readerStyleEl = null;
+      postReaderState(false);
+    }
+    window.__astraCloseReader = closeReader;
+    window.__astraToggleReader = function () {
+      if (document.getElementById("astra-reader")) { closeReader(); return false; }
       var root = document.querySelector("article") || document.querySelector("main") || document.body;
       if (!root) return false;
       var overlay = document.createElement("div");
       overlay.id = "astra-reader";
-      overlay.style.cssText = "position:fixed;inset:0;z-index:2147483645;background:#12110f;color:#e9e5dd;overflow-y:auto;text-align:left;" +
-        "font:17px/1.72 Georgia,'Times New Roman',serif;-webkit-font-smoothing:antialiased;";
-      var box = document.createElement("div");
-      box.style.cssText = "max-width:720px;margin:0 auto;padding:52px 32px 90px;";
+      overlay.tabIndex = -1;
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-label", "Режим чтения ASTRA");
+      var shadow = overlay.attachShadow ? overlay.attachShadow({ mode: "open" }) : overlay;
+      var styleEl = document.createElement("style");
+      shadow.appendChild(styleEl);
+      var wrap = document.createElement("div");
+      wrap.className = "ar-overlay";
       var bar = document.createElement("div");
-      bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-bottom:30px;font:12px 'Segoe UI',sans-serif;color:#938c80;letter-spacing:.04em;text-transform:uppercase;";
+      bar.className = "ar-bar";
       var brand = document.createElement("span");
+      brand.className = "ar-brand";
       brand.textContent = "ASTRA · Чтение";
-      var closeBtn = document.createElement("button");
-      closeBtn.type = "button";
-      closeBtn.textContent = "Закрыть (Esc)";
-      closeBtn.style.cssText = "background:transparent;border:1px solid #39352e;color:#d6d0c5;border-radius:8px;padding:5px 10px;font:12px 'Segoe UI',sans-serif;cursor:pointer;";
-      closeBtn.addEventListener("click", function () { overlay.parentNode && overlay.parentNode.removeChild(overlay); postReaderState(false); });
-      bar.appendChild(brand); bar.appendChild(closeBtn);
-      box.appendChild(bar);
+      var actions = document.createElement("div");
+      actions.className = "ar-actions";
+      function mkBtn(label, title, onClick) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "ar-btn";
+        b.textContent = label;
+        if (title) b.title = title;
+        b.addEventListener("click", function (ev) { ev.stopPropagation(); onClick(ev); });
+        actions.appendChild(b);
+        return b;
+      }
+      var themeBtn = mkBtn("Тема", "Переключить тему чтения (авто / светлая / тёмная)", function () {
+        var order = ["auto", "light", "dark"];
+        var next = order[(order.indexOf(readerCfg.theme) + 1) % order.length];
+        setReaderCfg({ theme: next }, true);
+      });
+      mkBtn("A−", "Меньше шрифт", function () { setReaderCfg({ fontSize: readerCfg.fontSize - 1 }, true); });
+      var fsLabel = document.createElement("span");
+      fsLabel.textContent = Math.round(readerCfg.fontSize) + "px";
+      fsLabel.style.cssText = "min-width:34px;text-align:center;font:12px 'Segoe UI',sans-serif;";
+      actions.appendChild(fsLabel);
+      mkBtn("A+", "Больше шрифт", function () { setReaderCfg({ fontSize: readerCfg.fontSize + 1 }, true); });
+      mkBtn("⇥", "Уже колонка", function () { setReaderCfg({ width: readerCfg.width - 80 }, true); });
+      mkBtn("⇤", "Шире колонка", function () { setReaderCfg({ width: readerCfg.width + 80 }, true); });
+      mkBtn("Закрыть (Esc)", "Выйти из режима чтения", function () { closeReader(); });
+      bar.appendChild(brand);
+      bar.appendChild(actions);
+      wrap.appendChild(bar);
+      var box = document.createElement("div");
+      box.className = "ar-box";
+      box.tabIndex = -1;
       var h1 = root.querySelector("h1");
       var title = document.createElement("h1");
+      title.className = "ar-title";
       title.textContent = (h1 && h1.innerText.trim()) || document.title || "";
-      title.style.cssText = "margin:0 0 26px;font:400 34px/1.2 'Segoe UI Variable Display','Segoe UI',sans-serif;color:#f3f0e9;letter-spacing:-.015em;";
       box.appendChild(title);
+      var meta = document.createElement("div");
+      meta.className = "ar-meta";
+      try { meta.textContent = (location.hostname || "") + " · режим чтения"; } catch (_) {}
+      box.appendChild(meta);
       var nodes = root.querySelectorAll("h2,h3,p,li,blockquote,pre");
       var added = 0;
-      for (var i = 0; i < nodes.length && added < 700; i++) {
+      for (var i = 0; i < nodes.length && added < 900; i++) {
         var src = nodes[i];
         if (overlay.contains(src)) continue;
-        if (src.closest("nav,aside,footer,header,form,figure,[role=navigation]")) continue;
+        if (src.closest && src.closest("nav,aside,footer,header,form,figure,[role=navigation],[aria-hidden=true]")) continue;
         var t = (src.innerText || "").replace(/\s+/g, " ").trim();
         if (t.length < 2) continue;
         var tag = src.tagName.toLowerCase();
-        var el = document.createElement(tag === "li" ? "p" : tag);
-        if (tag === "pre") {
-          el.textContent = src.innerText;
-          el.style.cssText = "font:13px/1.55 Consolas,monospace;color:#c4beb3;background:#1b1916;border:1px solid #302c26;border-radius:8px;padding:12px 14px;overflow-x:auto;";
-        } else {
-          el.textContent = t;
-          if (tag === "h2" || tag === "h3") el.style.cssText = "margin:30px 0 10px;font:500 22px/1.3 'Segoe UI',sans-serif;color:#f0ede6;";
-          else if (tag === "blockquote") el.style.cssText = "margin:16px 0;padding:2px 0 2px 16px;border-left:2px solid #4b463d;color:#c0baae;";
-          else el.style.cssText = "margin:0 0 15px;color:#d8d2c7;";
-        }
-        box.appendChild(el); added++;
+        var el = document.createElement(tag === "h2" || tag === "h3" ? tag : tag === "blockquote" ? "blockquote" : tag === "pre" ? "pre" : "p");
+        if (tag === "pre") { el.className = "ar-pre"; el.textContent = src.innerText; }
+        else if (tag === "h2" || tag === "h3") { el.className = "ar-h"; el.textContent = t; }
+        else if (tag === "blockquote") { el.className = "ar-quote"; el.textContent = t; }
+        else { el.className = "ar-p"; el.textContent = t; }
+        box.appendChild(el);
+        added++;
       }
-      overlay.appendChild(box);
+      wrap.appendChild(box);
+      shadow.appendChild(wrap);
+      readerOverlay = overlay;
+      readerStyleEl = styleEl;
+      overlay.__arThemeBtn = themeBtn;
+      overlay.__arFontLabel = fsLabel;
+      applyReaderStyle();
       (document.body || document.documentElement).appendChild(overlay);
-      try { overlay.focus(); } catch (_) {}
+      try { box.focus(); } catch (_) {}
       postReaderState(true);
       return true;
     };
+    // Esc внутри режима чтения закрывает только оверлей.
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !document.getElementById("astra-reader")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeReader();
+    }, true);
   } catch (_) {}
 
   /* ── 7. Определение языка страницы ── */

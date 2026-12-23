@@ -193,7 +193,25 @@ public partial class MainWindow
             }
             else
             {
-                await view.EnsureCoreWebView2Async(_env);
+                var env = _env;
+                var containerId = SanitizeContainerId(tab.ContainerId);
+                if (containerId.Length > 0)
+                {
+                    env = await GetEnvironmentForContainerAsync(containerId);
+                    if (env == null)
+                    {
+                        App.Log($"RECOVERY container env unavailable tab={tab.Id} container={containerId}");
+                        try { DisposeTabView(view); } catch { }
+                        tab.View = oldView!;
+                        if (oldView != null)
+                        {
+                            try { tab.CoreReady = oldView.CoreWebView2 != null; } catch { tab.CoreReady = false; }
+                            try { ContentHost.Children.Add(oldView); } catch { }
+                        }
+                        return;
+                    }
+                }
+                await view.EnsureCoreWebView2Async(env);
             }
         }
         catch (Exception ex)
@@ -217,6 +235,8 @@ public partial class MainWindow
         }
 
         tab.CoreReady = true;
+        tab.InitTask = null;
+        tab.PendingUrl = null;
         try { view.ZoomFactorChanged += (_, _) => SafeWebViewEvent(tab, "ZoomFactorChanged", () => OnTabZoomFactorChanged(tab)); } catch { }
         try { await ConfigureCoreAsync(tab, view.CoreWebView2); }
         catch (Exception ex) { App.Log("RECOVERY CONFIGURE ERROR: " + ex.Message); }

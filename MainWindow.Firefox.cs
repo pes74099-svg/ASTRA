@@ -57,32 +57,44 @@ public partial class MainWindow
     private double _vtAnimTo;
     private bool _vtAnimShow;
     private bool _vtAppliedOnce;
+    private ColumnDefinition? _vtAnimColumn;
 
     private void ApplyVerticalTabs(bool save)
     {
         if (save) SettingsStore.Save(_settings);
         if (VerticalSidebar == null || SidebarColumn == null) return;
+        var pos = _settings.TabPosition is "left" or "right" ? _settings.TabPosition : "top";
+        _settings.TabPosition = pos;
+        _settings.VerticalTabs = pos != "top";
         var vertical = _settings.VerticalTabs;
+        var right = pos == "right";
         var showSidebar = vertical && !_isContentFullscreen;
         if (MenuVerticalTabsCheck != null)
             MenuVerticalTabsCheck.Visibility = vertical ? Visibility.Visible : Visibility.Collapsed;
         if (TitleBrand != null) TitleBrand.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
         if (TabsHost != null) TabsHost.Visibility = vertical ? Visibility.Collapsed : Visibility.Visible;
-        if (TitleRow != null && !_isContentFullscreen) TitleRow.Height = new GridLength(40);
+        if (TitleRow != null && !_isContentFullscreen) TitleRow.Height = new GridLength(_densityTitleRow);
 
         var target = ActiveTabStrip;
         var shouldRefresh = _tabs.Any(t => !t.IsClosed && t.TabVisual != null && !ReferenceEquals(t.TabVisual.Parent, target));
         if (shouldRefresh) RefreshTabStripOrder();
         UpdateTabsUi();
 
+        Grid.SetColumn(VerticalSidebar, right ? 2 : 0);
+        VerticalSidebar.BorderThickness = right ? new Thickness(1, 0, 0, 0) : new Thickness(0, 0, 1, 0);
+        var activeCol = right ? RightSidebarColumn : SidebarColumn;
+        var otherCol = right ? SidebarColumn : RightSidebarColumn;
+        if (otherCol != null) otherCol.Width = new GridLength(0);
+        if (activeCol == null) return;
+
         const double sidebarWidth = 232;
         var to = showSidebar ? sidebarWidth : 0;
-        var from = SidebarColumn.Width.IsAbsolute ? SidebarColumn.Width.Value : (showSidebar ? 0 : sidebarWidth);
+        var from = activeCol.Width.IsAbsolute ? activeCol.Width.Value : (showSidebar ? 0 : sidebarWidth);
         var animate = _vtAppliedOnce && IsLoaded && Math.Abs(from - to) > 0.5 && !_isContentFullscreen;
         if (!animate)
         {
             _vtAnimTimer?.Stop();
-            SidebarColumn.Width = new GridLength(to);
+            activeCol.Width = new GridLength(to);
             VerticalSidebar.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
             _vtAppliedOnce = true;
             RefreshWebViewLayout();
@@ -91,6 +103,7 @@ public partial class MainWindow
 
         VerticalSidebar.ClipToBounds = true;
         if (showSidebar) VerticalSidebar.Visibility = Visibility.Visible;
+        _vtAnimColumn = activeCol;
         _vtAnimFrom = from;
         _vtAnimTo = to;
         _vtAnimShow = showSidebar;
@@ -110,11 +123,12 @@ public partial class MainWindow
         var t = Math.Clamp((Environment.TickCount64 - _vtAnimStart) / (double)durationMs, 0, 1);
         var eased = 1 - Math.Pow(1 - t, 3);
         var w = _vtAnimFrom + (_vtAnimTo - _vtAnimFrom) * eased;
-        if (SidebarColumn != null) SidebarColumn.Width = new GridLength(w);
+        var col = _vtAnimColumn ?? SidebarColumn;
+        if (col != null) col.Width = new GridLength(w);
         if (t >= 1)
         {
             _vtAnimTimer?.Stop();
-            if (SidebarColumn != null) SidebarColumn.Width = new GridLength(_vtAnimTo);
+            if (col != null) col.Width = new GridLength(_vtAnimTo);
             if (VerticalSidebar != null && !_vtAnimShow) VerticalSidebar.Visibility = Visibility.Collapsed;
             RefreshWebViewLayout();
         }
@@ -168,12 +182,26 @@ public partial class MainWindow
 
     private void ToggleVerticalTabs()
     {
-        _settings.VerticalTabs = !_settings.VerticalTabs;
+        if (_settings.TabPosition == "top")
+        {
+            _settings.TabPosition = "left";
+            _settings.VerticalTabs = true;
+        }
+        else
+        {
+            _settings.TabPosition = "top";
+            _settings.VerticalTabs = false;
+        }
         ApplyVerticalTabs(true);
         BroadcastSettingsToNewTabs();
         var t = _activeTab;
         if (t != null && !t.IsClosed && t.CoreReady)
-            ShowPageToast(t, _settings.VerticalTabs ? "Вертикальные вкладки включены" : "Вкладки сверху");
+            ShowPageToast(t, _settings.TabPosition switch
+            {
+                "left" => "Вкладки слева",
+                "right" => "Вкладки справа",
+                _ => "Вкладки сверху"
+            });
     }
 
     private void MenuVerticalTabs_Click(object sender, RoutedEventArgs e)

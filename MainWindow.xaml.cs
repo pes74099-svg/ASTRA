@@ -35,6 +35,12 @@ public partial class MainWindow : Window
         public Button CloseButton { get; set; } = null!;
         public string Title { get; set; } = "Новая вкладка";
         public string Url { get; set; } = "";
+        /// <summary>Изолированный профиль пространства (пусто — общий профиль).</summary>
+        public string ContainerId { get; set; } = "";
+        /// <summary>URL, который нужно открыть при ленивой инициализации фоновой вкладки.</summary>
+        public string? PendingUrl { get; set; }
+        /// <summary>Единая задача создания CoreWebView2 (защита от повторного запуска).</summary>
+        public Task<bool>? InitTask { get; set; }
         public bool IsNewTab { get; set; } = true;
         public bool IsInternal { get; set; }
         public bool IsPrivate { get; set; }
@@ -92,6 +98,11 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _downloadsPushTimer;
     private BrowserTab? _activeTab;
     private CoreWebView2Environment? _env;
+    // Изолированные профили рабочих пространств: одно окружение WebView2 на контейнер,
+    // создаётся лениво при первой вкладке и переиспользуется до конца сеанса.
+    private readonly Dictionary<string, CoreWebView2Environment> _containerEnvs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _containerEnvGate = new(1, 1);
+    private int _containerCdpSeq;
     private bool _initialized;
     private bool _isClosing;
     private bool _addressEditing;
@@ -100,9 +111,13 @@ public partial class MainWindow : Window
     private bool _windowFullscreen;
     private WindowState _preFullscreenState = WindowState.Maximized;
     private bool _preFullscreenTopmost;
+    private Rect _preFullscreenBounds;
+    private bool _preFullscreenBoundsValid;
+    private WeakReference<IInputElement>? _preFullscreenFocus;
     private ITaskbarList2? _taskbarList;
     private bool _taskbarFullscreenMarked;
     private bool _fsReasserting;
+    private bool _settingsBroadcastQueued;
     private long _blockedTotal;
     private DoubleAnimation? _loadAnim;
     private bool _bookmarksBarShownApplied;
@@ -175,18 +190,28 @@ public partial class MainWindow : Window
             ApplyFullscreenZOrder(true);
             ApplyTaskbarFullscreen(true);
         };
-        Deactivated += (_, _) => { if (_isContentFullscreen) ApplyFullscreenZOrder(_preFullscreenTopmost); };
+        Deactivated += (_, _) =>
+        {
+            if (!_isContentFullscreen) return;
+            // Уступаем панель задач и z-order при Alt+Tab; при возврате активации
+            // полноэкранный слой поднимается заново (см. Activated выше).
+            ApplyTaskbarFullscreen(false);
+            ApplyFullscreenZOrder(_preFullscreenTopmost);
+        };
         AddressBox.PreviewMouseLeftButtonDown += AddressBox_PreviewMouseLeftButtonDown;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         ResourcesPopup.Closed += (_, _) => { };
         InitPopupToggles();
 
+        ApplyDensity();
         ApplyChromeTheme();
         UpdateWindowStateUi();
         UpdateShieldUi();
         UpdateDownloadsUi();
         ApplyBookmarksBarVisibility(false);
         ApplyVerticalTabs(false);
+        ApplyToolbarVisibility();
+        ApplySidebar(false);
         UpdateReadingUi();
     }
 
@@ -285,28 +310,22 @@ public partial class MainWindow : Window
             {
                 // Проводник перезапустился — разметка полноэкранного окна сброшена, повторяем.
                 if (_isContentFullscreen)
-                {
-                    ApplyFullscreenZOrder(true);
-                    ApplyTaskbarFullscreen(true);
-                }
+                    Dispatcher.BeginInvoke(new Action(ReassertFullscreenWindow), DispatcherPriority.Input);
                 return IntPtr.Zero;
+            }
+            // Смена разрешения/DPI/монитора во время полноэкранного видео: заново
+            // растягиваем окно на актуальный монитор и подтверждаем полноэкранную разметку.
+            if (_isContentFullscreen && !_fsReasserting &&
+                (msg == 0x007E /* WM_DISPLAYCHANGE */ || msg == 0x02E0 /* WM_DPICHANGED */))
+            {
+                Dispatcher.BeginInvoke(new Action(ReassertFullscreenWindow), DispatcherPriority.Input);
             }
             const int WM_GETMINMAXINFO = 0x0024;
             if (_isContentFullscreen && !_fsReasserting && (msg == 0x0047 /* WM_WINDOWPOSCHANGED */ || msg == 0x0006 /* WM_ACTIVATE */ || msg == 0x001C /* WM_ACTIVATEAPP */))
             {
                 // Другие окна/оболочка могут переставить z-order — возвращаем полноэкранный слой поверх панели задач.
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!_isContentFullscreen || _fsReasserting) return;
-                    _fsReasserting = true;
-                    try
-                    {
-                        ForceFullscreenBounds();
-                        ApplyFullscreenZOrder(true);
-                        ApplyTaskbarFullscreen(true);
-                    }
-                    finally { _fsReasserting = false; }
-                }), DispatcherPriority.Input);
+                // При деактивации (Alt+Tab) z-order не навязываем обратно: окно уступает место другим приложениям.
+                Dispatcher.BeginInvoke(new Action(ReassertFullscreenWindow), DispatcherPriority.Input);
             }
             if (msg == WM_GETMINMAXINFO)
             {
@@ -372,14 +391,7 @@ public partial class MainWindow : Window
 
         try
         {
-            Directory.CreateDirectory(SettingsStore.WebViewDataDir);
-            var options = new CoreWebView2EnvironmentOptions();
-            var browserArgs = "--autoplay-policy=no-user-gesture-required";
-            var cdpText = Environment.GetEnvironmentVariable("ASTRA_CDP_PORT");
-            if (int.TryParse(cdpText, out var cdpPort) && cdpPort > 0)
-                browserArgs += $" --remote-debugging-port={cdpPort} --remote-allow-origins=*";
-            options.AdditionalBrowserArguments = browserArgs;
-            _env = await CoreWebView2Environment.CreateAsync(null, SettingsStore.WebViewDataDir, options);
+            _env = await CreateWebViewEnvironmentAsync(SettingsStore.WebViewDataDir, 0);
         }
         catch (Exception ex)
         {
@@ -661,6 +673,8 @@ public partial class MainWindow : Window
         var tab = new BrowserTab
         {
             Url = url,
+            ContainerId = isPrivate ? "" : ActiveContainerId(),
+            PendingUrl = url,
             IsNewTab = isNewTab,
             IsInternal = isInternal,
             IsPrivate = isPrivate,
@@ -691,81 +705,15 @@ public partial class MainWindow : Window
         if (activate) SetActiveTab(tab, false);
         UpdateWindowTitle();
 
-        try
+        if (!activate)
         {
-            if (isPrivate)
-            {
-                try
-                {
-                    var controllerOptions = _env.CreateCoreWebView2ControllerOptions();
-                    controllerOptions.IsInPrivateModeEnabled = true;
-                    await view.EnsureCoreWebView2Async(_env, controllerOptions);
-                }
-                catch (Exception exInPrivate)
-                {
-                    // Строгая изоляция: никогда не подменяем приватную вкладку обычным профилем —
-                    // иначе куки/история/сессия могли бы попасть в обычный профиль.
-                    App.Log("INPRIVATE UNAVAILABLE: " + exInPrivate.Message);
-                    tab.IsClosed = true;
-                    try { _tabs.Remove(tab); } catch { }
-                    try { DetachTabVisual(tab); } catch { }
-                    try { OnTabClosedForGroups(tab); } catch { }
-                    try { DisposeTabView(view); } catch { }
-                    try { RefreshTabStripOrder(); } catch { }
-                    if (ReferenceEquals(_activeTab, tab)) _activeTab = null;
-                    var fallback = _tabs.FirstOrDefault(t => !t.IsClosed);
-                    if (fallback != null)
-                    {
-                        SetActiveTab(fallback, false);
-                        ShowPageToast(fallback, "Приватный режим недоступен");
-                    }
-                    else if (!_switchingWorkspace && !_isClosing)
-                    {
-                        var nt = await CreateTabAsync(NewTabUrl(), activate: true);
-                        if (nt != null) ShowPageToast(nt, "Приватный режим недоступен");
-                    }
-                    UpdateWindowTitle();
-                    return null;
-                }
-            }
-            else
-            {
-                await view.EnsureCoreWebView2Async(_env);
-            }
-        }
-        catch (Exception ex)
-        {
-            if (!tab.IsClosed)
-            {
-                App.Log("ENSURE WEBVIEW2 ERROR: " + ex);
-                tab.Title = "WebView2 недоступен";
-                tab.TitleText.Text = tab.Title;
-                if (ReferenceEquals(tab, _activeTab))
-                    ShowFatal("Не удалось создать WebView2 для вкладки.\nПроверьте установленный Microsoft Edge WebView2 Runtime.");
-            }
-            return null;
+            // Фоновая вкладка: контрол и визуальная вкладка уже готовы, а CoreWebView2
+            // (процесс рендерера, сеть, скрипты) создаётся при первом открытии вкладки.
+            return tab;
         }
 
-        if (tab.IsClosed || _isClosing)
-        {
-            try { DisposeTabView(view); } catch { }
-            return null;
-        }
-
-        tab.CoreReady = true;
-        try { view.ZoomFactorChanged += (_, _) => SafeWebViewEvent(tab, "ZoomFactorChanged", () => OnTabZoomFactorChanged(tab)); } catch { }
-        try
-        {
-            await ConfigureCoreAsync(tab, view.CoreWebView2);
-        }
-        catch (Exception ex)
-        {
-            App.Log("CONFIGURE CORE ERROR: " + ex);
-        }
-        if (tab.IsClosed || _isClosing) return null;
-
-        NavigateTab(tab, url);
-        return tab;
+        var ok = await EnsureTabInitializedAsync(tab);
+        return ok ? tab : null;
     }
 
     private async Task ConfigureCoreAsync(BrowserTab tab, CoreWebView2 core)
@@ -823,7 +771,22 @@ public partial class MainWindow : Window
 
     private void NavigateTab(BrowserTab tab, string url)
     {
-        if (tab.IsClosed || !tab.CoreReady) return;
+        if (tab.IsClosed) return;
+        if (!tab.CoreReady)
+        {
+            // Вкладка ещё не инициализирована (фоновая/ленивая): запоминаем адрес и
+            // запускаем создание CoreWebView2, если вкладка активна.
+            tab.Url = url;
+            tab.IsNewTab = IsNewTabUrl(url);
+            tab.IsInternal = AddressResolver.IsInternalUri(url);
+            tab.PendingUrl = url;
+            if (ReferenceEquals(tab, _activeTab))
+            {
+                _ = EnsureTabInitializedAsync(tab);
+                if (!_addressEditing) UpdateAddressFromTab();
+            }
+            return;
+        }
         try
         {
             tab.Url = url;
@@ -842,6 +805,7 @@ public partial class MainWindow : Window
     {
         if (tab.IsClosed) return;
         EnsureTabGroupExpanded(tab);
+        if (!tab.CoreReady && tab.InitTask == null) _ = EnsureTabInitializedAsync(tab);
         if (ReferenceEquals(_activeTab, tab))
         {
             UpdateTabsUi();
@@ -897,7 +861,12 @@ public partial class MainWindow : Window
         HideQrPopup();
         HideLinkPreview();
         HideTabPreview();
-        SetContentFullscreen(false);
+        // Полноэкранный элемент принадлежит конкретной вкладке: при переходе на вкладку
+        // без него выходим из полноэкранного режима, а если новая вкладка уже развёрнута
+        // каким-то плеером — остаёмся/входим в него без мигания панелями.
+        var nextFullscreen = false;
+        if (tab.CoreReady) { try { nextFullscreen = tab.Core.ContainsFullScreenElement; } catch { } }
+        SetContentFullscreen(nextFullscreen);
         _addressEditing = false;
         // Перерисовываем только две затронутые вкладки, а не все сразу — переключение плавнее.
         if (prev != null && !prev.IsClosed) UpdateTabVisual(prev);
@@ -929,10 +898,11 @@ public partial class MainWindow : Window
         if (on && IsSplitActive) ExitSplitScreen();
         _isContentFullscreen = on;
         ApplyContentFullscreenWindow(on);
-        TitleRow.Height = new GridLength(on ? 0 : 40);
-        ToolRow.Height = new GridLength(on ? 0 : 46);
+        TitleRow.Height = new GridLength(on ? 0 : _densityTitleRow);
+        ToolRow.Height = new GridLength(on ? 0 : _densityToolRow);
         ApplyBookmarksBarVisibility(false);
         ApplyVerticalTabs(false);
+        ApplySidebar(false);
         ApplyNotesLayout(false);
         WindowBorder.BorderThickness = (on || WindowState == WindowState.Maximized) ? new Thickness(0) : new Thickness(1);
         if (on)
@@ -1068,15 +1038,101 @@ public partial class MainWindow : Window
     /// помечается полноэкранным для панели задач и поднимается над ней; при выходе возвращается
     /// прежнее состояние окна.
     /// </summary>
+    /// <summary>Сохраняет состояние окна, его обычные границы и фокус перед входом в полноэкранный режим.</summary>
+    private void CaptureFullscreenRestoreState()
+    {
+        _preFullscreenState = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+        _preFullscreenTopmost = Topmost;
+        _preFullscreenBoundsValid = false;
+        try
+        {
+            if (_preFullscreenState == WindowState.Normal)
+            {
+                _preFullscreenBounds = new Rect(Left, Top, Width, Height);
+                _preFullscreenBoundsValid = true;
+            }
+            else
+            {
+                var rb = RestoreBounds;
+                if (!rb.IsEmpty && rb.Width > 0 && rb.Height > 0 &&
+                    !double.IsInfinity(rb.Width) && !double.IsInfinity(rb.Height))
+                {
+                    _preFullscreenBounds = rb;
+                    _preFullscreenBoundsValid = true;
+                }
+            }
+        }
+        catch { }
+        try
+        {
+            _preFullscreenFocus = Keyboard.FocusedElement is IInputElement el
+                ? new WeakReference<IInputElement>(el)
+                : null;
+        }
+        catch { _preFullscreenFocus = null; }
+    }
+
+    private void RestorePreFullscreenFocus()
+    {
+        var target = _preFullscreenFocus;
+        _preFullscreenFocus = null;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_isContentFullscreen) return;
+            try
+            {
+                if (target != null && target.TryGetTarget(out var el) &&
+                    el is UIElement u && u.IsVisible && u.IsEnabled)
+                {
+                    u.Focus();
+                    if (ReferenceEquals(u, AddressBox)) AddressBox.SelectAll();
+                    return;
+                }
+            }
+            catch { }
+            FocusActiveContent();
+        }), DispatcherPriority.Input);
+    }
+
+    /// <summary>
+    /// Повторно применяет полноэкранные границы после системных событий (смена монитора/DPI,
+    /// перезапуск проводника, перестановка z-order). Пока окно не активно (Alt+Tab, другой
+    /// диалог), Topmost и полноэкранная разметка панели задач не навязываются обратно.
+    /// </summary>
+    private void ReassertFullscreenWindow()
+    {
+        if (!_isContentFullscreen || _fsReasserting) return;
+        _fsReasserting = true;
+        try
+        {
+            // Полноэкранный режим всегда идёт в WindowState.Normal: под развёрнутым (WS_MAXIMIZE)
+            // окном Windows 11 удерживает панель задач поверх даже при Topmost и MarkFullscreenWindow.
+            if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+            ForceFullscreenBounds();
+            if (IsActive)
+            {
+                ApplyFullscreenZOrder(true);
+                ApplyTaskbarFullscreen(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log("FULLSCREEN REASSERT: " + ex.Message);
+        }
+        finally { _fsReasserting = false; }
+    }
+
     private void ApplyContentFullscreenWindow(bool entering)
     {
         if (QaOffscreen)
         {
-            // Изолированные автотесты не должны перекрывать экран пользователя.
+            // Изолированные автотесты не должны перекрывать экран пользователя и менять
+            // геометрию окна: проверяем ту же логику z-order/панели задач без захвата монитора.
             if (entering)
             {
-                _preFullscreenTopmost = Topmost;
-                Left = 2100; Top = 0; Width = 1920; Height = 1080;
+                CaptureFullscreenRestoreState();
+                _windowFullscreen = true;
+                App.Log($"FULLSCREEN enter qa=1 state={_preFullscreenState}");
                 ApplyFullscreenZOrder(true);
                 ApplyTaskbarFullscreen(true);
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -1086,9 +1142,12 @@ public partial class MainWindow : Window
             }
             else
             {
-                Left = 2100; Top = 20; Width = 1400; Height = 900;
+                _windowFullscreen = false;
                 ApplyFullscreenZOrder(_preFullscreenTopmost);
                 ApplyTaskbarFullscreen(false);
+                UpdateWindowStateUi();
+                App.Log($"FULLSCREEN exit qa=1 restore={_preFullscreenState} bounds={(int)Left},{(int)Top},{(int)Width}x{(int)Height}");
+                RestorePreFullscreenFocus();
             }
             return;
         }
@@ -1096,28 +1155,46 @@ public partial class MainWindow : Window
         {
             if (entering)
             {
-                _preFullscreenState = WindowState;
-                _preFullscreenTopmost = Topmost;
+                CaptureFullscreenRestoreState();
                 _windowFullscreen = true;
-                if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
-                WindowState = WindowState.Maximized;
+                // Windows 11 оставляет панель задач поверх развёрнутого (WS_MAXIMIZE) окна, даже если
+                // оно растянуто на весь монитор, помечено Topmost и MarkFullscreenWindow. Поэтому на
+                // время полноэкранного режима переводим окно в Normal (в т.ч. из Maximized/Minimized)
+                // и вручную занимаем им весь монитор.
+                if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+                ForceFullscreenBounds();
                 // Поднимаем окно над панелью задач и помечаем его полноэкранным для оболочки Windows.
                 ApplyFullscreenZOrder(true);
                 ApplyTaskbarFullscreen(true);
-                ForceFullscreenBounds();
-                // WPF может применить разворачивание асинхронно и сбросить z-order — подтверждаем после обработки диспетчера.
-                Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (_isContentFullscreen) { ForceFullscreenBounds(); ApplyFullscreenZOrder(true); ApplyTaskbarFullscreen(true); }
-                }), DispatcherPriority.ApplicationIdle);
+                App.Log($"FULLSCREEN enter state={_preFullscreenState} bounds={(int)Left},{(int)Top},{(int)Width}x{(int)Height}");
+                // WPF/оболочка могут применить смену состояния и z-order асинхронно — подтверждаем после обработки диспетчера.
+                Dispatcher.BeginInvoke(new Action(ReassertFullscreenWindow), DispatcherPriority.ApplicationIdle);
             }
             else
             {
                 _windowFullscreen = false;
-                if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
-                WindowState = _preFullscreenState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
-                ApplyFullscreenZOrder(_preFullscreenTopmost);
                 ApplyTaskbarFullscreen(false);
+                ApplyFullscreenZOrder(_preFullscreenTopmost);
+                // Возвращаем сохранённое состояние. Чтобы после разворачивания сохранились и прежние
+                // обычные границы (RestoreBounds), для Maximized сначала задаём их в состоянии Normal.
+                if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+                if (_preFullscreenBoundsValid)
+                {
+                    Left = _preFullscreenBounds.Left;
+                    Top = _preFullscreenBounds.Top;
+                    Width = _preFullscreenBounds.Width;
+                    Height = _preFullscreenBounds.Height;
+                }
+                if (_preFullscreenState == WindowState.Maximized)
+                {
+                    WindowState = WindowState.Maximized;
+                }
+                else
+                {
+                    WindowState = WindowState.Normal;
+                }
+                App.Log($"FULLSCREEN exit restore={_preFullscreenState} bounds={(int)Left},{(int)Top},{(int)Width}x{(int)Height} windowState={WindowState}");
+                RestorePreFullscreenFocus();
             }
             UpdateWindowStateUi();
         }
@@ -1438,6 +1515,7 @@ public partial class MainWindow : Window
         ApplyStoredZoomForTab(tab);
         ApplyStoredVideoSpeed(tab);
         PushGestureSettings(tab);
+        _ = ApplyReaderConfigAsync(tab);
         UpdateReadAloudUi();
         HandleVaultNavigationCompleted(tab, e.IsSuccess);
         _ = ApplyForceDarkAfterNavigationAsync(tab);
@@ -1642,6 +1720,16 @@ public partial class MainWindow : Window
                     HandleSettingsMessage(root, tab);
                     break;
 
+                case "resetSettings":
+                    if (!trustedInternal) break;
+                    HandleResetSettingsMessage(root);
+                    break;
+
+                case "readerPrefs":
+                    if (tab.ReaderActive && IsSamePageOrigin(tab, e.Source))
+                        HandleReaderPrefsMessage(root, tab);
+                    break;
+
                 case "shortcut":
                     if (root.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
                         HandleShortcut(actEl.GetString() ?? "");
@@ -1702,6 +1790,9 @@ public partial class MainWindow : Window
     {
         var changed = false;
         var oldVertical = _settings.VerticalTabs;
+        var oldTabPosition = _settings.TabPosition;
+        var oldDensity = _settings.Density;
+        var oldHidden = string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>());
         var oldNight = _settings.NightMode;
         var oldForceDark = _settings.ForceDarkPages;
         var oldBookmarksMode = _settings.BookmarksBarMode;
@@ -1710,6 +1801,11 @@ public partial class MainWindow : Window
         var oldBlockPings = _settings.BlockPings;
         var oldNetLimit = _settings.NetworkLimitKbps;
         var oldBatterySaver = _settings.BatterySaver;
+        var oldMemory = _settings.MemoryLimitMb;
+        var oldSidebar = SidebarSignature();
+        var oldReader = ReaderSignature();
+        var oldEngine = _settings.Engine;
+        var oldCustomEngines = JsonSerializer.Serialize(_settings.CustomSearchEngines);
         if (root.TryGetProperty("theme", out var th) && th.ValueKind == JsonValueKind.String)
         {
             var v = th.GetString();
@@ -1727,37 +1823,120 @@ public partial class MainWindow : Window
         if (root.TryGetProperty("anim", out var an) && (an.ValueKind == JsonValueKind.True || an.ValueKind == JsonValueKind.False))
         {
             var v = an.GetBoolean();
-            if (_settings.Anim != v) { _settings.Anim = v; changed = true; }
+            if (_settings.Anim != v) { _settings.Anim = v; _settings.NewTabAnimations = v; changed = true; }
+        }
+        if (root.TryGetProperty("density", out var den) && den.ValueKind == JsonValueKind.String)
+        {
+            var v = den.GetString();
+            if (v is "compact" or "normal" or "spacious" && _settings.Density != v) { _settings.Density = v; changed = true; }
+        }
+        if (root.TryGetProperty("hiddenToolbarButtons", out var hb) && hb.ValueKind == JsonValueKind.Array)
+        {
+            var next = ParseStringArray(root, "hiddenToolbarButtons");
+            var cur = _settings.HiddenToolbarButtons ?? new List<string>();
+            if (!next.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).SequenceEqual(cur.OrderBy(x => x, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase))
+            {
+                _settings.HiddenToolbarButtons = next;
+                changed = true;
+            }
+        }
+        var hasTabPositionProp = root.TryGetProperty("tabPosition", out var tpEl) && tpEl.ValueKind == JsonValueKind.String;
+        if (root.TryGetProperty("verticalTabs", out var vt) && (vt.ValueKind == JsonValueKind.True || vt.ValueKind == JsonValueKind.False))
+        {
+            var v = vt.GetBoolean();
+            var target = v ? "left" : "top";
+            if (!hasTabPositionProp && _settings.TabPosition != target) { _settings.TabPosition = target; _settings.VerticalTabs = v; changed = true; }
+        }
+        if (hasTabPositionProp)
+        {
+            var v = tpEl.GetString();
+            if (v is "top" or "left" or "right" && _settings.TabPosition != v)
+            {
+                _settings.TabPosition = v;
+                _settings.VerticalTabs = v != "top";
+                changed = true;
+            }
         }
         if (root.TryGetProperty("engine", out var en) && en.ValueKind == JsonValueKind.String)
         {
-            var v = en.GetString();
-            if (v is "yandex" or "google" or "ddg" && _settings.Engine != v) { _settings.Engine = v; changed = true; }
+            var v = (en.GetString() ?? "").Trim().ToLowerInvariant();
+            if (v.Length > 0 && v.Length <= 32 && _settings.Engine != v) { _settings.Engine = v; changed = true; }
         }
-        // Снег хранится в localStorage новой вкладки; сразу раздаём изменения остальным
-        // открытым новым вкладкам, чтобы настройки применялись без перезагрузки.
-        var snowParts = new List<string>();
-        if (root.TryGetProperty("snow", out var sn) && (sn.ValueKind == JsonValueKind.True || sn.ValueKind == JsonValueKind.False))
-            snowParts.Add("\"snow\":" + (sn.GetBoolean() ? "true" : "false"));
-        if (root.TryGetProperty("snowDrifts", out var sd) && (sd.ValueKind == JsonValueKind.True || sd.ValueKind == JsonValueKind.False))
-            snowParts.Add("\"snowDrifts\":" + (sd.GetBoolean() ? "true" : "false"));
-        if (root.TryGetProperty("snowPlow", out var sp) && (sp.ValueKind == JsonValueKind.True || sp.ValueKind == JsonValueKind.False))
-            snowParts.Add("\"snowPlow\":" + (sp.GetBoolean() ? "true" : "false"));
+        if (root.TryGetProperty("customSearchEngines", out var cse) && cse.ValueKind == JsonValueKind.Array)
+        {
+            var next = ParseSearchEngines(root, "customSearchEngines");
+            if (JsonSerializer.Serialize(next) != JsonSerializer.Serialize(_settings.CustomSearchEngines))
+            {
+                _settings.CustomSearchEngines = next;
+                changed = true;
+            }
+        }
+        // Снег и переключатели новой вкладки хранятся в единых настройках (и дублируются в localStorage для мгновенного старта).
+        bool ReadToggle(string name, bool current, out bool value)
+        {
+            value = current;
+            if (!root.TryGetProperty(name, out var el) || (el.ValueKind != JsonValueKind.True && el.ValueKind != JsonValueKind.False)) return false;
+            value = el.GetBoolean();
+            return value != current;
+        }
+        if (ReadToggle("newTabClock", _settings.NewTabClock, out var nbClock)) { _settings.NewTabClock = nbClock; changed = true; }
+        if (ReadToggle("newTabDate", _settings.NewTabDate, out var nbDate)) { _settings.NewTabDate = nbDate; changed = true; }
+        if (ReadToggle("newTabSearch", _settings.NewTabSearch, out var nbSearch)) { _settings.NewTabSearch = nbSearch; changed = true; }
+        if (ReadToggle("newTabTiles", _settings.NewTabTiles, out var nbTiles)) { _settings.NewTabTiles = nbTiles; changed = true; }
+        if (ReadToggle("newTabEye", _settings.NewTabEye, out var nbEye)) { _settings.NewTabEye = nbEye; changed = true; }
+        if (root.TryGetProperty("snow", out var sn0) && (sn0.ValueKind == JsonValueKind.True || sn0.ValueKind == JsonValueKind.False))
+        {
+            var v = sn0.GetBoolean();
+            if (_settings.NewTabSnow != v) { _settings.NewTabSnow = v; changed = true; }
+        }
+        if (ReadToggle("newTabSnow", _settings.NewTabSnow, out var nbSnow)) { _settings.NewTabSnow = nbSnow; changed = true; }
+        if (ReadToggle("snowDrifts", _settings.SnowDrifts, out var nbDrifts)) { _settings.SnowDrifts = nbDrifts; changed = true; }
+        if (ReadToggle("snowPlow", _settings.SnowPlow, out var nbPlow)) { _settings.SnowPlow = nbPlow; changed = true; }
         if (root.TryGetProperty("snowIntensity", out var si) && si.ValueKind == JsonValueKind.String)
         {
             var v = si.GetString();
-            if (v is "light" or "normal" or "heavy") snowParts.Add("\"snowIntensity\":\"" + v + "\"");
+            if (v is "light" or "normal" or "heavy" && _settings.SnowIntensity != v) { _settings.SnowIntensity = v; changed = true; }
         }
-        if (snowParts.Count > 0)
+        if (root.TryGetProperty("memoryLimitMb", out var ml) && ml.ValueKind == JsonValueKind.Number && ml.TryGetInt32(out var memMb))
         {
-            var snowJson = "{" + string.Join(",", snowParts) + "}";
-            foreach (var t in _tabs)
-            {
-                if (t.IsClosed || !t.CoreReady || !t.IsNewTab || ReferenceEquals(t, source)) continue;
-                _ = ExecuteScriptSafe(t, $"window.__astraApplySettings && window.__astraApplySettings({snowJson});");
-            }
+            memMb = Math.Clamp(memMb, 0, 131072);
+            if (_settings.MemoryLimitMb != memMb) { _settings.MemoryLimitMb = memMb; changed = true; }
         }
-        var userscriptsChanged = false;
+        if (root.TryGetProperty("sidebarOpen", out var so) && (so.ValueKind == JsonValueKind.True || so.ValueKind == JsonValueKind.False))
+        {
+            var v = so.GetBoolean();
+            if (_settings.SidebarOpen != v) { _settings.SidebarOpen = v; changed = true; }
+        }
+        if (root.TryGetProperty("sidebarMode", out var sm) && sm.ValueKind == JsonValueKind.String)
+        {
+            var v = sm.GetString();
+            if (v is "bookmarks" or "history" or "reading" && _settings.SidebarMode != v) { _settings.SidebarMode = v; changed = true; }
+        }
+        if (root.TryGetProperty("sidebarSide", out var ss) && ss.ValueKind == JsonValueKind.String)
+        {
+            var v = ss.GetString();
+            if (v is "left" or "right" && _settings.SidebarSide != v) { _settings.SidebarSide = v; changed = true; }
+        }
+        if (root.TryGetProperty("sidebarWidth", out var sw) && sw.ValueKind == JsonValueKind.Number && sw.TryGetDouble(out var swVal))
+        {
+            swVal = double.IsFinite(swVal) ? Math.Clamp(Math.Round(swVal), 220, 560) : 320;
+            if (Math.Abs(_settings.SidebarWidth - swVal) > 0.5) { _settings.SidebarWidth = swVal; changed = true; }
+        }
+        if (root.TryGetProperty("readerTheme", out var rt) && rt.ValueKind == JsonValueKind.String)
+        {
+            var v = rt.GetString();
+            if (v is "auto" or "light" or "dark" && _settings.ReaderTheme != v) { _settings.ReaderTheme = v; changed = true; }
+        }
+        if (root.TryGetProperty("readerFontSize", out var rfs) && rfs.ValueKind == JsonValueKind.Number && rfs.TryGetDouble(out var rfsVal))
+        {
+            rfsVal = double.IsFinite(rfsVal) ? Math.Clamp(Math.Round(rfsVal, 1), 14, 26) : 17;
+            if (Math.Abs(_settings.ReaderFontSize - rfsVal) > 0.05) { _settings.ReaderFontSize = rfsVal; changed = true; }
+        }
+        if (root.TryGetProperty("readerWidth", out var rw) && rw.ValueKind == JsonValueKind.Number && rw.TryGetInt32(out var rwVal))
+        {
+            rwVal = Math.Clamp(rwVal, 520, 1100);
+            if (_settings.ReaderWidth != rwVal) { _settings.ReaderWidth = rwVal; changed = true; }
+        }
         if (root.TryGetProperty("passwordAutofill", out var pa) && (pa.ValueKind == JsonValueKind.True || pa.ValueKind == JsonValueKind.False))
         {
             var v = pa.GetBoolean();
@@ -1768,6 +1947,7 @@ public partial class MainWindow : Window
             var v = ps.GetBoolean();
             if (_settings.PasswordSavePrompt != v) { _settings.PasswordSavePrompt = v; changed = true; }
         }
+        var userscriptsChanged = false;
         if (root.TryGetProperty("userscriptsEnabled", out var ue) && (ue.ValueKind == JsonValueKind.True || ue.ValueKind == JsonValueKind.False))
         {
             var v = ue.GetBoolean();
@@ -1783,11 +1963,6 @@ public partial class MainWindow : Window
         {
             var v = uc.GetBoolean();
             if (_settings.UserscriptCookies != v) { _settings.UserscriptCookies = v; changed = true; }
-        }
-        if (root.TryGetProperty("verticalTabs", out var vt) && (vt.ValueKind == JsonValueKind.True || vt.ValueKind == JsonValueKind.False))
-        {
-            var v = vt.GetBoolean();
-            if (_settings.VerticalTabs != v) { _settings.VerticalTabs = v; changed = true; }
         }
         if (root.TryGetProperty("nightMode", out var nm) && (nm.ValueKind == JsonValueKind.True || nm.ValueKind == JsonValueKind.False))
         {
@@ -1865,11 +2040,20 @@ public partial class MainWindow : Window
             if (_settings.ClearOnExitHistory != v) { _settings.ClearOnExitHistory = v; changed = true; }
         }
         if (!changed) return;
+
+        // Единая валидация: поисковые системы, скрытые кнопки, положение вкладок, снег и т. д.
+        SettingsStore.Sanitize(_settings);
         SettingsStore.Save(_settings);
+
         if (!_settings.TabPreviews || _settings.TabPreviews != oldTabPreviews) HideTabPreview();
         if (userscriptsChanged) _ = RefreshExtensionInjectionsAsync();
-        if (_settings.VerticalTabs != oldVertical) ApplyVerticalTabs(false);
+        if (_settings.Density != oldDensity) ApplyDensity();
+        if (string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>()) != oldHidden) ApplyToolbarVisibility();
+        if (_settings.TabPosition != oldTabPosition || _settings.VerticalTabs != oldVertical) ApplyVerticalTabs(false);
         if (_settings.BookmarksBarMode != oldBookmarksMode) ApplyBookmarksBarVisibility(false);
+        if (_settings.MemoryLimitMb != oldMemory) UpdateGxUi();
+        if (oldSidebar != SidebarSignature()) ApplySidebar(false);
+        if (oldReader != ReaderSignature()) _ = PushReaderConfigToAllTabsAsync();
         if (_settings.ForceDarkPages != oldForceDark)
         {
             foreach (var tab in _tabs.ToList())
@@ -1882,6 +2066,8 @@ public partial class MainWindow : Window
         }
         ApplyPrivacySideEffects(oldCookieBanner, oldBlockPings, oldNetLimit, oldBatterySaver);
         ApplyChromeTheme();
+        if (_settings.Engine != oldEngine || JsonSerializer.Serialize(_settings.CustomSearchEngines) != oldCustomEngines)
+            App.Log("SEARCH ENGINE set=" + _settings.Engine + " custom=" + _settings.CustomSearchEngines.Count);
         BroadcastSettingsToNewTabs();
     }
 
@@ -1994,40 +2180,39 @@ public partial class MainWindow : Window
             case "togglenotes":
                 ToggleNotesPanel();
                 break;
+            case "sidebar":
+                ToggleSidebar();
+                break;
+            case "reader":
+                if (_activeTab != null && !_activeTab.IsClosed && _activeTab.ReaderAvailable)
+                    _ = ExecuteScriptSafe(_activeTab, "window.__astraToggleReader && window.__astraToggleReader();");
+                else if (_activeTab != null && !_activeTab.IsClosed)
+                    ShowPageToast(_activeTab, "Режим чтения недоступен на этой странице");
+                break;
         }
     }
 
-    private string SettingsJson() => JsonSerializer.Serialize(new
-    {
-        theme = _settings.Theme,
-        accent = _settings.Accent,
-        anim = _settings.Anim,
-        engine = _settings.Engine,
-        verticalTabs = _settings.VerticalTabs,
-        nightMode = _settings.NightMode,
-        forceDark = _settings.ForceDarkPages,
-        autoSleepMinutes = _settings.AutoSleepMinutes,
-        bookmarksBarMode = _settings.BookmarksBarMode,
-        tabPreviews = _settings.TabPreviews,
-        httpsOnly = _settings.HttpsOnly,
-        privacySignals = _settings.PrivacySignals,
-        cookieBanner = _settings.CookieBannerHiding,
-        blockPings = _settings.BlockPings,
-        batterySaver = _settings.BatterySaver,
-        networkLimitKbps = _settings.NetworkLimitKbps,
-        clearOnExit = _settings.ClearOnExit,
-        clearOnExitSiteData = _settings.ClearOnExitSiteData,
-        clearOnExitCache = _settings.ClearOnExitCache,
-        clearOnExitHistory = _settings.ClearOnExitHistory
-    });
-
+    /// <summary>
+    /// Рассылка настроек newtab-страницам с коалесценцией: серия быстрых изменений
+    /// (ползунки, переключатели, сброс раздела) отправляет в каждую вкладку один
+    /// актуальный __astraApplySettings вместо очереди промежуточных IPC-вызовов.
+    /// </summary>
     private void BroadcastSettingsToNewTabs()
     {
-        var json = SettingsJson();
-        foreach (var tab in _tabs)
+        if (_settingsBroadcastQueued) return;
+        _settingsBroadcastQueued = true;
+        Dispatcher.BeginInvoke(new Action(FlushSettingsBroadcast), DispatcherPriority.Background);
+    }
+
+    private void FlushSettingsBroadcast()
+    {
+        _settingsBroadcastQueued = false;
+        if (_isClosing) return;
+        var script = $"window.__astraApplySettings && window.__astraApplySettings({SettingsJson()});";
+        foreach (var tab in _tabs.ToList())
         {
             if (tab.IsClosed || !tab.CoreReady || !tab.IsNewTab) continue;
-            _ = ExecuteScriptSafe(tab, $"window.__astraApplySettings && window.__astraApplySettings({json});");
+            _ = ExecuteScriptSafe(tab, script);
         }
     }
 
@@ -3532,6 +3717,14 @@ public partial class MainWindow : Window
 
     private void FocusAddressBar()
     {
+        if (_isContentFullscreen)
+        {
+            // В полноэкранном видео адресная строка скрыта: корректно выходим из
+            // полноэкранного режима (и просим страницу выйти из HTML5 fullscreen),
+            // затем фокусируем поле адреса.
+            RequestPageExitFullscreen();
+            SetContentFullscreen(false);
+        }
         AddressBox.Focus();
         AddressBox.SelectAll();
     }
@@ -3572,10 +3765,33 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Просит активную страницу выйти из HTML5 fullscreen (если она в нём).</summary>
+    private void RequestPageExitFullscreen()
+    {
+        var t = _activeTab;
+        if (t == null || t.IsClosed || !t.CoreReady) return;
+        try
+        {
+            if (t.Core.ContainsFullScreenElement)
+                _ = ExecuteScriptSafe(t, "document.fullscreenElement && document.exitFullscreen && document.exitFullscreen().catch(function(){});");
+        }
+        catch { }
+    }
+
     /// <summary>Полноэкранный режим окна (F11): скрывает панели и разворачивает окно на весь монитор.</summary>
     private void ToggleFullscreenMode()
     {
-        SetContentFullscreen(!_isContentFullscreen);
+        if (_isContentFullscreen)
+        {
+            // Если видео развёрнуто самой страницей — просим её выйти из fullscreen,
+            // чтобы плеер не остался растянутым под возвращённой панелью вкладок.
+            RequestPageExitFullscreen();
+            SetContentFullscreen(false);
+        }
+        else
+        {
+            SetContentFullscreen(true);
+        }
         App.Log("FULLSCREEN mode on=" + (_isContentFullscreen ? "1" : "0"));
     }
 
@@ -3653,7 +3869,7 @@ public partial class MainWindow : Window
             FocusActiveContent();
             return;
         }
-        var url = AddressResolver.Resolve(raw, _settings.Engine, NewTabUrl());
+        var url = AddressResolver.Resolve(raw, _settings.Engine, NewTabUrl(), _settings.CustomSearchEngines);
         _addressEditing = false;
         if (_activeTab != null && url != null)
         {

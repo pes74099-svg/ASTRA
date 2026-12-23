@@ -68,8 +68,9 @@ public partial class MainWindow
             if (WorkspaceNameText != null) WorkspaceNameText.Text = name;
             if (SidebarWorkspaceNameText != null) SidebarWorkspaceNameText.Text = name;
             if (MenuWorkspaceHint != null) MenuWorkspaceHint.Text = name;
-            if (WorkspaceBtn != null) WorkspaceBtn.ToolTip = $"Рабочие пространства · {name} (Ctrl+Shift+K)";
+            if (WorkspaceBtn != null) WorkspaceBtn.ToolTip = $"Рабочие пространства · {name}{(string.IsNullOrEmpty(ActiveWorkspace().ContainerId) ? "" : " · изолированный профиль")} (Ctrl+Shift+K)";
             if (SidebarWorkspaceBtn != null) SidebarWorkspaceBtn.ToolTip = $"Рабочие пространства · {name} (Ctrl+Shift+K)";
+            UpdateWorkspaceContainerUi();
         }
         catch { /* элементы могли ещё не создаться */ }
     }
@@ -464,12 +465,71 @@ public partial class MainWindow
         WorkspacePopup.IsOpen = true;
     }
 
+    // ───────────────────────────── изолированный профиль (контейнер) ─────────────────────────────
+    //
+    // Пространство может хранить cookies/кэш/входы в отдельном профиле WebView2.
+    // Пустой ContainerId = общий профиль (совместимость со старыми workspaces.json).
+    // Переключение применяется к вновь создаваемым вкладкам; после смены пространства
+    // все его вкладки пересоздаются в нужном окружении.
+
+    private void WorkspaceContainerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_switchingWorkspace || _workspaces.Count == 0) return;
+        var ws = ActiveWorkspace();
+        if (string.IsNullOrEmpty(ws.ContainerId))
+            ws.ContainerId = MakeContainerId(ws);
+        else
+            ws.ContainerId = "";
+        WorkspacesStore.Save(_workspaces);
+        UpdateWorkspaceContainerUi();
+        RenderWorkspaceList();
+        App.Log("WORKSPACE CONTAINER id=" + ws.Id + " container=" + (ws.ContainerId.Length > 0 ? ws.ContainerId : "default"));
+        var t = _activeTab;
+        if (t != null && !t.IsClosed)
+        {
+            ShowPageToast(t, ws.ContainerId.Length > 0
+                ? "Изолированный профиль включён — новые вкладки откроются в отдельном контейнере"
+                : "Изолированный профиль выключен — новые вкладки используют общий профиль");
+        }
+    }
+
+    private static string MakeContainerId(WorkspaceEntry ws)
+    {
+        var raw = (ws.Id ?? "").Trim().ToLowerInvariant();
+        var sb = new System.Text.StringBuilder("ws-");
+        uint h = 2166136261;
+        foreach (var ch in raw)
+        {
+            h ^= ch;
+            h *= 16777619;
+            if (sb.Length < 16 && ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))) sb.Append(ch);
+        }
+        sb.Append('-');
+        sb.Append(h.ToString("x8"));
+        var id = sb.ToString();
+        return id.Length > 24 ? id[..24] : id;
+    }
+
+    private void UpdateWorkspaceContainerUi()
+    {
+        try
+        {
+            if (WorkspaceContainerBtn == null) return;
+            var ws = _workspaces.Count > 0 ? ActiveWorkspace() : null;
+            var on = ws != null && !string.IsNullOrEmpty(ws.ContainerId);
+            if (WorkspaceContainerCheck != null) WorkspaceContainerCheck.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (WorkspaceContainerSub != null) WorkspaceContainerSub.Text = on ? "Включён · отдельные cookies и входы" : "Общий профиль браузера";
+        }
+        catch { }
+    }
+
     private void RenderWorkspacePopup()
     {
         if (WorkspaceListPanel == null) return;
         if (WorkspaceNameBox != null && !WorkspaceNameBox.IsKeyboardFocusWithin)
             WorkspaceNameBox.Text = ActiveWorkspace().Name;
         RenderWorkspaceList();
+        UpdateWorkspaceContainerUi();
         UpdateWorkspaceCreateState();
     }
 
@@ -565,7 +625,8 @@ public partial class MainWindow
 
         var count = new TextBlock
         {
-            Text = ws.Urls.Count == 0 ? "пусто" : $"{ws.Urls.Count} {WorkspaceTabsWord(ws.Urls.Count)}",
+            Text = (string.IsNullOrEmpty(ws.ContainerId) ? "" : "◈ ") +
+                   (ws.Urls.Count == 0 ? "пусто" : $"{ws.Urls.Count} {WorkspaceTabsWord(ws.Urls.Count)}"),
             FontSize = 10.5,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(8, 0, 2, 0)

@@ -58,7 +58,8 @@ public partial class MainWindow
             DisarmNotesClear();
         };
 
-        LoadNotesFromDisk();
+        // Панель заметок инициализируется лениво: читаем notes.txt только когда панель
+        // действительно открыта (ApplyNotesLayout ниже), а не при каждом старте.
         ApplyNotesLayout(false);
         UpdateGxUi();
     }
@@ -525,6 +526,7 @@ public partial class MainWindow
         if (save) SettingsStore.Save(_settings);
         if (NotesColumn == null || NotesPanel == null) return;
         var show = _settings.NotesOpen && !_isContentFullscreen;
+        if (show && !_notesLoaded) LoadNotesFromDisk();
         NotesColumn.Width = new GridLength(show ? NotesPanelWidth : 0);
         NotesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (MenuNotesCheck != null)

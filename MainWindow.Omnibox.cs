@@ -273,8 +273,8 @@ public partial class MainWindow
         }
 
         string? resolved = null;
-        try { resolved = AddressResolver.Resolve(raw, _settings.Engine, NewTabUrl()); } catch { }
-        var searchUrl = SearchEngines.SearchUrl(_settings.Engine, raw);
+        try { resolved = AddressResolver.Resolve(raw, _settings.Engine, NewTabUrl(), _settings.CustomSearchEngines); } catch { }
+        var searchUrl = SearchEngines.SearchUrl(_settings.Engine, raw, _settings.CustomSearchEngines);
         var isSearch = resolved != null && string.Equals(resolved, searchUrl, StringComparison.OrdinalIgnoreCase);
 
         if (resolved != null && !isSearch)

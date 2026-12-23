@@ -21,11 +21,19 @@ public partial class AboutWindow : Window
         }
         catch { }
 
+        var version = "1.2.4";
+        try
+        {
+            var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            if (v != null) version = $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
+        }
+        catch { }
+        VersionText.Text = "ASTRA " + version;
         var profile = Astra.Services.SettingsStore.IsPortable
             ? "Профиль: портативный (ASTRA-Data рядом с ASTRA.exe)"
             : "Профиль: %APPDATA%\\ASTRA";
         DetailsText.Text =
-            "Версия 1.2 · C# / .NET 8 · WPF · WebView2\n" +
+            $"Версия {version} · C# / .NET 8 · WPF · WebView2\n" +
             $"WebView2 Runtime: {runtime}\n" +
             profile + "\n" +
             "Звёздное поле и ASCII-глаз работают локально, без внешних библиотек и CDN.";

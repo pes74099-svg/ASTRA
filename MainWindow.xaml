@@ -1,6 +1,7 @@
 <Window x:Class="Astra.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         Title="ASTRA" Width="1360" Height="860" MinWidth="900" MinHeight="560"
         WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="CanResize"
         Background="{DynamicResource ChromeBg}" Foreground="{DynamicResource TextBrush}"
@@ -11,6 +12,8 @@
   </WindowChrome.WindowChrome>
 
   <Window.Resources>
+    <sys:Double x:Key="DensityMenuItemHeight">34</sys:Double>
+    <sys:Double x:Key="DensityIconSize">32</sys:Double>
     <!-- Кисти (перекрашиваются из ApplyChromeTheme) -->
     <SolidColorBrush x:Key="ChromeBg" Color="#10100e"/>
     <SolidColorBrush x:Key="ChromeBorder" Color="#24221e"/>
@@ -118,8 +121,8 @@
 
     <!-- Кнопка-иконка 32×32 -->
     <Style x:Key="IconButtonStyle" TargetType="Button">
-      <Setter Property="Width" Value="32"/>
-      <Setter Property="Height" Value="32"/>
+      <Setter Property="Width" Value="{DynamicResource DensityIconSize}"/>
+      <Setter Property="Height" Value="{DynamicResource DensityIconSize}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -282,7 +285,7 @@
 
     <!-- Пункт меню -->
     <Style x:Key="MenuItemStyle" TargetType="Button">
-      <Setter Property="Height" Value="34"/>
+      <Setter Property="Height" Value="{DynamicResource DensityMenuItemHeight}"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -414,6 +417,7 @@
       <Grid.ColumnDefinitions>
         <ColumnDefinition x:Name="SidebarColumn" Width="0"/>
         <ColumnDefinition Width="*"/>
+        <ColumnDefinition x:Name="RightSidebarColumn" Width="0"/>
       </Grid.ColumnDefinitions>
 
       <!-- ───────── Боковая панель вкладок (вертикальные вкладки) ───────── -->
@@ -755,15 +759,63 @@
         </ScrollViewer>
       </Border>
 
-      <!-- ───────── Содержимое активной вкладки + «Мой поток» ───────── -->
+      <!-- ───────── Содержимое активной вкладки + панель Firefox + «Мой поток» ───────── -->
       <Grid Grid.Row="3">
         <Grid.ColumnDefinitions>
+          <ColumnDefinition x:Name="SidebarLeftColumn" Width="0"/>
           <ColumnDefinition Width="*"/>
+          <ColumnDefinition x:Name="SidebarRightColumn" Width="0"/>
           <ColumnDefinition x:Name="NotesColumn" Width="0"/>
         </Grid.ColumnDefinitions>
 
+        <!-- Боковая панель Firefox: закладки / история / список для чтения -->
+        <Border x:Name="FirefoxSidebar" Grid.Column="0" Background="{DynamicResource PanelBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,1,0" Visibility="Collapsed">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="40"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="1"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Grid.Row="0" Margin="12,0,6,0">
+              <TextBlock x:Name="SidebarPanelTitle" Text="БОКОВАЯ ПАНЕЛЬ" FontSize="10.5" FontWeight="SemiBold"
+                         Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource AddrIconButtonStyle}" Width="26" Height="26" ToolTip="Переключить сторону панели" Click="SidebarSideBtn_Click">
+                  <TextBlock Text="⇄" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                </Button>
+                <Button Style="{StaticResource AddrIconButtonStyle}" Width="26" Height="26" ToolTip="Уже" Click="SidebarNarrowBtn_Click">
+                  <TextBlock Text="−" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                </Button>
+                <Button Style="{StaticResource AddrIconButtonStyle}" Width="26" Height="26" ToolTip="Шире" Click="SidebarWideBtn_Click">
+                  <TextBlock Text="+" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                </Button>
+                <Button Style="{StaticResource AddrIconButtonStyle}" Width="26" Height="26" ToolTip="Закрыть боковую панель (Ctrl+B)" Click="SidebarCloseBtn_Click">
+                  <TextBlock Text="×" FontSize="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                </Button>
+              </StackPanel>
+            </Grid>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="8,0,8,8">
+              <Button x:Name="SidebarBookmarksBtn" Style="{StaticResource MenuItemStyle}" Height="28" Padding="9,0" Click="SidebarModeBtn_Click" Tag="bookmarks">
+                <TextBlock Text="Закладки" FontSize="11.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              </Button>
+              <Button x:Name="SidebarHistoryBtn" Style="{StaticResource MenuItemStyle}" Height="28" Padding="9,0" Click="SidebarModeBtn_Click" Tag="history">
+                <TextBlock Text="История" FontSize="11.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              </Button>
+              <Button x:Name="SidebarReadingBtn" Style="{StaticResource MenuItemStyle}" Height="28" Padding="9,0" Click="SidebarModeBtn_Click" Tag="reading">
+                <TextBlock Text="Чтение" FontSize="11.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+              </Button>
+            </StackPanel>
+            <Border Grid.Row="2" Background="{DynamicResource ChromeBorder}"/>
+            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="6,4,6,10">
+              <StackPanel x:Name="SidebarItemsPanel"/>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+
         <!-- Область страниц: обычно одна колонка, в разделённом экране — две -->
-        <Grid Grid.Column="0" x:Name="ContentHost" Background="{DynamicResource ContentBg}" ClipToBounds="True">
+        <Grid Grid.Column="1" x:Name="ContentHost" Background="{DynamicResource ContentBg}" ClipToBounds="True">
           <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SplitLeftColumn" Width="*"/>
             <ColumnDefinition x:Name="SplitDividerColumn" Width="0"/>
@@ -777,7 +829,7 @@
         </Grid>
 
         <!-- Боковая панель заметок «Мой поток» -->
-        <Border Grid.Column="1" x:Name="NotesPanel" Background="{DynamicResource PanelBg}"
+        <Border Grid.Column="3" x:Name="NotesPanel" Background="{DynamicResource PanelBg}"
                 BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1,0,0,0" Visibility="Collapsed">
           <Grid>
             <Grid.RowDefinitions>
@@ -991,6 +1043,22 @@
                 <TextBlock x:Name="MenuReadingHint" Grid.Column="2" Text="пусто" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
+            <Button x:Name="MenuSidebarBtn" Style="{StaticResource MenuItemStyle}" Click="MenuSidebar_Click" ToolTip="Ctrl+B — боковая панель: закладки, история, список для чтения">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="MenuSidebarCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <TextBlock Grid.Column="1" Text="Боковая панель" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="Ctrl+B" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
+            <Button Style="{StaticResource MenuItemStyle}" Click="MenuReader_Click" ToolTip="Ctrl+Alt+R — режим чтения: тема, размер текста и ширина страницы">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="▤" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="Режим чтения" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="MenuReaderHint" Grid.Column="2" Text="Ctrl+Alt+R" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              </Grid>
+            </Button>
             <Button Style="{StaticResource MenuItemStyle}" Click="MenuResources_Click">
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1121,7 +1189,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="✦" FontSize="11" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
                 <TextBlock Grid.Column="1" Text="О браузере ASTRA" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="1.2" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="1.2.4" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
@@ -1485,6 +1553,18 @@
               <TextBox x:Name="WorkspaceNameBox" Style="{StaticResource AddressBoxStyle}" Margin="10,0" MaxLength="36"
                        KeyDown="WorkspaceNameBox_KeyDown" LostKeyboardFocus="WorkspaceNameBox_LostKeyboardFocus"/>
             </Border>
+            <Button x:Name="WorkspaceContainerBtn" Style="{StaticResource MenuItemStyle}" Height="44" Margin="0,0,0,8" Click="WorkspaceContainerBtn_Click"
+                    ToolTip="Хранить cookies, кэш и входы этого пространства в отдельном профиле WebView2. Действует для новых вкладок; после включения существующие вкладки остаются в прежнем профиле.">
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="WorkspaceContainerCheck" Grid.Column="0" Text="✓" FontSize="12" Visibility="Collapsed"
+                           Foreground="{DynamicResource AccentInkBrush}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Text="Изолированный профиль" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                  <TextBlock x:Name="WorkspaceContainerSub" Text="Общий профиль браузера" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+              </Grid>
+            </Button>
             <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="4,0,4,4"/>
             <ScrollViewer MaxHeight="252" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel x:Name="WorkspaceListPanel"/>

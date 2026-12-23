@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Новая вкладка — ASTRA</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --ease: cubic-bezier(.2,.8,.2,1);
@@ -565,34 +566,53 @@
   }
   .drawer.open { transform: translateX(0); visibility: visible; transition: transform 280ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
   .drawer-content { flex: 1; min-height: 0; display: flex; }
-  .set-nav {
-    width: 196px;
-    flex: none;
-    padding: 12px 10px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    border-right: 1px solid var(--line);
-    overflow-y: auto;
-  }
-  .set-nav button {
-    width: 100%;
-    height: 34px;
-    padding: 0 11px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--text-2);
-    font-size: 12.5px;
-    font-weight: 500;
-    text-align: left;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
-  }
-  .set-nav button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
-  .set-nav button.active { background: color-mix(in srgb, var(--accent-ink) 14%, transparent); color: var(--text); }
+  .drawer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  .drawer-search { position: relative; padding: 12px 22px 10px; border-bottom: 1px solid var(--line); flex: none; }
+  .drawer-search input { width: 100%; height: 36px; padding: 0 34px 0 34px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 12.5px; outline: none; -webkit-user-select: text; user-select: text; transition: border-color var(--fast) var(--ease); }
+  .drawer-search input:focus { border-color: var(--accent-ink); }
+  .drawer-search input::placeholder { color: var(--faint); }
+  .drawer-search input::-webkit-search-cancel-button { display: none; }
+  .drawer-search > svg { position: absolute; left: 35px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
+  .drawer-search .search-clear { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; display: none; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .drawer-search .search-clear.show { display: grid; }
+  .drawer-search .search-clear:hover { color: var(--text); background: var(--surface-2); }
+  .drawer-search .search-clear svg { width: 12px; height: 12px; }
+  .set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 1px; }
+  .set-reset { flex: none; font-size: 11px; }
+  .search-empty { display: none; padding: 28px 6px; text-align: center; color: var(--muted); font-size: 12.5px; }
+  .search-empty.show { display: block; }
+  .set-group.hidden, .opt.hidden { display: none; }
+  .btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .check-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 12px; text-align: left; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .check-chip:hover { color: var(--text); border-color: var(--control-border-hover); }
+  .check-chip .chip-box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; color: transparent; font-size: 10px; line-height: 1; }
+  .check-chip:not(.off) .chip-box { background: var(--accent-ink); border-color: var(--accent-ink); color: #1f1810; }
+  .check-chip.off { opacity: .72; }
+  .check-chip:focus-visible, .engine-row .eng-act:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+  .engine-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .engine-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+  .engine-row .eng-info { flex: 1; min-width: 0; }
+  .engine-row .eng-name { display: block; font-size: 12.5px; color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .engine-row .eng-url { display: block; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .engine-row .eng-tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .engine-row .eng-tag.default { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent-ink) 50%, var(--line)); }
+  .engine-row .eng-act { height: 26px; padding: 0 8px; font-size: 11px; border-radius: 7px; border: 1px solid var(--control-border); background: var(--surface); color: var(--text-2); cursor: pointer; transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+  .engine-row .eng-act:hover { color: var(--text); border-color: var(--control-border-hover); }
+  .engine-row .eng-act.danger:hover { color: var(--danger); border-color: var(--danger); }
+  .engine-form { display: grid; gap: 8px; padding: 10px; margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  .engine-form[hidden] { display: none; }
+  .engine-form input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12.5px; outline: none; -webkit-user-select: text; user-select: text; }
+  .engine-form input:focus { border-color: var(--accent-ink); }
+  .engine-form .form-actions { display: flex; justify-content: flex-end; gap: 6px; }
+  .engine-form .btn { height: 30px; padding: 0 12px; font-size: 12px; }
+  .range-row { display: flex; align-items: center; gap: 10px; }
+  .range-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent-ink); }
+  .drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 22px 13px; border-top: 1px solid var(--line); font-size: 10.5px; letter-spacing: .05em; color: var(--faint); }
+  .drawer-toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 10px); z-index: 40; padding: 8px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease), transform 180ms var(--ease); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+  .drawer-toast.show { opacity: 1; transform: translate(-50%, 0); }
   @media (max-width: 720px) {
-    .drawer { width: min(430px, 100vw); }
-    .set-nav { display: none; }
+    .drawer { width: min(460px, 100vw); }
+    .btn-grid { grid-template-columns: 1fr; }
   }
   .drawer-head {
     display: flex;
@@ -720,7 +740,6 @@
   .switch[aria-checked="true"] span { transform: translateX(16px); background: var(--accent-ink); }
   .link-btn { padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; transition: color var(--fast) var(--ease); }
   .link-btn:hover { color: var(--text); }
-  .drawer-foot { padding: 13px 22px 16px; border-top: 1px solid var(--line); font-size: 10.5px; letter-spacing: .05em; color: var(--faint); }
 
   /* ───────────── диалог ярлыка ───────────── */
   .modal-scrim {
@@ -950,251 +969,418 @@
     </button>
   </header>
   <div class="drawer-content">
-  <nav class="set-nav" id="setNav" aria-label="Разделы настроек">
-    <button type="button" data-target="setLook">Оформление</button>
-    <button type="button" data-target="setSearch">Поиск</button>
-    <button type="button" data-target="setSnow">Снег и эффекты</button>
-    <button type="button" data-target="setBrowser">Браузер</button>
-    <button type="button" data-target="setPrivacy">Защита и сеть</button>
-    <button type="button" data-target="setClearExit">Очистка при выходе</button>
-    <button type="button" data-target="setTiles">Ярлыки</button>
-  </nav>
-  <div class="drawer-body">
-    <section class="set-group" aria-labelledby="setLook">
-      <div class="set-title" id="setLook">Оформление</div>
-      <div class="opt">
-        <span class="opt-label" id="themeLabel">Тема</span>
-        <div class="seg" id="themeSeg" role="group" aria-labelledby="themeLabel">
-          <button type="button" data-theme="dark">Графит</button>
-          <button type="button" data-theme="light">Светлая</button>
-          <button type="button" data-theme="amoled">AMOLED</button>
-        </div>
+    <div class="drawer-main">
+      <div class="drawer-search">
+        <svg aria-hidden="true"><use href="#g-search"/></svg>
+        <input id="settingsSearch" type="search" placeholder="Поиск по настройкам…" aria-label="Поиск по настройкам" autocomplete="off" spellcheck="false">
+        <button class="search-clear" id="settingsSearchClear" type="button" aria-label="Очистить поиск"><svg aria-hidden="true"><use href="#g-close"/></svg></button>
       </div>
-      <div class="opt">
-        <div class="opt-head">
-          <span class="opt-label" id="accentLabel">Акцент</span>
-          <span class="opt-value" id="accentValue">Латунь</span>
-        </div>
-        <div class="swatches" id="accentSeg" role="group" aria-labelledby="accentLabel">
-          <button type="button" class="swatch" data-accent="#c7a76b" style="--sw:#c7a76b" aria-label="Латунь" title="Латунь"></button>
-          <button type="button" class="swatch" data-accent="#ded6c6" style="--sw:#ded6c6" aria-label="Кость" title="Кость"></button>
-          <button type="button" class="swatch" data-accent="#c58f72" style="--sw:#c58f72" aria-label="Терракота" title="Терракота"></button>
-          <button type="button" class="swatch" data-accent="#93a891" style="--sw:#93a891" aria-label="Шалфей" title="Шалфей"></button>
-          <button type="button" class="swatch" data-accent="#6f9b9b" style="--sw:#6f9b9b" aria-label="Волна" title="Волна"></button>
-          <button type="button" class="swatch" data-accent="#7f97b3" style="--sw:#7f97b3" aria-label="Сталь" title="Сталь"></button>
-          <button type="button" class="swatch" data-accent="#9189b0" style="--sw:#9189b0" aria-label="Лаванда" title="Лаванда"></button>
-          <button type="button" class="swatch" data-accent="#b3838b" style="--sw:#b3838b" aria-label="Роза" title="Роза"></button>
-          <button type="button" class="swatch" data-accent="#a29c66" style="--sw:#a29c66" aria-label="Олива" title="Олива"></button>
-          <button type="button" class="swatch" data-accent="#96718f" style="--sw:#96718f" aria-label="Слива" title="Слива"></button>
-        </div>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Плавные переходы</span>
-          <small>Появление блоков и лёгкие анимации интерфейса</small>
-        </div>
-        <button class="switch" id="animToggle" type="button" role="switch" aria-checked="true" aria-label="Плавные переходы"><span></span></button>
-      </div>
-    </section>
+      <div class="drawer-body" id="settingsBody">
 
-    <section class="set-group" aria-labelledby="setSearch">
-      <div class="set-title" id="setSearch">Поиск</div>
-      <div class="opt">
-        <span class="opt-label" id="engineLabelOpt">Поиск по умолчанию</span>
-        <div class="seg" id="engineSeg" role="group" aria-labelledby="engineLabelOpt">
-          <button type="button" data-engine="yandex">Яндекс</button>
-          <button type="button" data-engine="google">Google</button>
-          <button type="button" data-engine="ddg">DuckDuckGo</button>
-        </div>
-      </div>
-      <div class="opt">
-        <span class="opt-label">Быстрые команды «!»</span>
-        <small>Начните запрос с кода сайта в адресной строке или быстрых командах: <code>!w</code> Википедия, <code>!gh</code> GitHub, <code>!yt</code> YouTube, <code>!kp</code> Кинопоиск, <code>!ozon</code> Ozon.</small>
-      </div>
-    </section>
+        <section class="set-group" data-section="appearance" aria-labelledby="setAppearance">
+          <div class="set-head">
+            <div class="set-title" id="setAppearance">Внешний вид</div>
+            <button class="link-btn set-reset" type="button" data-reset="appearance">Сбросить раздел</button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="themeLabel">Тема</span>
+            <div class="seg" id="themeSeg" role="group" aria-labelledby="themeLabel">
+              <button type="button" data-theme="dark">Графит</button>
+              <button type="button" data-theme="light">Светлая</button>
+              <button type="button" data-theme="amoled">AMOLED</button>
+            </div>
+          </div>
+          <div class="opt">
+            <div class="opt-head">
+              <span class="opt-label" id="accentLabel">Акцент</span>
+              <span class="opt-value" id="accentValue">Латунь</span>
+            </div>
+            <div class="swatches" id="accentSeg" role="group" aria-labelledby="accentLabel">
+              <button type="button" class="swatch" data-accent="#c7a76b" style="--sw:#c7a76b" aria-label="Латунь" title="Латунь"></button>
+              <button type="button" class="swatch" data-accent="#ded6c6" style="--sw:#ded6c6" aria-label="Кость" title="Кость"></button>
+              <button type="button" class="swatch" data-accent="#c58f72" style="--sw:#c58f72" aria-label="Терракота" title="Терракота"></button>
+              <button type="button" class="swatch" data-accent="#93a891" style="--sw:#93a891" aria-label="Шалфей" title="Шалфей"></button>
+              <button type="button" class="swatch" data-accent="#6f9b9b" style="--sw:#6f9b9b" aria-label="Волна" title="Волна"></button>
+              <button type="button" class="swatch" data-accent="#7f97b3" style="--sw:#7f97b3" aria-label="Сталь" title="Сталь"></button>
+              <button type="button" class="swatch" data-accent="#9189b0" style="--sw:#9189b0" aria-label="Лаванда" title="Лаванда"></button>
+              <button type="button" class="swatch" data-accent="#b3838b" style="--sw:#b3838b" aria-label="Роза" title="Роза"></button>
+              <button type="button" class="swatch" data-accent="#a29c66" style="--sw:#a29c66" aria-label="Олива" title="Олива"></button>
+              <button type="button" class="swatch" data-accent="#96718f" style="--sw:#96718f" aria-label="Слива" title="Слива"></button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="densityLabel">Плотность интерфейса</span>
+            <div class="seg" id="densitySeg" role="group" aria-labelledby="densityLabel">
+              <button type="button" data-density="compact">Компактная</button>
+              <button type="button" data-density="normal">Обычная</button>
+              <button type="button" data-density="spacious">Просторная</button>
+            </div>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Плавные переходы</span>
+              <small>Появление блоков и лёгкие анимации интерфейса</small>
+            </div>
+            <button class="switch" id="animToggle" type="button" role="switch" aria-checked="true" aria-label="Плавные переходы"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Ночной фильтр</span>
+              <small>Тёплый оттенок страниц вечером — мягкий ночной фильтр</small>
+            </div>
+            <button class="switch" id="nightModeToggle" type="button" role="switch" aria-checked="false" aria-label="Ночной фильтр"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Тёмная тема для сайтов</span>
+              <small>Перекрашивает светлые страницы в тёмные для комфортного чтения</small>
+            </div>
+            <button class="switch" id="forceDarkToggle" type="button" role="switch" aria-checked="false" aria-label="Тёмная тема для сайтов"><span></span></button>
+          </div>
+        </section>
 
-    <section class="set-group" aria-labelledby="setSnow">
-      <div class="set-title" id="setSnow">Снег и эффекты</div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Снег на новой вкладке</span>
-          <small>Лёгкие частицы, реагируют на курсор</small>
-        </div>
-        <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="true" aria-label="Снег на новой вкладке"><span></span></button>
-      </div>
-      <div class="opt opt-row" id="snowDriftsRow">
-        <div>
-          <span class="opt-label">Сугробы</span>
-          <small>Снег постепенно собирается в сугробы у нижнего края и так же незаметно тает</small>
-        </div>
-        <button class="switch" id="snowDriftsToggle" type="button" role="switch" aria-checked="false" aria-label="Сугробы"><span></span></button>
-      </div>
-      <div class="opt opt-row" id="snowPlowRow">
-        <div>
-          <span class="opt-label">Снегоуборочная машина</span>
-          <small>Иногда проезжает и убирает сугробы. По умолчанию выключена</small>
-        </div>
-        <button class="switch" id="snowPlowToggle" type="button" role="switch" aria-checked="false" aria-label="Снегоуборочная машина"><span></span></button>
-      </div>
-      <div class="opt">
-        <span class="opt-label" id="snowIntensityLabel">Интенсивность снега</span>
-        <div class="seg" id="snowIntensitySeg" role="group" aria-labelledby="snowIntensityLabel">
-          <button type="button" data-snow="light">Мало</button>
-          <button type="button" data-snow="normal">Обычно</button>
-          <button type="button" data-snow="heavy">Много</button>
-        </div>
-      </div>
-    </section>
+        <section class="set-group" data-section="toolbar" aria-labelledby="setToolbar">
+          <div class="set-head">
+            <div class="set-title" id="setToolbar">Панель и вкладки</div>
+            <button class="link-btn set-reset" type="button" data-reset="toolbar">Сбросить раздел</button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="tabPositionLabel">Положение вкладок</span>
+            <div class="seg" id="tabPositionSeg" role="group" aria-labelledby="tabPositionLabel">
+              <button type="button" data-pos="top">Сверху</button>
+              <button type="button" data-pos="left">Слева</button>
+              <button type="button" data-pos="right">Справа</button>
+            </div>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Карточка вкладки при наведении</span>
+              <small>Заголовок, адрес, группа и статусы при наведении на вкладку</small>
+            </div>
+            <button class="switch" id="tabPreviewsToggle" type="button" role="switch" aria-checked="true" aria-label="Карточка вкладки при наведении"><span></span></button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="bookmarksLabelOpt">Панель закладок</span>
+            <div class="seg" id="bookmarksSeg" role="group" aria-labelledby="bookmarksLabelOpt">
+              <button type="button" data-bm="newtab">На новой</button>
+              <button type="button" data-bm="always">Всегда</button>
+              <button type="button" data-bm="never">Никогда</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="sleepLabelOpt">Автосон фоновых вкладок</span>
+            <div class="seg" id="sleepSeg" role="group" aria-labelledby="sleepLabelOpt">
+              <button type="button" data-sleep="0">Выкл</button>
+              <button type="button" data-sleep="5">5 мин</button>
+              <button type="button" data-sleep="15">15 мин</button>
+              <button type="button" data-sleep="60">1 ч</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label">Кнопки на панели инструментов</span>
+            <small>Нажмите на кнопку, чтобы скрыть или показать её. Действия остаются доступны из меню, быстрых команд и с клавиатуры.</small>
+            <div class="btn-grid" id="toolbarButtonsGrid" role="group" aria-label="Кнопки на панели инструментов" style="margin-top:9px"></div>
+          </div>
+        </section>
 
-    <section class="set-group" aria-labelledby="setBrowser">
-      <div class="set-title" id="setBrowser">Браузер</div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Вертикальные вкладки</span>
-          <small>Боковая панель вкладок слева</small>
-        </div>
-        <button class="switch" id="verticalTabsToggle" type="button" role="switch" aria-checked="false" aria-label="Вертикальные вкладки"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Карточка вкладки при наведении</span>
-          <small>Заголовок, адрес, группа и статусы при наведении на вкладку</small>
-        </div>
-        <button class="switch" id="tabPreviewsToggle" type="button" role="switch" aria-checked="true" aria-label="Карточка вкладки при наведении"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Ночной фильтр</span>
-          <small>Тёплый оттенок страниц вечером — мягкий ночной фильтр</small>
-        </div>
-        <button class="switch" id="nightModeToggle" type="button" role="switch" aria-checked="false" aria-label="Ночной фильтр"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Тёмная тема для сайтов</span>
-          <small>Перекрашивает светлые страницы в тёмные для комфортного чтения</small>
-        </div>
-        <button class="switch" id="forceDarkToggle" type="button" role="switch" aria-checked="false" aria-label="Тёмная тема для сайтов"><span></span></button>
-      </div>
-      <div class="opt">
-        <span class="opt-label" id="sleepLabelOpt">Автосон фоновых вкладок</span>
-        <div class="seg" id="sleepSeg" role="group" aria-labelledby="sleepLabelOpt">
-          <button type="button" data-sleep="0">Выкл</button>
-          <button type="button" data-sleep="5">5 мин</button>
-          <button type="button" data-sleep="15">15 мин</button>
-          <button type="button" data-sleep="60">1 ч</button>
-        </div>
-      </div>
-      <div class="opt">
-        <span class="opt-label" id="bookmarksLabelOpt">Панель закладок</span>
-        <div class="seg" id="bookmarksSeg" role="group" aria-labelledby="bookmarksLabelOpt">
-          <button type="button" data-bm="newtab">На новой</button>
-          <button type="button" data-bm="always">Всегда</button>
-          <button type="button" data-bm="never">Никогда</button>
-        </div>
-      </div>
-    </section>
+        <section class="set-group" data-section="search" aria-labelledby="setSearch">
+          <div class="set-head">
+            <div class="set-title" id="setSearch">Поиск</div>
+            <button class="link-btn set-reset" type="button" data-reset="search">Сбросить раздел</button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="engineLabelOpt">Поиск по умолчанию</span>
+            <div class="seg" id="engineSeg" role="group" aria-labelledby="engineLabelOpt"></div>
+          </div>
+          <div class="opt">
+            <span class="opt-label">Поисковые системы</span>
+            <small>Свои движки с шаблоном ссылки и ключевым словом. Ключевое слово работает в адресной строке: например <code>habr</code> и пробел.</small>
+            <div class="engine-list" id="engineList" style="margin-top:9px"></div>
+            <button class="btn btn-ghost" id="engineAddBtn" type="button" style="height:30px;padding:0 12px;font-size:12px">＋ Добавить поисковую систему</button>
+            <div class="engine-form" id="engineForm" hidden>
+              <input id="engineName" type="text" maxlength="32" placeholder="Название (например, Хабр)" aria-label="Название поисковой системы" autocomplete="off">
+              <input id="engineKeyword" type="text" maxlength="20" placeholder="Ключевое слово (необязательно, например habr)" aria-label="Ключевое слово" autocomplete="off" spellcheck="false">
+              <input id="engineTemplate" type="text" maxlength="512" placeholder="Шаблон ссылки: https://example.com/search?q={query}" aria-label="Шаблон ссылки" autocomplete="off" spellcheck="false">
+              <div class="dialog-error" id="engineError" role="alert" hidden style="margin:0"></div>
+              <div class="form-actions">
+                <button class="btn btn-ghost" id="engineCancel" type="button">Отмена</button>
+                <button class="btn btn-primary" id="engineSave" type="button">Сохранить</button>
+              </div>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label">Быстрые команды «!»</span>
+            <small>Начните запрос с кода сайта: <code>!w</code> Википедия, <code>!gh</code> GitHub, <code>!yt</code> YouTube, <code>!kp</code> Кинопоиск, <code>!ozon</code> Ozon.</small>
+          </div>
+        </section>
 
-    <section class="set-group" aria-labelledby="setPrivacy">
-      <div class="set-title" id="setPrivacy">Защита и сеть</div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Только HTTPS</span>
-          <small>Переводит http-адреса сайтов на защищённое соединение (локальные адреса не затрагиваются)</small>
-        </div>
-        <button class="switch" id="httpsOnlyToggle" type="button" role="switch" aria-checked="false" aria-label="Только HTTPS"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Сигналы конфиденциальности</span>
-          <small>Передавать сайтам Global Privacy Control (Sec-GPC) и Do Not Track</small>
-        </div>
-        <button class="switch" id="privacySignalsToggle" type="button" role="switch" aria-checked="true" aria-label="Сигналы конфиденциальности"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Скрывать баннеры cookie</span>
-          <small>Убирает всплывающие окна согласий и разблокирует прокрутку страницы</small>
-        </div>
-        <button class="switch" id="cookieBannerToggle" type="button" role="switch" aria-checked="true" aria-label="Скрывать баннеры cookie"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Блокировать ping-маяки</span>
-          <small>Не отправляет фоновые ping-запросы ссылок и navigator.sendBeacon</small>
-        </div>
-        <button class="switch" id="blockPingsToggle" type="button" role="switch" aria-checked="false" aria-label="Блокировать ping-маяки"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Энергосбережение</span>
-          <small>Меньше анимаций на страницах и спокойная новая вкладка</small>
-        </div>
-        <button class="switch" id="batterySaverToggle" type="button" role="switch" aria-checked="false" aria-label="Энергосбережение"><span></span></button>
-      </div>
-      <div class="opt">
-        <span class="opt-label" id="netLimitLabelOpt">Лимитер скорости сети</span>
-        <div class="seg" id="netLimitSeg" role="group" aria-labelledby="netLimitLabelOpt">
-          <button type="button" data-netlimit="0">Выкл</button>
-          <button type="button" data-netlimit="1024">1 МБ/с</button>
-          <button type="button" data-netlimit="512">512 КБ/с</button>
-          <button type="button" data-netlimit="256">256 КБ/с</button>
-        </div>
-      </div>
-    </section>
+        <section class="set-group" data-section="privacy" aria-labelledby="setPrivacy">
+          <div class="set-head">
+            <div class="set-title" id="setPrivacy">Приватность и сеть</div>
+            <button class="link-btn set-reset" type="button" data-reset="privacy">Сбросить раздел</button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Только HTTPS</span>
+              <small>Переводит http-адреса сайтов на защищённое соединение (локальные адреса не затрагиваются)</small>
+            </div>
+            <button class="switch" id="httpsOnlyToggle" type="button" role="switch" aria-checked="false" aria-label="Только HTTPS"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Сигналы конфиденциальности</span>
+              <small>Передавать сайтам Global Privacy Control (Sec-GPC) и Do Not Track</small>
+            </div>
+            <button class="switch" id="privacySignalsToggle" type="button" role="switch" aria-checked="true" aria-label="Сигналы конфиденциальности"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Скрывать баннеры cookie</span>
+              <small>Убирает всплывающие окна согласий и разблокирует прокрутку страницы</small>
+            </div>
+            <button class="switch" id="cookieBannerToggle" type="button" role="switch" aria-checked="true" aria-label="Скрывать баннеры cookie"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Блокировать ping-маяки</span>
+              <small>Не отправляет фоновые ping-запросы ссылок и navigator.sendBeacon</small>
+            </div>
+            <button class="switch" id="blockPingsToggle" type="button" role="switch" aria-checked="false" aria-label="Блокировать ping-маяки"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Энергосбережение</span>
+              <small>Меньше анимаций на страницах и спокойная новая вкладка</small>
+            </div>
+            <button class="switch" id="batterySaverToggle" type="button" role="switch" aria-checked="false" aria-label="Энергосбережение"><span></span></button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="netLimitLabelOpt">Лимитер скорости сети</span>
+            <div class="seg" id="netLimitSeg" role="group" aria-labelledby="netLimitLabelOpt">
+              <button type="button" data-netlimit="0">Выкл</button>
+              <button type="button" data-netlimit="1024">1 МБ/с</button>
+              <button type="button" data-netlimit="512">512 КБ/с</button>
+              <button type="button" data-netlimit="256">256 КБ/с</button>
+            </div>
+          </div>
+        </section>
 
-    <section class="set-group" aria-labelledby="setClearExit">
-      <div class="set-title" id="setClearExit">Очистка при выходе</div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Очищать при закрытии браузера</span>
-          <small>Перед выходом удалить выбранные ниже данные</small>
-        </div>
-        <button class="switch" id="clearOnExitToggle" type="button" role="switch" aria-checked="false" aria-label="Очищать при закрытии браузера"><span></span></button>
-      </div>
-      <div class="opt opt-row" id="clearExitSiteRow">
-        <div>
-          <span class="opt-label">Cookies и данные сайтов</span>
-          <small>Выход из аккаунтов и локальные хранилища сайтов</small>
-        </div>
-        <button class="switch" id="clearExitSiteToggle" type="button" role="switch" aria-checked="true" aria-label="Очистка cookies и данных сайтов при выходе"><span></span></button>
-      </div>
-      <div class="opt opt-row" id="clearExitCacheRow">
-        <div>
-          <span class="opt-label">Кэш и файлы сайтов</span>
-          <small>Кэш изображений, скриптов и CacheStorage</small>
-        </div>
-        <button class="switch" id="clearExitCacheToggle" type="button" role="switch" aria-checked="true" aria-label="Очистка кэша при выходе"><span></span></button>
-      </div>
-      <div class="opt opt-row" id="clearExitHistoryRow">
-        <div>
-          <span class="opt-label">История просмотров</span>
-          <small>Посещённые страницы и частые сайты на новой вкладке</small>
-        </div>
-        <button class="switch" id="clearExitHistoryToggle" type="button" role="switch" aria-checked="false" aria-label="Очистка истории при выходе"><span></span></button>
-      </div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Данные сайтов</span>
-          <small>Посмотреть cookies по сайтам и очистить выборочно</small>
-        </div>
-        <button class="link-btn" id="openClearData" type="button">Открыть</button>
-      </div>
-    </section>
+        <section class="set-group" data-section="cleardata" aria-labelledby="setClearExit">
+          <div class="set-head">
+            <div class="set-title" id="setClearExit">Очистка данных</div>
+            <button class="link-btn set-reset" type="button" data-reset="cleardata">Сбросить раздел</button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Очищать при закрытии браузера</span>
+              <small>Перед выходом удалить выбранные ниже данные</small>
+            </div>
+            <button class="switch" id="clearOnExitToggle" type="button" role="switch" aria-checked="false" aria-label="Очищать при закрытии браузера"><span></span></button>
+          </div>
+          <div class="opt opt-row" id="clearExitSiteRow">
+            <div>
+              <span class="opt-label">Cookies и данные сайтов</span>
+              <small>Выход из аккаунтов и локальные хранилища сайтов</small>
+            </div>
+            <button class="switch" id="clearExitSiteToggle" type="button" role="switch" aria-checked="true" aria-label="Очистка cookies и данных сайтов при выходе"><span></span></button>
+          </div>
+          <div class="opt opt-row" id="clearExitCacheRow">
+            <div>
+              <span class="opt-label">Кэш и файлы сайтов</span>
+              <small>Кэш изображений, скриптов и CacheStorage</small>
+            </div>
+            <button class="switch" id="clearExitCacheToggle" type="button" role="switch" aria-checked="true" aria-label="Очистка кэша при выходе"><span></span></button>
+          </div>
+          <div class="opt opt-row" id="clearExitHistoryRow">
+            <div>
+              <span class="opt-label">История просмотров</span>
+              <small>Посещённые страницы и частые сайты на новой вкладке</small>
+            </div>
+            <button class="switch" id="clearExitHistoryToggle" type="button" role="switch" aria-checked="false" aria-label="Очистка истории при выходе"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Данные сайтов</span>
+              <small>Посмотреть cookies по сайтам и очистить выборочно</small>
+            </div>
+            <button class="link-btn" id="openClearData" type="button">Открыть</button>
+          </div>
+        </section>
 
-    <section class="set-group" aria-labelledby="setTiles">
-      <div class="set-title" id="setTiles">Ярлыки</div>
-      <div class="opt opt-row">
-        <div>
-          <span class="opt-label">Стандартный набор</span>
-          <small>Вернуть стандартный набор: YouTube, Карты, Google, Gmail и другие</small>
-        </div>
-        <button class="link-btn" id="resetTiles" type="button">Сбросить</button>
+        <section class="set-group" data-section="newtab" aria-labelledby="setNewtab">
+          <div class="set-head">
+            <div class="set-title" id="setNewtab">Новая вкладка</div>
+            <button class="link-btn set-reset" type="button" data-reset="newtab">Сбросить раздел</button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Часы</span>
+              <small>Текущее время на стартовой странице</small>
+            </div>
+            <button class="switch" id="newTabClockToggle" type="button" role="switch" aria-checked="true" aria-label="Часы"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Дата и счётчик</span>
+              <small>День недели, число и обратный отсчёт до Нового года</small>
+            </div>
+            <button class="switch" id="newTabDateToggle" type="button" role="switch" aria-checked="true" aria-label="Дата и счётчик"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Строка поиска</span>
+              <small>Поле поиска или адреса на новой вкладке</small>
+            </div>
+            <button class="switch" id="newTabSearchToggle" type="button" role="switch" aria-checked="true" aria-label="Строка поиска"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Ярлыки</span>
+              <small>Плитки быстрых ссылок и частых сайтов</small>
+            </div>
+            <button class="switch" id="newTabTilesToggle" type="button" role="switch" aria-checked="true" aria-label="Ярлыки"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">ASCII-глаз</span>
+              <small>Живой глаз из цифр, следящий за курсором</small>
+            </div>
+            <button class="switch" id="newTabEyeToggle" type="button" role="switch" aria-checked="true" aria-label="ASCII-глаз"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Анимации</span>
+              <small>Появление блоков, звёзды, снег и движения глаза</small>
+            </div>
+            <button class="switch" id="newTabAnimationsToggle" type="button" role="switch" aria-checked="true" aria-label="Анимации"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Снег на новой вкладке</span>
+              <small>Лёгкие частицы, реагируют на курсор</small>
+            </div>
+            <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="true" aria-label="Снег на новой вкладке"><span></span></button>
+          </div>
+          <div class="opt opt-row" id="snowDriftsRow">
+            <div>
+              <span class="opt-label">Сугробы</span>
+              <small>Снег постепенно собирается в сугробы у нижнего края и так же незаметно тает</small>
+            </div>
+            <button class="switch" id="snowDriftsToggle" type="button" role="switch" aria-checked="false" aria-label="Сугробы"><span></span></button>
+          </div>
+          <div class="opt opt-row" id="snowPlowRow">
+            <div>
+              <span class="opt-label">Снегоуборочная машина</span>
+              <small>Иногда проезжает и убирает сугробы. По умолчанию выключена</small>
+            </div>
+            <button class="switch" id="snowPlowToggle" type="button" role="switch" aria-checked="false" aria-label="Снегоуборочная машина"><span></span></button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="snowIntensityLabel">Интенсивность снега</span>
+            <div class="seg" id="snowIntensitySeg" role="group" aria-labelledby="snowIntensityLabel">
+              <button type="button" data-snow="light">Мало</button>
+              <button type="button" data-snow="normal">Обычно</button>
+              <button type="button" data-snow="heavy">Много</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-group" data-section="tiles" aria-labelledby="setTiles">
+          <div class="set-head">
+            <div class="set-title" id="setTiles">Ярлыки</div>
+            <button class="link-btn set-reset" type="button" data-reset="tiles">Сбросить раздел</button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Стандартный набор</span>
+              <small>Вернуть стандартный набор: YouTube, Карты, Google, Gmail и другие</small>
+            </div>
+            <button class="link-btn" id="resetTiles" type="button">Сбросить</button>
+          </div>
+        </section>
+
+        <section class="set-group" data-section="advanced" aria-labelledby="setAdvanced">
+          <div class="set-head">
+            <div class="set-title" id="setAdvanced">Дополнительно</div>
+            <button class="link-btn set-reset" type="button" data-reset="advanced">Сбросить раздел</button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Боковая панель</span>
+              <small>Закладки, история и список для чтения сбоку от страницы (Ctrl+B)</small>
+            </div>
+            <button class="switch" id="sidebarOpenToggle" type="button" role="switch" aria-checked="false" aria-label="Боковая панель"><span></span></button>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="sidebarModeLabel">Раздел боковой панели</span>
+            <div class="seg" id="sidebarModeSeg" role="group" aria-labelledby="sidebarModeLabel">
+              <button type="button" data-smode="bookmarks">Закладки</button>
+              <button type="button" data-smode="history">История</button>
+              <button type="button" data-smode="reading">Чтение</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="sidebarSideLabel">Сторона боковой панели</span>
+            <div class="seg" id="sidebarSideSeg" role="group" aria-labelledby="sidebarSideLabel">
+              <button type="button" data-sside="left">Слева</button>
+              <button type="button" data-sside="right">Справа</button>
+            </div>
+          </div>
+          <div class="opt">
+            <div class="opt-head">
+              <span class="opt-label" id="sidebarWidthLabel">Ширина боковой панели</span>
+              <span class="opt-value" id="sidebarWidthValue">320 px</span>
+            </div>
+            <div class="range-row">
+              <input id="sidebarWidthRange" type="range" min="220" max="520" step="20" value="320" aria-labelledby="sidebarWidthLabel">
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="readerThemeLabel">Тема режима чтения</span>
+            <div class="seg" id="readerThemeSeg" role="group" aria-labelledby="readerThemeLabel">
+              <button type="button" data-rtheme="auto">Авто</button>
+              <button type="button" data-rtheme="light">Светлая</button>
+              <button type="button" data-rtheme="dark">Тёмная</button>
+            </div>
+          </div>
+          <div class="opt">
+            <div class="opt-head">
+              <span class="opt-label" id="readerFontLabel">Шрифт режима чтения</span>
+              <span class="opt-value" id="readerFontValue">17 px</span>
+            </div>
+            <div class="range-row">
+              <input id="readerFontRange" type="range" min="14" max="26" step="1" value="17" aria-labelledby="readerFontLabel">
+            </div>
+          </div>
+          <div class="opt">
+            <div class="opt-head">
+              <span class="opt-label" id="readerWidthLabel">Ширина колонки чтения</span>
+              <span class="opt-value" id="readerWidthValue">720 px</span>
+            </div>
+            <div class="range-row">
+              <input id="readerWidthRange" type="range" min="520" max="1100" step="20" value="720" aria-labelledby="readerWidthLabel">
+            </div>
+          </div>
+          <div class="opt">
+            <span class="opt-label" id="memoryLimitLabel">Ограничение памяти вкладок</span>
+            <div class="seg" id="memorySeg" role="group" aria-labelledby="memoryLimitLabel">
+              <button type="button" data-mem="0">Авто</button>
+              <button type="button" data-mem="512">512 МБ</button>
+              <button type="button" data-mem="1024">1 ГБ</button>
+              <button type="button" data-mem="2048">2 ГБ</button>
+              <button type="button" data-mem="4096">4 ГБ</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="search-empty" id="settingsEmpty">Ничего не найдено — попробуйте другой запрос.</div>
       </div>
-    </section>
+    </div>
   </div>
-  </div>
-  <footer class="drawer-foot">ASTRA 1.2 · новая вкладка</footer>
+  <footer class="drawer-foot">
+    <span>ASTRA 1.2.4 · новая вкладка</span>
+    <button class="link-btn" id="resetAllSettings" type="button">Сбросить все настройки…</button>
+  </footer>
 </aside>
 
 <div class="modal-scrim" id="modalScrim"></div>
@@ -1219,6 +1405,16 @@
     <button class="btn btn-primary" id="tileSave" type="button">Сохранить</button>
   </div>
 </div>
+
+<div class="dialog" id="resetAllDialog" role="dialog" aria-modal="true" aria-labelledby="resetAllTitle" aria-hidden="true">
+  <h3 id="resetAllTitle">Сбросить все настройки?</h3>
+  <p style="margin:0 0 4px;font-size:12.5px;line-height:1.55;color:var(--muted)">Оформление, поиск, защита, новая вкладка, боковая панель и режим чтения вернутся к значениям по умолчанию. Закладки, история, пароли, вкладки и ярлыки останутся на месте.</p>
+  <div class="dialog-actions">
+    <button class="btn btn-ghost" id="resetAllCancel" type="button">Отмена</button>
+    <button class="btn btn-primary" id="resetAllConfirm" type="button">Сбросить всё</button>
+  </div>
+</div>
+<div class="drawer-toast" id="settingsToast" role="status" aria-live="polite"></div>
 
 <script>
 /* ═══════════════════════════════════════════════════════════════════════
@@ -1298,8 +1494,11 @@
   function normalizeTheme(v) {
     return (v === "light" || v === "amoled" || v === "dark") ? v : "dark";
   }
-  function normalizeEngine(v) {
-    return EASE_ENGINES.some(function (e) { return e.id === v; }) ? v : "yandex";
+  function normalizeEngine(v, customs) {
+    const id = String(v || "").trim().toLowerCase();
+    if (EASE_ENGINES.some(function (e) { return e.id === id; })) return id;
+    if (Array.isArray(customs) && customs.some(function (e) { return e && e.id === id; })) return id;
+    return "yandex";
   }
   function normalizeAnim(v) {
     return !(v === false || v === 0 || v === "0" || v === "false" || v === "off");
@@ -1327,167 +1526,530 @@
     return (v === "light" || v === "heavy") ? v : "normal";
   }
 
+  function normalizeDensity(v) {
+    return (v === "compact" || v === "spacious") ? v : "normal";
+  }
+  function normalizeTabPosition(v, legacyVertical) {
+    if (v === "top" || v === "left" || v === "right") return v;
+    return legacyVertical ? "left" : "top";
+  }
+  function normalizeStringArray(v) {
+    if (!Array.isArray(v)) return [];
+    const out = [];
+    v.forEach(function (x) {
+      if (typeof x === "string" && x.trim() && out.length < 40) out.push(x.trim().toLowerCase());
+    });
+    return out;
+  }
+  function normalizeCustomEngines(v) {
+    if (!Array.isArray(v)) return [];
+    const out = [];
+    const seenIds = { yandex: 1, google: 1, ddg: 1 };
+    v.forEach(function (e) {
+      if (!e || typeof e !== "object" || out.length >= 24) return;
+      const id = String(e.id || "").trim().toLowerCase().slice(0, 24);
+      const name = String(e.name || "").trim().replace(/\s+/g, " ").slice(0, 32);
+      const template = String(e.template || "").trim().slice(0, 512);
+      if (!id || !name || !template || !/^https?:\/\//i.test(template) || seenIds[id]) return;
+      seenIds[id] = 1;
+      const keyword = String(e.keyword || "").trim().toLowerCase().replace(/[^a-z0-9а-яё_-]/g, "").slice(0, 20);
+      out.push({ id: id, name: name, template: template, keyword: keyword });
+    });
+    return out;
+  }
+  function normalizeBool(v, fallback) {
+    if (v === undefined || v === null) return fallback;
+    return !(v === false || v === 0 || v === "0" || v === "false" || v === "off");
+  }
+  function normalizeSidebarMode(v) {
+    return (v === "history" || v === "reading") ? v : "bookmarks";
+  }
+  function normalizeSidebarSide(v) {
+    return v === "right" ? "right" : "left";
+  }
+  function normalizeReaderTheme(v) {
+    return (v === "light" || v === "dark") ? v : "auto";
+  }
+  function clampNum(v, lo, hi, fallback) {
+    const n = Number(v);
+    if (!isFinite(n)) return fallback;
+    return Math.min(hi, Math.max(lo, n));
+  }
+
   const saved = readLS(LS_SETTINGS, {});
+  const initialAnim = PARAMS.has("anim") ? normalizeAnim(PARAMS.get("anim")) : normalizeAnim(saved.anim !== undefined ? saved.anim : saved.newTabAnimations);
+  const initialCustomEngines = normalizeCustomEngines(saved.customSearchEngines);
   const state = {
     theme: normalizeTheme(PARAMS.get("theme") || saved.theme),
     accent: normalizeAccent(PARAMS.get("accent") || saved.accent),
-    anim: PARAMS.has("anim") ? normalizeAnim(PARAMS.get("anim")) : normalizeAnim(saved.anim),
-    engine: normalizeEngine(PARAMS.get("engine") || saved.engine),
-    snow: normalizeSnow(saved.snow),
+    anim: initialAnim,
+    newTabAnimations: initialAnim,
+    density: normalizeDensity(PARAMS.get("density") || saved.density),
+    engine: normalizeEngine(PARAMS.get("engine") || saved.engine, initialCustomEngines),
+    customSearchEngines: initialCustomEngines,
+    hiddenToolbarButtons: normalizeStringArray(saved.hiddenToolbarButtons),
+    tabPosition: normalizeTabPosition(PARAMS.get("tabPosition") || saved.tabPosition, normalizeSwitch(saved.verticalTabs, false)),
+    verticalTabs: false,
+    snow: normalizeSnow(saved.snow !== undefined ? saved.snow : saved.newTabSnow),
     snowDrifts: normalizeSwitch(saved.snowDrifts, false),
     snowPlow: normalizeSwitch(saved.snowPlow, false),
     snowIntensity: normalizeSnowIntensity(saved.snowIntensity),
-    verticalTabs: normalizeSwitch(saved.verticalTabs, false),
+    newTabClock: normalizeBool(saved.newTabClock, true),
+    newTabDate: normalizeBool(saved.newTabDate, true),
+    newTabSearch: normalizeBool(saved.newTabSearch, true),
+    newTabTiles: normalizeBool(saved.newTabTiles, true),
+    newTabEye: normalizeBool(saved.newTabEye, true),
     tabPreviews: normalizeSwitch(saved.tabPreviews, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
-    autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? 15 : saved.autoSleep),
-    bookmarksBar: normalizeBookmarksBar(saved.bookmarksBar),
+    autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? (saved.autoSleepMinutes === undefined ? 15 : saved.autoSleepMinutes) : saved.autoSleep),
+    bookmarksBar: normalizeBookmarksBar(saved.bookmarksBar === undefined ? saved.bookmarksBarMode : saved.bookmarksBar),
     httpsOnly: normalizeSwitch(saved.httpsOnly, false),
     privacySignals: normalizeSwitch(saved.privacySignals, true),
     cookieBanner: normalizeSwitch(saved.cookieBanner, true),
     blockPings: normalizeSwitch(saved.blockPings, false),
     batterySaver: normalizeSwitch(saved.batterySaver, false),
-    netLimit: normalizeNetLimit(saved.netLimit),
+    netLimit: normalizeNetLimit(saved.netLimit === undefined ? saved.networkLimitKbps : saved.netLimit),
     clearOnExit: normalizeSwitch(saved.clearOnExit, false),
     clearOnExitSiteData: normalizeSwitch(saved.clearOnExitSiteData, true),
     clearOnExitCache: normalizeSwitch(saved.clearOnExitCache, true),
-    clearOnExitHistory: normalizeSwitch(saved.clearOnExitHistory, false)
+    clearOnExitHistory: normalizeSwitch(saved.clearOnExitHistory, false),
+    sidebarOpen: normalizeSwitch(saved.sidebarOpen, false),
+    sidebarMode: normalizeSidebarMode(saved.sidebarMode),
+    sidebarSide: normalizeSidebarSide(saved.sidebarSide),
+    sidebarWidth: Math.round(clampNum(saved.sidebarWidth, 220, 560, 320)),
+    readerTheme: normalizeReaderTheme(saved.readerTheme),
+    readerFontSize: Math.round(clampNum(saved.readerFontSize, 14, 26, 17)),
+    readerWidth: Math.round(clampNum(saved.readerWidth, 520, 1100, 720)),
+    memoryLimitMb: Math.round(clampNum(saved.memoryLimitMb, 0, 131072, 0))
   };
+  state.verticalTabs = state.tabPosition !== "top";
   window.__astraState = state;
 
   /* ───────────────────────── тема и настройки ───────────────────────── */
+  function applyContentVisibility() {
+    [["clock", state.newTabClock], ["date", state.newTabDate], ["searchForm", state.newTabSearch],
+     ["tiles", state.newTabTiles], ["eyeWrap", state.newTabEye]].forEach(function (pair) {
+      const el = document.getElementById(pair[0]);
+      if (!el) return;
+      el.hidden = !pair[1];
+      if (pair[1]) el.style.removeProperty("display"); else el.style.display = "none";
+    });
+    const timeBlock = document.querySelector(".timeblock");
+    if (timeBlock) {
+      const show = !!(state.newTabClock || state.newTabDate);
+      timeBlock.hidden = !show;
+      if (show) timeBlock.style.removeProperty("display"); else timeBlock.style.display = "none";
+    }
+    const countdownEl = document.getElementById("countdown");
+    if (countdownEl) {
+      countdownEl.hidden = !state.newTabDate;
+      if (state.newTabDate) countdownEl.style.removeProperty("display"); else countdownEl.style.display = "none";
+    }
+    const actionsEl = document.querySelector(".tile-actions");
+    if (actionsEl) {
+      actionsEl.hidden = !state.newTabTiles;
+      if (state.newTabTiles) actionsEl.style.removeProperty("display"); else actionsEl.style.display = "none";
+    }
+    if (window.__astraSetEye) window.__astraSetEye(!!state.newTabEye);
+  }
   function applyThemeToDom() {
     body.dataset.theme = state.theme;
     body.dataset.anim = state.anim ? "1" : "0";
+    body.dataset.density = state.density || "normal";
     body.style.setProperty("--accent", state.accent);
     const root = document.documentElement;
     root.style.setProperty("--accent", state.accent);
     root.setAttribute("data-light", state.theme === "light" ? "1" : "0");
     document.querySelector('meta[name="color-scheme"]').setAttribute("content", state.theme === "light" ? "light" : "dark");
     root.style.background = state.theme === "light" ? "#ffffff" : state.theme === "amoled" ? "#000000" : "#0e0e0c";
+    applyContentVisibility();
     syncSettingsUi();
   }
-  function syncSettingsUi() {
-    document.querySelectorAll("#themeSeg button").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.theme === state.theme);
-      b.setAttribute("aria-pressed", b.dataset.theme === state.theme ? "true" : "false");
+
+  const TOOLBAR_BUTTONS = [
+    ["back", "Назад"], ["forward", "Вперёд"], ["reload", "Обновить"], ["home", "Домой"],
+    ["quicktabs", "Список вкладок"], ["translate", "Перевод страницы"], ["reader", "Режим чтения"],
+    ["bookmarks", "Все закладки"], ["reading", "Список для чтения"], ["notes", "Заметки"],
+    ["split", "Два экрана"], ["screenshot", "Снимок страницы"], ["shield", "Защита ASTRA"],
+    ["downloads", "Загрузки"], ["theme", "Смена темы"], ["menu", "Меню браузера"]
+  ];
+  function allEngines() {
+    const list = EASE_ENGINES.map(function (e) {
+      return { id: e.id, name: e.label, template: e.search + "{query}", keyword: "", builtin: true };
     });
+    (state.customSearchEngines || []).forEach(function (e) {
+      list.push({ id: e.id, name: e.name, template: e.template, keyword: e.keyword || "", builtin: false });
+    });
+    return list;
+  }
+  function engineById(id) {
+    const list = allEngines();
+    return list.find(function (e) { return e.id === id; }) || list[0];
+  }
+  function engineSearchUrl(engine, raw) {
+    const q = encodeURIComponent(raw);
+    const tpl = (engine && typeof engine.template === "string" && engine.template) ? engine.template : (EASE_ENGINES[0].search + "{query}");
+    if (/\{query\}/i.test(tpl)) return tpl.replace(/\{query\}/gi, q);
+    return tpl + (tpl.indexOf("?") >= 0 ? "&" : "?") + "q=" + q;
+  }
+  function resolveKeyword(raw) {
+    const m = /^([a-zа-яё0-9_-]+)\s+([\s\S]+)$/i.exec(raw);
+    if (!m) return null;
+    const kw = m[1].toLowerCase();
+    const e = allEngines().find(function (x) { return x.keyword && x.keyword === kw; });
+    return e ? engineSearchUrl(e, m[2].trim()) : null;
+  }
+  let toolbarGridBuilt = false;
+  function renderToolbarButtons() {
+    const grid = document.getElementById("toolbarButtonsGrid");
+    if (!grid) return;
+    if (!toolbarGridBuilt) {
+      toolbarGridBuilt = true;
+      grid.textContent = "";
+      TOOLBAR_BUTTONS.forEach(function (pair) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "check-chip";
+        b.dataset.btn = pair[0];
+        b.setAttribute("aria-pressed", "true");
+        const box = document.createElement("span");
+        box.className = "chip-box";
+        box.textContent = "✓";
+        const label = document.createElement("span");
+        label.textContent = pair[1];
+        b.appendChild(box);
+        b.appendChild(label);
+        b.addEventListener("click", function () {
+          const hidden = Array.isArray(state.hiddenToolbarButtons) ? state.hiddenToolbarButtons.slice() : [];
+          const idx = hidden.indexOf(pair[0]);
+          if (idx >= 0) hidden.splice(idx, 1); else hidden.push(pair[0]);
+          setSettings({ hiddenToolbarButtons: hidden });
+        });
+        grid.appendChild(b);
+      });
+    }
+    const hidden = state.hiddenToolbarButtons || [];
+    grid.querySelectorAll(".check-chip").forEach(function (b) {
+      const off = hidden.indexOf(b.dataset.btn) >= 0;
+      b.classList.toggle("off", off);
+      b.setAttribute("aria-pressed", off ? "false" : "true");
+      b.title = off ? "Кнопка скрыта — нажмите, чтобы показать" : "Кнопка показана — нажмите, чтобы скрыть";
+    });
+  }
+  function renderEngineSeg() {
+    const seg = document.getElementById("engineSeg");
+    if (!seg) return;
+    const focusedEngine = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.engine : "";
+    seg.textContent = "";
+    allEngines().forEach(function (e) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.engine = e.id;
+      b.textContent = e.name;
+      const on = e.id === state.engine;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      seg.appendChild(b);
+      if (focusedEngine && focusedEngine === e.id) { try { b.focus(); } catch (err) {} }
+    });
+  }
+  let editingEngineId = "";
+  function renderEngineList() {
+    const listEl = document.getElementById("engineList");
+    if (!listEl) return;
+    listEl.textContent = "";
+    allEngines().forEach(function (e) {
+      const row = document.createElement("div");
+      row.className = "engine-row";
+      row.dataset.engineRow = e.id;
+      const info = document.createElement("div");
+      info.className = "eng-info";
+      const name = document.createElement("span");
+      name.className = "eng-name";
+      name.textContent = e.name;
+      const url = document.createElement("span");
+      url.className = "eng-url";
+      url.textContent = e.builtin ? "Встроенная поисковая система" : (e.template + (e.keyword ? " · !" + e.keyword : ""));
+      url.title = url.textContent;
+      info.appendChild(name);
+      info.appendChild(url);
+      row.appendChild(info);
+      const isDefault = state.engine === e.id;
+      const tag = document.createElement("span");
+      tag.className = "eng-tag" + (isDefault ? " default" : "");
+      tag.textContent = isDefault ? "по умолчанию" : (e.builtin ? "встроенная" : (e.keyword ? e.keyword : "своя"));
+      row.appendChild(tag);
+      if (!isDefault) {
+        const defBtn = document.createElement("button");
+        defBtn.type = "button";
+        defBtn.className = "eng-act";
+        defBtn.dataset.engAction = "default";
+        defBtn.textContent = "По умолчанию";
+        defBtn.addEventListener("click", function () {
+          setSettings({ engine: e.id });
+          showSettingsToast("Поиск по умолчанию: " + e.name);
+        });
+        row.appendChild(defBtn);
+      }
+      if (!e.builtin) {
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "eng-act";
+        editBtn.dataset.engAction = "edit";
+        editBtn.textContent = "Изменить";
+        editBtn.addEventListener("click", function () { openEngineForm(e); });
+        row.appendChild(editBtn);
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "eng-act danger";
+        delBtn.dataset.engAction = "delete";
+        delBtn.textContent = "Удалить";
+        delBtn.addEventListener("click", function () {
+          const next = (state.customSearchEngines || []).filter(function (x) { return x.id !== e.id; });
+          const patch = { customSearchEngines: next };
+          if (state.engine === e.id) patch.engine = "yandex";
+          if (editingEngineId === e.id) closeEngineForm();
+          setSettings(patch);
+          showSettingsToast("Поисковая система удалена: " + e.name);
+        });
+        row.appendChild(delBtn);
+      }
+      listEl.appendChild(row);
+    });
+  }
+  function openEngineForm(engine) {
+    const formEl = document.getElementById("engineForm");
+    if (!formEl) return;
+    const editing = !!(engine && !engine.builtin);
+    editingEngineId = editing ? engine.id : "";
+    document.getElementById("engineName").value = editing ? engine.name : "";
+    document.getElementById("engineKeyword").value = editing ? (engine.keyword || "") : "";
+    document.getElementById("engineTemplate").value = editing ? engine.template : "";
+    const err = document.getElementById("engineError");
+    if (err) err.hidden = true;
+    formEl.hidden = false;
+    try { document.getElementById("engineName").focus(); } catch (e) {}
+  }
+  function closeEngineForm() {
+    editingEngineId = "";
+    const formEl = document.getElementById("engineForm");
+    if (formEl) formEl.hidden = true;
+  }
+  function saveEngineForm() {
+    const nameEl = document.getElementById("engineName");
+    const kwEl = document.getElementById("engineKeyword");
+    const tplEl = document.getElementById("engineTemplate");
+    const errEl = document.getElementById("engineError");
+    function fail(msg, focusEl) {
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+      if (focusEl) { try { focusEl.focus(); } catch (e) {} }
+    }
+    if (errEl) errEl.hidden = true;
+    const name = String(nameEl.value || "").trim().replace(/\s+/g, " ").slice(0, 32);
+    if (!name) { fail("Введите название поисковой системы.", nameEl); return; }
+    let template = String(tplEl.value || "").trim().slice(0, 512);
+    if (!template) { fail("Укажите шаблон ссылки с {query}, например https://example.com/search?q={query}", tplEl); return; }
+    if (!/^https?:\/\//i.test(template)) { fail("Шаблон должен начинаться с https:// или http://", tplEl); return; }
+    if (!/\{query\}/i.test(template)) template += (template.indexOf("?") >= 0 ? "&" : "?") + "q={query}";
+    try {
+      const u = new URL(template.replace(/\{query\}/gi, "test"));
+      if (!u.hostname || u.hostname.indexOf(".") < 0) throw new Error("host");
+    } catch (e) { fail("Некорректный адрес в шаблоне. Пример: https://example.com/search?q={query}", tplEl); return; }
+    const keyword = String(kwEl.value || "").trim().toLowerCase().replace(/[^a-z0-9а-яё_-]/g, "").slice(0, 20);
+    const current = (state.customSearchEngines || []).map(function (x) {
+      return { id: x.id, name: x.name, template: x.template, keyword: x.keyword || "" };
+    });
+    if (keyword) {
+      const reserved = ["yandex", "ya", "google", "g", "ddg", "duckduckgo"];
+      const clash = reserved.indexOf(keyword) >= 0 || allEngines().some(function (e) { return e.id !== editingEngineId && e.keyword === keyword; });
+      if (clash) { fail("Это ключевое слово уже занято другой поисковой системой.", kwEl); return; }
+    }
+    if (editingEngineId) {
+      const idx = current.findIndex(function (e) { return e.id === editingEngineId; });
+      if (idx >= 0) current[idx] = { id: editingEngineId, name: name, template: template, keyword: keyword };
+      setSettings({ customSearchEngines: current });
+      showSettingsToast("Поисковая система обновлена: " + name);
+    } else {
+      if (current.length >= 24) { fail("Достигнут лимит: не более 24 своих поисковых систем.", null); return; }
+      let id = "c" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+      while (current.some(function (e) { return e.id === id; })) id += "x";
+      current.push({ id: id.slice(0, 24), name: name, template: template, keyword: keyword });
+      setSettings({ customSearchEngines: current });
+      showSettingsToast("Поисковая система добавлена: " + name);
+    }
+    closeEngineForm();
+  }
+  function setSegActive(id, attr, value) {
+    const seg = document.getElementById(id);
+    if (!seg) return;
+    seg.querySelectorAll("button").forEach(function (b) {
+      const on = b.dataset[attr] === value;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function syncSettingsUi() {
+    setSegActive("themeSeg", "theme", state.theme);
     document.querySelectorAll("#accentSeg .swatch").forEach(function (b) {
       const active = normalizeAccent(b.dataset.accent) === state.accent;
       b.classList.toggle("active", active);
       b.setAttribute("aria-pressed", active ? "true" : "false");
     });
-    document.querySelectorAll("#engineSeg button").forEach(function (b) {
-      b.classList.toggle("active", b.dataset.engine === state.engine);
-      b.setAttribute("aria-pressed", b.dataset.engine === state.engine ? "true" : "false");
-    });
-    const eng = EASE_ENGINES.find(function (e) { return e.id === state.engine; }) || EASE_ENGINES[0];
-    document.getElementById("engineLabel").textContent = eng.label;
-    const engineBtnEl = document.getElementById("engineBtn");
-    if (engineBtnEl) {
-      engineBtnEl.setAttribute("aria-label", "Поисковая система: " + eng.label);
-      engineBtnEl.title = "Выбрать поисковую систему";
-    }
-    document.querySelectorAll("#engineMenu button").forEach(function (b) {
-      b.setAttribute("aria-checked", b.dataset.engine === state.engine ? "true" : "false");
-    });
     const av = document.getElementById("accentValue");
     if (av) av.textContent = ACCENT_NAMES[state.accent] || state.accent;
-    const setSwitch = function (id, on) {
-      const el = document.getElementById(id);
-      if (el) el.setAttribute("aria-checked", on ? "true" : "false");
-    };
-    setSwitch("animToggle", state.anim);
-    setSwitch("snowToggle", state.snow);
-    setSwitch("snowDriftsToggle", state.snowDrifts);
-    setSwitch("snowPlowToggle", state.snowPlow);
-    [["snowDriftsRow", state.snow], ["snowPlowRow", state.snow && state.snowDrifts]].forEach(function (pair) {
+    setSegActive("densitySeg", "density", state.density);
+    setSegActive("tabPositionSeg", "pos", state.tabPosition);
+    setSegActive("bookmarksSeg", "bm", state.bookmarksBar);
+    setSegActive("sleepSeg", "sleep", String(state.autoSleep));
+    setSegActive("netLimitSeg", "netlimit", String(state.netLimit));
+    setSegActive("snowIntensitySeg", "snow", state.snowIntensity);
+    setSegActive("sidebarModeSeg", "smode", state.sidebarMode);
+    setSegActive("sidebarSideSeg", "sside", state.sidebarSide);
+    setSegActive("readerThemeSeg", "rtheme", state.readerTheme);
+    setSegActive("memorySeg", "mem", String(state.memoryLimitMb));
+    renderEngineSeg();
+    renderEngineList();
+    renderToolbarButtons();
+    const eng = engineById(state.engine);
+    const engineLabelEl = document.getElementById("engineLabel");
+    if (engineLabelEl) engineLabelEl.textContent = eng.name;
+    const engineBtnEl = document.getElementById("engineBtn");
+    if (engineBtnEl) {
+      engineBtnEl.setAttribute("aria-label", "Поисковая система: " + eng.name);
+      engineBtnEl.title = "Выбрать поисковую систему";
+    }
+    [
+      ["animToggle", state.anim], ["tabPreviewsToggle", state.tabPreviews],
+      ["nightModeToggle", state.nightMode], ["forceDarkToggle", state.forceDark],
+      ["httpsOnlyToggle", state.httpsOnly], ["privacySignalsToggle", state.privacySignals],
+      ["cookieBannerToggle", state.cookieBanner], ["blockPingsToggle", state.blockPings],
+      ["batterySaverToggle", state.batterySaver], ["clearOnExitToggle", state.clearOnExit],
+      ["clearExitSiteToggle", state.clearOnExitSiteData], ["clearExitCacheToggle", state.clearOnExitCache],
+      ["clearExitHistoryToggle", state.clearOnExitHistory], ["snowToggle", state.snow],
+      ["snowDriftsToggle", state.snowDrifts], ["snowPlowToggle", state.snowPlow],
+      ["newTabClockToggle", state.newTabClock], ["newTabDateToggle", state.newTabDate],
+      ["newTabSearchToggle", state.newTabSearch], ["newTabTilesToggle", state.newTabTiles],
+      ["newTabEyeToggle", state.newTabEye], ["newTabAnimationsToggle", state.anim],
+      ["sidebarOpenToggle", state.sidebarOpen]
+    ].forEach(function (pair) {
+      const el = document.getElementById(pair[0]);
+      if (el) el.setAttribute("aria-checked", pair[1] ? "true" : "false");
+    });
+    [["snowDriftsRow", state.snow], ["snowPlowRow", state.snow && state.snowDrifts],
+     ["clearExitSiteRow", state.clearOnExitSiteData], ["clearExitCacheRow", state.clearOnExitCache],
+     ["clearExitHistoryRow", state.clearOnExitHistory]].forEach(function (pair) {
       const row = document.getElementById(pair[0]);
       if (row) row.classList.toggle("dim", !pair[1]);
     });
-    document.querySelectorAll("#snowIntensitySeg button").forEach(function (b) {
-      const on = b.dataset.snow === state.snowIntensity;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-    setSwitch("verticalTabsToggle", state.verticalTabs);
-    setSwitch("tabPreviewsToggle", state.tabPreviews);
-    setSwitch("nightModeToggle", state.nightMode);
-    setSwitch("forceDarkToggle", state.forceDark);
-    setSwitch("httpsOnlyToggle", state.httpsOnly);
-    setSwitch("privacySignalsToggle", state.privacySignals);
-    setSwitch("cookieBannerToggle", state.cookieBanner);
-    setSwitch("blockPingsToggle", state.blockPings);
-    setSwitch("batterySaverToggle", state.batterySaver);
-    setSwitch("clearOnExitToggle", state.clearOnExit);
-    setSwitch("clearExitSiteToggle", state.clearOnExitSiteData);
-    setSwitch("clearExitCacheToggle", state.clearOnExitCache);
-    setSwitch("clearExitHistoryToggle", state.clearOnExitHistory);
-    [["clearExitSiteRow", state.clearOnExitSiteData], ["clearExitCacheRow", state.clearOnExitCache], ["clearExitHistoryRow", state.clearOnExitHistory]].forEach(function (pair) {
-      const row = document.getElementById(pair[0]);
-      if (row) row.classList.toggle("dim", !pair[1]);
-    });
-    document.querySelectorAll("#netLimitSeg button").forEach(function (b) {
-      const on = Number(b.dataset.netlimit) === state.netLimit;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-    document.querySelectorAll("#sleepSeg button").forEach(function (b) {
-      const on = Number(b.dataset.sleep) === state.autoSleep;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-    document.querySelectorAll("#bookmarksSeg button").forEach(function (b) {
-      const on = b.dataset.bm === state.bookmarksBar;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-  }
-  function pushSettings() {
-    writeLS(LS_SETTINGS, state);
-    if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
-    if (window.__astraLivingPalette) window.__astraLivingPalette();
-    if (HAS_HOST) {
-      window.chrome.webview.postMessage({
-        type: "settings",
-        theme: state.theme,
-        accent: state.accent,
-        anim: state.anim,
-        engine: state.engine,
-        verticalTabs: state.verticalTabs,
-        tabPreviews: state.tabPreviews,
-        nightMode: state.nightMode,
-        forceDark: state.forceDark,
-        autoSleepMinutes: state.autoSleep,
-        bookmarksBarMode: state.bookmarksBar,
-        httpsOnly: state.httpsOnly,
-        privacySignals: state.privacySignals,
-        cookieBanner: state.cookieBanner,
-        blockPings: state.blockPings,
-        batterySaver: state.batterySaver,
-        networkLimitKbps: state.netLimit,
-        clearOnExit: state.clearOnExit,
-        clearOnExitSiteData: state.clearOnExitSiteData,
-        clearOnExitCache: state.clearOnExitCache,
-        clearOnExitHistory: state.clearOnExitHistory,
-        snow: state.snow,
-        snowDrifts: state.snowDrifts,
-        snowPlow: state.snowPlow,
-        snowIntensity: state.snowIntensity
-      });
+    const swRange = document.getElementById("sidebarWidthRange");
+    if (swRange) {
+      swRange.value = String(Math.min(520, Math.max(220, state.sidebarWidth)));
+      const v = document.getElementById("sidebarWidthValue");
+      if (v) v.textContent = state.sidebarWidth + " px";
+    }
+    const rfRange = document.getElementById("readerFontRange");
+    if (rfRange) {
+      rfRange.value = String(state.readerFontSize);
+      const v = document.getElementById("readerFontValue");
+      if (v) v.textContent = state.readerFontSize + " px";
+    }
+    const rwRange = document.getElementById("readerWidthRange");
+    if (rwRange) {
+      rwRange.value = String(Math.min(1100, Math.max(520, state.readerWidth)));
+      const v = document.getElementById("readerWidthValue");
+      if (v) v.textContent = state.readerWidth + " px";
     }
   }
+  let pendingHostPush = false;
+  function pushSettings() {
+    state.verticalTabs = state.tabPosition !== "top";
+    state.newTabAnimations = state.anim;
+    writeLS(LS_SETTINGS, state);
+    if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
+    if (window.__astraSetSnow) window.__astraSetSnow(state.snow);
+    if (window.__astraLivingPalette) window.__astraLivingPalette();
+    if (!HAS_HOST || pendingHostPush) return;
+    pendingHostPush = true;
+    const flush = function () {
+      pendingHostPush = false;
+      try {
+        window.chrome.webview.postMessage({
+          type: "settings",
+          theme: state.theme,
+          accent: state.accent,
+          anim: state.anim,
+          density: state.density,
+          engine: state.engine,
+          customSearchEngines: state.customSearchEngines,
+          hiddenToolbarButtons: state.hiddenToolbarButtons,
+          tabPosition: state.tabPosition,
+          verticalTabs: state.verticalTabs,
+          newTabClock: state.newTabClock,
+          newTabDate: state.newTabDate,
+          newTabSearch: state.newTabSearch,
+          newTabTiles: state.newTabTiles,
+          newTabEye: state.newTabEye,
+          newTabSnow: state.snow,
+          newTabAnimations: state.anim,
+          snow: state.snow,
+          snowDrifts: state.snowDrifts,
+          snowPlow: state.snowPlow,
+          snowIntensity: state.snowIntensity,
+          sidebarOpen: state.sidebarOpen,
+          sidebarMode: state.sidebarMode,
+          sidebarSide: state.sidebarSide,
+          sidebarWidth: state.sidebarWidth,
+          readerTheme: state.readerTheme,
+          readerFontSize: state.readerFontSize,
+          readerWidth: state.readerWidth,
+          tabPreviews: state.tabPreviews,
+          nightMode: state.nightMode,
+          forceDark: state.forceDark,
+          autoSleepMinutes: state.autoSleep,
+          memoryLimitMb: state.memoryLimitMb,
+          bookmarksBarMode: state.bookmarksBar,
+          httpsOnly: state.httpsOnly,
+          privacySignals: state.privacySignals,
+          cookieBanner: state.cookieBanner,
+          blockPings: state.blockPings,
+          batterySaver: state.batterySaver,
+          networkLimitKbps: state.netLimit,
+          clearOnExit: state.clearOnExit,
+          clearOnExitSiteData: state.clearOnExitSiteData,
+          clearOnExitCache: state.clearOnExitCache,
+          clearOnExitHistory: state.clearOnExitHistory
+        });
+      } catch (e) {}
+    };
+    if (typeof queueMicrotask === "function") queueMicrotask(flush); else setTimeout(flush, 0);
+  }
   function setSettings(patch, silent) {
+    if (!patch || typeof patch !== "object") return;
     if (patch.theme !== undefined) state.theme = normalizeTheme(patch.theme);
     if (patch.accent !== undefined) state.accent = normalizeAccent(patch.accent);
     if (patch.anim !== undefined) state.anim = normalizeAnim(patch.anim);
-    if (patch.engine !== undefined) state.engine = normalizeEngine(patch.engine);
-    if (patch.snow !== undefined) state.snow = normalizeSnow(patch.snow);
+    if (patch.newTabAnimations !== undefined && patch.anim === undefined) state.anim = normalizeAnim(patch.newTabAnimations);
+    state.newTabAnimations = state.anim;
+    if (patch.density !== undefined) state.density = normalizeDensity(patch.density);
+    if (patch.customSearchEngines !== undefined) {
+      state.customSearchEngines = normalizeCustomEngines(patch.customSearchEngines);
+      state.engine = normalizeEngine(state.engine, state.customSearchEngines);
+    }
+    if (patch.engine !== undefined) state.engine = normalizeEngine(patch.engine, state.customSearchEngines);
+    if (patch.hiddenToolbarButtons !== undefined) state.hiddenToolbarButtons = normalizeStringArray(patch.hiddenToolbarButtons);
+    if (patch.tabPosition !== undefined) state.tabPosition = normalizeTabPosition(patch.tabPosition, false);
+    else if (patch.verticalTabs !== undefined) state.tabPosition = normalizeSwitch(patch.verticalTabs, false) ? "left" : "top";
+    state.verticalTabs = state.tabPosition !== "top";
+    if (patch.snow !== undefined || patch.newTabSnow !== undefined) state.snow = normalizeSnow(patch.snow !== undefined ? patch.snow : patch.newTabSnow);
     if (patch.snowDrifts !== undefined) state.snowDrifts = normalizeSwitch(patch.snowDrifts, false);
     if (patch.snowPlow !== undefined) state.snowPlow = normalizeSwitch(patch.snowPlow, false);
     if (patch.snowIntensity !== undefined) state.snowIntensity = normalizeSnowIntensity(patch.snowIntensity);
-    if (patch.verticalTabs !== undefined) state.verticalTabs = normalizeSwitch(patch.verticalTabs, false);
+    if (patch.newTabClock !== undefined) state.newTabClock = normalizeBool(patch.newTabClock, true);
+    if (patch.newTabDate !== undefined) state.newTabDate = normalizeBool(patch.newTabDate, true);
+    if (patch.newTabSearch !== undefined) state.newTabSearch = normalizeBool(patch.newTabSearch, true);
+    if (patch.newTabTiles !== undefined) state.newTabTiles = normalizeBool(patch.newTabTiles, true);
+    if (patch.newTabEye !== undefined) state.newTabEye = normalizeBool(patch.newTabEye, true);
     if (patch.tabPreviews !== undefined) state.tabPreviews = normalizeSwitch(patch.tabPreviews, true);
     if (patch.nightMode !== undefined) state.nightMode = normalizeSwitch(patch.nightMode, false);
     if (patch.forceDark !== undefined) state.forceDark = normalizeSwitch(patch.forceDark, false);
@@ -1503,6 +2065,14 @@
     if (patch.clearOnExitSiteData !== undefined) state.clearOnExitSiteData = normalizeSwitch(patch.clearOnExitSiteData, true);
     if (patch.clearOnExitCache !== undefined) state.clearOnExitCache = normalizeSwitch(patch.clearOnExitCache, true);
     if (patch.clearOnExitHistory !== undefined) state.clearOnExitHistory = normalizeSwitch(patch.clearOnExitHistory, false);
+    if (patch.sidebarOpen !== undefined) state.sidebarOpen = normalizeSwitch(patch.sidebarOpen, false);
+    if (patch.sidebarMode !== undefined) state.sidebarMode = normalizeSidebarMode(patch.sidebarMode);
+    if (patch.sidebarSide !== undefined) state.sidebarSide = normalizeSidebarSide(patch.sidebarSide);
+    if (patch.sidebarWidth !== undefined) state.sidebarWidth = Math.round(clampNum(patch.sidebarWidth, 220, 560, 320));
+    if (patch.readerTheme !== undefined) state.readerTheme = normalizeReaderTheme(patch.readerTheme);
+    if (patch.readerFontSize !== undefined) state.readerFontSize = Math.round(clampNum(patch.readerFontSize, 14, 26, 17));
+    if (patch.readerWidth !== undefined) state.readerWidth = Math.round(clampNum(patch.readerWidth, 520, 1100, 720));
+    if (patch.memoryLimitMb !== undefined) state.memoryLimitMb = Math.round(clampNum(patch.memoryLimitMb, 0, 131072, 0));
     applyThemeToDom();
     if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
     if (window.__astraSetSnow) window.__astraSetSnow(state.snow);
@@ -1511,10 +2081,52 @@
     if (!silent) pushSettings();
   }
 
-  // Вызов из C#-хоста при смене темы, акцента, анимаций или поиска.
+  // Вызов из C#-хоста при смене темы, акцента, анимаций, поиска и остальных настроек.
   window.__astraApplySettings = function (incoming) {
     if (!incoming || typeof incoming !== "object") return;
     setSettings(incoming, true);
+  };
+
+  const RESET_DEFAULTS = {
+    theme: "dark", accent: "#c7a76b", anim: true, density: "normal", nightMode: false, forceDark: false,
+    tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true,
+    bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
+    newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true,
+    newTabSnow: true, snow: true, snowDrifts: false, snowPlow: false, snowIntensity: "normal",
+    httpsOnly: false, privacySignals: true, cookieBanner: true, blockPings: false, networkLimitKbps: 0, batterySaver: false,
+    clearOnExit: false, clearOnExitSiteData: true, clearOnExitCache: true, clearOnExitHistory: false,
+    sidebarOpen: false, sidebarMode: "bookmarks", sidebarSide: "left", sidebarWidth: 320,
+    readerTheme: "auto", readerFontSize: 17, readerWidth: 720
+  };
+  const RESET_SCOPES = {
+    appearance: ["theme", "accent", "density", "nightMode", "forceDark"],
+    toolbar: ["tabPosition", "verticalTabs", "hiddenToolbarButtons", "tabPreviews", "bookmarksBarMode", "autoSleepMinutes", "memoryLimitMb"],
+    search: ["engine", "customSearchEngines"],
+    privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
+    cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
+    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabSnow", "snow", "snowDrifts", "snowPlow", "snowIntensity", "anim", "newTabAnimations"],
+    advanced: ["sidebarOpen", "sidebarMode", "sidebarSide", "sidebarWidth", "readerTheme", "readerFontSize", "readerWidth"]
+  };
+  window.__astraAfterHostReset = function (scope) {
+    if (scope && typeof scope === "object") scope = scope.scope;
+    const key = String(scope || "").trim().toLowerCase();
+    if (key === "tiles") {
+      tiles = DEFAULT_TILES.map(function (t) { return Object.assign({}, t); });
+      saveTiles();
+      renderTiles();
+      showSettingsToast("Ярлыки сброшены к стандартному набору");
+      return;
+    }
+    const keys = key === "all" ? Object.keys(RESET_DEFAULTS) : (RESET_SCOPES[key] || []);
+    if (!keys.length) return;
+    const patch = {};
+    keys.forEach(function (k) {
+      const v = RESET_DEFAULTS[k];
+      patch[k] = Array.isArray(v) ? v.map(function (x) { return typeof x === "object" && x ? Object.assign({}, x) : x; }) : v;
+    });
+    setSettings(patch, true);
+    if (key === "all" || key === "search") closeEngineForm();
+    showSettingsToast(key === "all" ? "Настройки сброшены к значениям по умолчанию" : "Раздел настроек сброшен");
   };
 
   // Счётчик заблокированных запросов от хоста.
@@ -1543,15 +2155,22 @@
   const countdownTextEl = document.getElementById("countdownText");
   let lastClock = "";
   function tickClock() {
+    if (document.hidden) return;
+    const showClock = state.newTabClock !== false;
+    const showDate = state.newTabDate !== false;
+    if (!showClock && !showDate) return;
     const now = new Date();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const mm = String(now.getMinutes()).padStart(2, "0");
-    const line = hh + ":" + mm;
-    if (line !== lastClock) {
-      lastClock = line;
-      clockEl.textContent = line;
-      clockEl.setAttribute("datetime", now.toISOString());
+    if (showClock) {
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const line = hh + ":" + mm;
+      if (line !== lastClock) {
+        lastClock = line;
+        clockEl.textContent = line;
+        clockEl.setAttribute("datetime", now.toISOString());
+      }
     }
+    if (!showDate) return;
     dateEl.textContent = WEEKDAYS[now.getDay()] + ", " + now.getDate() + " " + MONTHS_GEN[now.getMonth()];
     const target = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0);
     const left = Math.max(0, target.getTime() - now.getTime());
@@ -1570,6 +2189,7 @@
   }
   tickClock();
   setInterval(tickClock, 1000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) tickClock(); });
 
   /* ───────────────────────── поиск и навигация ───────────────────────── */
   function goTo(url) {
@@ -1592,21 +2212,21 @@
   const engineBtn = document.getElementById("engineBtn");
   const engineLabel = document.getElementById("engineLabel");
   const engineNow = function () {
-    return EASE_ENGINES.find(function (e) { return e.id === state.engine; }) || EASE_ENGINES[0];
+    return engineById(state.engine);
   };
   const engineWrap = document.getElementById("engineWrap");
   const engineMenu = document.getElementById("engineMenu");
   function renderEngineMenu() {
     if (!engineMenu) return;
     engineMenu.textContent = "";
-    EASE_ENGINES.forEach(function (e) {
+    allEngines().forEach(function (e) {
       const b = document.createElement("button");
       b.type = "button";
       b.dataset.engine = e.id;
       b.setAttribute("role", "menuitemradio");
       b.setAttribute("aria-checked", e.id === state.engine ? "true" : "false");
       const name = document.createElement("span");
-      name.textContent = e.label;
+      name.textContent = e.builtin ? e.name : e.name + " · своя";
       b.appendChild(name);
       const tick = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       tick.setAttribute("class", "tick");
@@ -1659,8 +2279,8 @@
     e.preventDefault();
     const raw = qInput.value.trim();
     if (!raw) { qInput.focus(); return; }
-    const direct = resolveBang(raw) || looksLikeUrl(raw);
-    const url = direct || (engineNow().search + encodeURIComponent(raw));
+    const direct = resolveBang(raw) || resolveKeyword(raw) || looksLikeUrl(raw);
+    const url = direct || engineSearchUrl(engineNow(), raw);
     qInput.value = "";
     qInput.blur();
     goTo(url);
@@ -1668,7 +2288,7 @@
   // Если фокус попал на страницу — сразу печатаем в поиск, как в новой вкладке.
   document.addEventListener("keydown", function (e) {
     if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (drawerOpen || dialogOpen) return;
+    if (drawerOpen || dialogOpen || resetDialogOpen || !state.newTabSearch) return;
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
     if (e.key.length === 1 && e.key !== " ") {
@@ -2015,91 +2635,156 @@
   /* ───────────────────────── панель настроек ───────────────────────── */
   const drawer = document.getElementById("drawer");
   const scrim = document.getElementById("scrim");
-  const setNav = document.getElementById("setNav");
-  const setNavButtons = setNav ? Array.prototype.slice.call(setNav.querySelectorAll("button[data-target]")) : [];
-  function setNavActive(id) {
-    if (!setNavButtons.length) return;
-    setNavButtons.forEach(function (x) { x.classList.toggle("active", x.dataset.target === id); });
-  }
-  function updateNavFromScroll() {
-    if (!setNavButtons.length) return;
-    const bodyEl = drawer.querySelector(".drawer-body");
-    if (!bodyEl) return;
-    const top = bodyEl.getBoundingClientRect().top + 12;
-    let current = setNavButtons[0].dataset.target;
-    bodyEl.querySelectorAll(".set-title").forEach(function (title) {
-      if (title.getBoundingClientRect().top <= top) current = title.id;
+  const settingsSearch = document.getElementById("settingsSearch");
+  const settingsSearchClear = document.getElementById("settingsSearchClear");
+  const settingsEmpty = document.getElementById("settingsEmpty");
+  const SECTION_KEYWORDS = {
+    appearance: "внешний вид оформление тема theme accent акцент цвет плотность density compact normal spacious анимации переходы night nightmode ночной фильтр force dark тёмная тема сайтов",
+    toolbar: "панель и вкладки toolbar tabs вкладки положение вкладок расположение vertical карточка вкладки previews закладки bookmarks автосон сон sleep кнопки панели инструментов buttons hidden скрыть",
+    search: "поиск search поисковая система engine движок яндекс google duckduckgo свои движки keyword ключевое слово bang быстрые команды",
+    privacy: "приватность и сеть privacy https только https gpc dnt сигналы конфиденциальности баннеры cookie пинги ping энергосбережение battery лимитер скорости сети network limit",
+    cleardata: "очистка данных clear data выход закрытие браузера cookies кэш cache история history данные сайтов",
+    newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye снег snow сугробы drifts снегоуборщик plow анимации",
+    tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
+    advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти"
+  };
+  function applySettingsFilter() {
+    const query = settingsSearch ? settingsSearch.value.trim().toLowerCase() : "";
+    if (settingsSearchClear) settingsSearchClear.classList.toggle("show", query.length > 0);
+    const tokens = query.split(/\s+/).filter(Boolean);
+    let anyVisible = false;
+    const groups = drawer.querySelectorAll(".set-group");
+    groups.forEach(function (group) {
+      const sec = group.dataset.section || "";
+      const titleEl = group.querySelector(".set-title");
+      const headText = ((titleEl ? titleEl.textContent : "") + " " + sec + " " + (SECTION_KEYWORDS[sec] || "")).toLowerCase();
+      let visible = 0;
+      group.querySelectorAll(".opt").forEach(function (opt) {
+        if (!tokens.length) { opt.classList.remove("hidden"); visible++; return; }
+        const labelEl = opt.querySelector(".opt-label");
+        const hay = (opt.textContent + " " + (labelEl ? labelEl.textContent : "") + " " + (opt.dataset.keywords || "") + " " + headText).toLowerCase();
+        const match = tokens.every(function (tk) { return hay.indexOf(tk) >= 0; });
+        opt.classList.toggle("hidden", !match);
+        if (match) visible++;
+      });
+      const show = !tokens.length || visible > 0;
+      group.classList.toggle("hidden", !show);
+      if (show) anyVisible = true;
     });
-    setNavActive(current);
+    if (settingsEmpty) settingsEmpty.classList.toggle("show", tokens.length > 0 && !anyVisible);
   }
+  if (settingsSearch) settingsSearch.addEventListener("input", applySettingsFilter);
+  if (settingsSearchClear) settingsSearchClear.addEventListener("click", function () {
+    if (!settingsSearch) return;
+    settingsSearch.value = "";
+    applySettingsFilter();
+    try { settingsSearch.focus(); } catch (e) {}
+  });
+
   let drawerOpen = false;
+  let resetDialogOpen = false;
+  const resetAllDialog = document.getElementById("resetAllDialog");
   function openDrawer() {
-    if (dialogOpen) return;
+    if (dialogOpen || resetDialogOpen) return;
     drawerOpen = true;
     scrim.classList.add("open");
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
-    if (!setNavButtons.some(function (x) { return x.classList.contains("active"); }))
-      setNavActive(setNavButtons.length ? setNavButtons[0].dataset.target : "setLook");
     setTimeout(function () {
-      const active = drawer.querySelector(".seg button.active") || drawer.querySelector("button");
-      if (active) active.focus();
-      updateNavFromScroll();
+      if (!drawerOpen) return;
+      if (settingsSearch) {
+        try { settingsSearch.focus(); settingsSearch.select(); } catch (e) {}
+      } else {
+        const active = drawer.querySelector(".seg button.active") || drawer.querySelector("button");
+        if (active) active.focus();
+      }
     }, 80);
   }
   function closeDrawer() {
     if (!drawerOpen) return;
+    closeEngineForm();
     drawerOpen = false;
     scrim.classList.remove("open");
     drawer.classList.remove("open");
     drawer.setAttribute("aria-hidden", "true");
-    document.getElementById("openSettings").focus();
+    const btn = document.getElementById("openSettings");
+    if (btn) { try { btn.focus(); } catch (e) {} }
+  }
+  function openResetAllDialog() {
+    if (dialogOpen || resetDialogOpen || !resetAllDialog) return;
+    resetDialogOpen = true;
+    modalScrim.classList.add("open");
+    resetAllDialog.classList.add("open");
+    resetAllDialog.setAttribute("aria-hidden", "false");
+    setTimeout(function () {
+      const c = document.getElementById("resetAllCancel");
+      if (c && resetDialogOpen) { try { c.focus(); } catch (e) {} }
+    }, 40);
+  }
+  function closeResetAllDialog() {
+    if (!resetDialogOpen || !resetAllDialog) return;
+    resetDialogOpen = false;
+    modalScrim.classList.remove("open");
+    resetAllDialog.classList.remove("open");
+    resetAllDialog.setAttribute("aria-hidden", "true");
   }
   document.getElementById("openSettings").addEventListener("click", openDrawer);
   document.getElementById("closeSettings").addEventListener("click", closeDrawer);
   scrim.addEventListener("click", closeDrawer);
-  if (setNav) {
-    setNav.addEventListener("click", function (e) {
-      const b = e.target.closest("button[data-target]");
-      if (!b) return;
-      const target = document.getElementById(b.dataset.target);
-      if (target) {
-        try { target.scrollIntoView({ behavior: state.anim === false ? "auto" : "smooth", block: "start" }); }
-        catch (err) { target.scrollIntoView(); }
-      }
-      setNavActive(b.dataset.target);
+  modalScrim.addEventListener("click", function () { if (resetDialogOpen) closeResetAllDialog(); });
+  const resetAllBtn = document.getElementById("resetAllSettings");
+  if (resetAllBtn) resetAllBtn.addEventListener("click", openResetAllDialog);
+  const resetAllCancelBtn = document.getElementById("resetAllCancel");
+  if (resetAllCancelBtn) resetAllCancelBtn.addEventListener("click", closeResetAllDialog);
+  const resetAllConfirmBtn = document.getElementById("resetAllConfirm");
+  if (resetAllConfirmBtn) resetAllConfirmBtn.addEventListener("click", function () {
+    closeResetAllDialog();
+    requestResetScope("all");
+  });
+  function requestResetScope(scope) {
+    if (!HAS_HOST) {
+      if (window.__astraAfterHostReset) window.__astraAfterHostReset({ scope: scope });
+      return;
+    }
+    try { window.chrome.webview.postMessage({ type: "resetSettings", scope: scope }); } catch (e) {}
+    showSettingsToast("Сброс настроек…");
+  }
+  if (resetAllDialog) {
+    resetAllDialog.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && e.target && e.target.tagName !== "BUTTON") { e.preventDefault(); closeResetAllDialog(); requestResetScope("all"); }
     });
   }
-  const drawerBodyEl = drawer.querySelector(".drawer-body");
-  if (drawerBodyEl) {
-    let navSpyPending = false;
-    drawerBodyEl.addEventListener("scroll", function () {
-      if (navSpyPending) return;
-      navSpyPending = true;
-      requestAnimationFrame(function () {
-        navSpyPending = false;
-        updateNavFromScroll();
-      });
-    }, { passive: true });
+
+  function bindSeg(id, attr, handler) {
+    const seg = document.getElementById(id);
+    if (!seg) return;
+    seg.addEventListener("click", function (e) {
+      const b = e.target && e.target.closest ? e.target.closest("button") : null;
+      if (!b || !seg.contains(b)) return;
+      const val = b.dataset[attr];
+      if (val !== undefined) handler(val);
+    });
   }
-  document.getElementById("themeSeg").addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-theme]");
-    if (b) setSettings({ theme: b.dataset.theme });
-  });
-  document.getElementById("accentSeg").addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-accent]");
-    if (b) setSettings({ accent: b.dataset.accent });
-  });
-  document.getElementById("engineSeg").addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-engine]");
-    if (b) setSettings({ engine: b.dataset.engine });
-  });
+  bindSeg("themeSeg", "theme", function (v) { setSettings({ theme: v }); });
+  bindSeg("accentSeg", "accent", function (v) { setSettings({ accent: v }); });
+  bindSeg("densitySeg", "density", function (v) { setSettings({ density: v }); });
+  bindSeg("tabPositionSeg", "pos", function (v) { setSettings({ tabPosition: v }); });
+  bindSeg("engineSeg", "engine", function (v) { setSettings({ engine: v }); });
+  bindSeg("snowIntensitySeg", "snow", function (v) { setSettings({ snowIntensity: v }); });
+  bindSeg("sleepSeg", "sleep", function (v) { setSettings({ autoSleepMinutes: Number(v) }); });
+  bindSeg("bookmarksSeg", "bm", function (v) { setSettings({ bookmarksBarMode: v }); });
+  bindSeg("netLimitSeg", "netlimit", function (v) { setSettings({ networkLimitKbps: Number(v) }); });
+  bindSeg("sidebarModeSeg", "smode", function (v) { setSettings({ sidebarMode: v }); });
+  bindSeg("sidebarSideSeg", "sside", function (v) { setSettings({ sidebarSide: v }); });
+  bindSeg("readerThemeSeg", "rtheme", function (v) { setSettings({ readerTheme: v }); });
+  bindSeg("memorySeg", "mem", function (v) { setSettings({ memoryLimitMb: Number(v) }); });
+
   [
     ["animToggle", function () { setSettings({ anim: !state.anim }); }],
+    ["newTabAnimationsToggle", function () { setSettings({ anim: !state.anim }); }],
     ["snowToggle", function () { setSettings({ snow: !state.snow }); }],
     ["snowDriftsToggle", function () { setSettings({ snowDrifts: !state.snowDrifts }); }],
     ["snowPlowToggle", function () { setSettings({ snowPlow: !state.snowPlow }); }],
-    ["verticalTabsToggle", function () { setSettings({ verticalTabs: !state.verticalTabs }); }],
     ["tabPreviewsToggle", function () { setSettings({ tabPreviews: !state.tabPreviews }); }],
     ["nightModeToggle", function () { setSettings({ nightMode: !state.nightMode }); }],
     ["forceDarkToggle", function () { setSettings({ forceDark: !state.forceDark }); }],
@@ -2111,46 +2796,101 @@
     ["clearOnExitToggle", function () { setSettings({ clearOnExit: !state.clearOnExit }); }],
     ["clearExitSiteToggle", function () { setSettings({ clearOnExitSiteData: !state.clearOnExitSiteData }); }],
     ["clearExitCacheToggle", function () { setSettings({ clearOnExitCache: !state.clearOnExitCache }); }],
-    ["clearExitHistoryToggle", function () { setSettings({ clearOnExitHistory: !state.clearOnExitHistory }); }]
+    ["clearExitHistoryToggle", function () { setSettings({ clearOnExitHistory: !state.clearOnExitHistory }); }],
+    ["newTabClockToggle", function () { setSettings({ newTabClock: !state.newTabClock }); }],
+    ["newTabDateToggle", function () { setSettings({ newTabDate: !state.newTabDate }); }],
+    ["newTabSearchToggle", function () { setSettings({ newTabSearch: !state.newTabSearch }); }],
+    ["newTabTilesToggle", function () { setSettings({ newTabTiles: !state.newTabTiles }); }],
+    ["newTabEyeToggle", function () { setSettings({ newTabEye: !state.newTabEye }); }],
+    ["sidebarOpenToggle", function () { setSettings({ sidebarOpen: !state.sidebarOpen }); }]
   ].forEach(function (pair) {
     const el = document.getElementById(pair[0]);
     if (el) el.addEventListener("click", pair[1]);
   });
+
+  function bindRange(id, key, labelId) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const label = document.getElementById(labelId);
+    let timer = 0;
+    const show = function () { if (label) label.textContent = String(Math.round(Number(el.value))) + " px"; };
+    const commit = function () {
+      clearTimeout(timer);
+      const patch = {};
+      patch[key] = Number(el.value);
+      setSettings(patch);
+    };
+    el.addEventListener("input", function () {
+      show();
+      clearTimeout(timer);
+      timer = setTimeout(commit, 160);
+    });
+    el.addEventListener("change", commit);
+  }
+  bindRange("sidebarWidthRange", "sidebarWidth", "sidebarWidthValue");
+  bindRange("readerFontRange", "readerFontSize", "readerFontValue");
+  bindRange("readerWidthRange", "readerWidth", "readerWidthValue");
+
   const openClearDataBtn = document.getElementById("openClearData");
   if (openClearDataBtn) openClearDataBtn.addEventListener("click", function () {
     if (HAS_HOST) { try { window.chrome.webview.postMessage({ type: "navigate", url: "astra://clear" }); } catch (e) {} }
   });
-  const netLimitSeg = document.getElementById("netLimitSeg");
-  if (netLimitSeg) netLimitSeg.addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-netlimit]");
-    if (b) setSettings({ networkLimitKbps: Number(b.dataset.netlimit) });
-  });
-  const snowIntensitySeg = document.getElementById("snowIntensitySeg");
-  if (snowIntensitySeg) snowIntensitySeg.addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-snow]");
-    if (b) setSettings({ snowIntensity: b.dataset.snow });
-  });
-  const sleepSeg = document.getElementById("sleepSeg");
-  if (sleepSeg) sleepSeg.addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-sleep]");
-    if (b) setSettings({ autoSleepMinutes: Number(b.dataset.sleep) });
-  });
-  const bookmarksSeg = document.getElementById("bookmarksSeg");
-  if (bookmarksSeg) bookmarksSeg.addEventListener("click", function (e) {
-    const b = e.target.closest("button[data-bm]");
-    if (b) setSettings({ bookmarksBarMode: b.dataset.bm });
-  });
-  document.getElementById("resetTiles").addEventListener("click", function () {
+  const resetTilesBtn = document.getElementById("resetTiles");
+  if (resetTilesBtn) resetTilesBtn.addEventListener("click", function () {
     tiles = DEFAULT_TILES.map(function (t) { return Object.assign({}, t); });
     saveTiles();
     renderTiles();
+    showSettingsToast("Ярлыки сброшены к стандартному набору");
   });
+
+  drawer.addEventListener("click", function (e) {
+    const b = e.target && e.target.closest ? e.target.closest("button[data-reset]") : null;
+    if (!b || !drawer.contains(b)) return;
+    const scope = b.dataset.reset;
+    if (scope) requestResetScope(scope);
+  });
+
+  function engineFormVisible() {
+    const f = document.getElementById("engineForm");
+    return !!(f && !f.hidden);
+  }
+  const engineAddBtn = document.getElementById("engineAddBtn");
+  if (engineAddBtn) engineAddBtn.addEventListener("click", function () { openEngineForm(null); });
+  const engineSaveBtn = document.getElementById("engineSave");
+  if (engineSaveBtn) engineSaveBtn.addEventListener("click", saveEngineForm);
+  const engineCancelBtn = document.getElementById("engineCancel");
+  if (engineCancelBtn) engineCancelBtn.addEventListener("click", closeEngineForm);
+  const engineFormEl = document.getElementById("engineForm");
+  if (engineFormEl) engineFormEl.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") { e.preventDefault(); saveEngineForm(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeEngineForm(); }
+  });
+
+  let toastTimer = 0;
+  function showSettingsToast(text) {
+    const el = document.getElementById("settingsToast");
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, 1900);
+  }
+  window.__astraToast = showSettingsToast;
+
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     if (openMenuTile) { closeTileMenu(); }
     else if (dialogOpen) { closeTileDialog(); }
-    else if (drawerOpen) { closeDrawer(); }
-    else if (editing) {
+    else if (resetDialogOpen) { closeResetAllDialog(); }
+    else if (engineFormVisible()) { closeEngineForm(); }
+    else if (drawerOpen) {
+      if (settingsSearch && settingsSearch.value) {
+        settingsSearch.value = "";
+        applySettingsFilter();
+      } else {
+        closeDrawer();
+      }
+    } else if (editing) {
       editing = false;
       body.classList.remove("editing");
       editBtn.classList.remove("is-active");
@@ -2162,7 +2902,7 @@
   // Начальное применение темы до первого кадра.
   applyThemeToDom();
   if (PARAMS.get("panel") === "settings") {
-    setTimeout(function () { if (!drawerOpen) openDrawer(); }, 140);
+    setTimeout(function () { if (!drawerOpen && !dialogOpen) openDrawer(); }, 140);
   }
 
   /* ═══════════════════════════════════════════════════════════════════
@@ -2182,6 +2922,8 @@
     const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     let userAnim = state.anim !== false;
     let paused = false;
+    let windowFocused = true;
+    let eyeEnabled = state.newTabEye !== false;
     function isReduced() {
       return state.batterySaver === true || !userAnim || !!(mq && mq.matches) || body.classList.contains("noanim");
     }
@@ -2216,6 +2958,68 @@
     }
     let COL, starCol, starAccentCol, accentRgb;
     let snowCol = "232,238,246", snowAccentCol = "199,167,107";
+    // Кэшированные строки цветов и спрайты: не собираем "rgb(...)" и не строим path для каждой частицы каждый кадр.
+    let starColCss = "rgb(232,236,242)", starAccentCss = "rgb(199,167,107)";
+    let snowColCss = "rgb(232,238,246)", snowAccentCss = "rgb(199,167,107)";
+    let starSpriteA = null, starSpriteB = null, snowSpriteA = null, snowSpriteB = null, snowStarSpriteA = null, snowStarSpriteB = null;
+    function makeSoftDiscSprite(rgb) {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 32; c.height = 32;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        const grd = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+        grd.addColorStop(0, "rgba(" + rgb + ",1)");
+        grd.addColorStop(.62, "rgba(" + rgb + ",1)");
+        grd.addColorStop(.82, "rgba(" + rgb + ",.55)");
+        grd.addColorStop(1, "rgba(" + rgb + ",0)");
+        g.fillStyle = grd;
+        g.beginPath(); g.arc(16, 16, 16, 0, 6.2832); g.fill();
+        return c;
+      } catch (e) { return null; }
+    }
+    function makeFlakeSprite(rgb, star) {
+      try {
+        const c = document.createElement("canvas");
+        c.width = 48; c.height = 48;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        if (star) {
+          g.strokeStyle = "rgb(" + rgb + ")";
+          g.lineWidth = 3.8;
+          g.lineCap = "round";
+          g.beginPath();
+          for (let k = 0; k < 3; k++) {
+            const ang = k * Math.PI / 3;
+            const dx = Math.cos(ang) * 19, dy = Math.sin(ang) * 19;
+            g.moveTo(24 - dx, 24 - dy);
+            g.lineTo(24 + dx, 24 + dy);
+          }
+          g.stroke();
+        } else {
+          const grd = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+          grd.addColorStop(0, "rgba(" + rgb + ",1)");
+          grd.addColorStop(.66, "rgba(" + rgb + ",.96)");
+          grd.addColorStop(.86, "rgba(" + rgb + ",.42)");
+          grd.addColorStop(1, "rgba(" + rgb + ",0)");
+          g.fillStyle = grd;
+          g.beginPath(); g.arc(24, 24, 24, 0, 6.2832); g.fill();
+        }
+        return c;
+      } catch (e) { return null; }
+    }
+    function rebuildPaletteCache() {
+      starColCss = "rgb(" + starCol + ")";
+      starAccentCss = "rgb(" + starAccentCol + ")";
+      snowColCss = "rgb(" + snowCol + ")";
+      snowAccentCss = "rgb(" + snowAccentCol + ")";
+      starSpriteA = makeSoftDiscSprite(starCol);
+      starSpriteB = makeSoftDiscSprite(starAccentCol);
+      snowSpriteA = makeFlakeSprite(snowCol, false);
+      snowSpriteB = makeFlakeSprite(snowAccentCol, false);
+      snowStarSpriteA = makeFlakeSprite(snowCol, true);
+      snowStarSpriteB = makeFlakeSprite(snowAccentCol, true);
+    }
     function applyLivingPalette() {
       const cs = getComputedStyle(body);
       const accent = parseHex((cs.getPropertyValue("--accent") || "").trim()) || [199, 167, 107];
@@ -2254,6 +3058,7 @@
       COL.logoGlow = mixHex(accentHex, "#ffdf9e", .32);
       snowCol = light ? "82,82,75" : (body.dataset.theme === "amoled" ? "244,247,252" : "232,238,246");
       snowAccentCol = accent.join(",");
+      rebuildPaletteCache();
     }
     applyLivingPalette();
 
@@ -2309,11 +3114,18 @@
         const tw = .72 + .28 * Math.sin(tsec * s.tws + s.tw);
         const al = s.a * tw * fade;
         if (al <= .002) continue;
-        sx.fillStyle = s.ac ? ("rgb(" + starAccentCol + ")") : ("rgb(" + starCol + ")");
+        const sprite = s.ac ? starSpriteB : starSpriteA;
         sx.globalAlpha = s.ac ? al * .92 : al;
-        sx.beginPath(); sx.arc(dx, dy, s.r, 0, 6.2832); sx.fill();
+        if (sprite) {
+          const sz = s.r * 2.72;
+          sx.drawImage(sprite, dx - sz * .5, dy - sz * .5, sz, sz);
+        } else {
+          sx.fillStyle = s.ac ? starAccentCss : starColCss;
+          sx.beginPath(); sx.arc(dx, dy, s.r, 0, 6.2832); sx.fill();
+        }
         if (s.spark && al > .3) {
           sx.globalAlpha = al * .5;
+          sx.fillStyle = s.ac ? starAccentCss : starColCss;
           sx.fillRect(dx - 2.6, dy - .35, 5.2, .7);
           sx.fillRect(dx - .35, dy - 2.6, .7, 5.2);
         }
@@ -2335,7 +3147,7 @@
     }
     function snowResize() {
       NW = Math.max(1, innerWidth); NH = Math.max(1, innerHeight);
-      ND = Math.min(devicePixelRatio || 1, 1.75);
+      ND = Math.min(devicePixelRatio || 1, 1.5);
       nc.width = Math.round(NW * ND); nc.height = Math.round(NH * ND);
       nx.setTransform(ND, 0, 0, ND, 0, 0);
       const baseCount = Math.max(38, Math.min(112, Math.round(NW * NH / 25500)));
@@ -2403,7 +3215,7 @@
         }
         nx.lineTo(NW, NH);
         nx.closePath();
-        nx.fillStyle = "rgb(" + col + ")";
+        nx.fillStyle = snowColCss;
         nx.globalAlpha = (light ? .16 : .13) * layerK * fade * Math.min(1, level * 1.6);
         nx.fill();
       }
@@ -2415,7 +3227,7 @@
           const y = snowDriftTop(x, base, 2) + 1.2;
           if (x === 0) nx.moveTo(x, y); else nx.lineTo(x, y);
         }
-        nx.strokeStyle = "rgb(" + col + ")";
+        nx.strokeStyle = snowColCss;
         nx.lineWidth = 1;
         nx.globalAlpha = (light ? .18 : .2) * fade;
         nx.stroke();
@@ -2437,7 +3249,7 @@
       nx.save();
       nx.globalAlpha = .78 * fade;
       // Отвал спереди (машина едет слева направо).
-      nx.fillStyle = "rgb(" + snowCol + ")";
+      nx.fillStyle = snowColCss;
       nx.beginPath();
       nx.moveTo(x + 28, y);
       nx.lineTo(x + 37, y - 18);
@@ -2452,14 +3264,14 @@
       nx.fill();
       // Стёкла (вырез цветом фона панели).
       nx.globalAlpha = .55 * fade;
-      nx.fillStyle = "rgb(" + snowCol + ")";
+      nx.fillStyle = snowColCss;
       nx.fillRect(x - 12, y - 28, 6, 7);
       nx.fillRect(x - 3, y - 28, 6, 7);
       // Колёса.
       nx.globalAlpha = .9 * fade;
       nx.fillStyle = "rgb(20,20,20)";
       nx.beginPath(); nx.arc(x - 12, y - 3, 4.2, 0, 6.2832); nx.arc(x + 10, y - 3, 4.2, 0, 6.2832); nx.fill();
-      nx.fillStyle = "rgb(" + snowCol + ")";
+      nx.fillStyle = snowColCss;
       nx.beginPath(); nx.arc(x - 12, y - 3, 1.5, 0, 6.2832); nx.arc(x + 10, y - 3, 1.5, 0, 6.2832); nx.fill();
       // Проблесковый маячок.
       const blink = reduced ? 1 : (.45 + .55 * Math.max(0, Math.sin(tsec * 9)));
@@ -2482,7 +3294,7 @@
       // Лёгкий снежный шлейф позади.
       if (!reduced) {
         nx.globalAlpha = .16 * fade;
-        nx.fillStyle = "rgb(" + snowCol + ")";
+        nx.fillStyle = snowColCss;
         for (let i = 0; i < 5; i++) {
           const px = x - 24 - i * 9;
           const py = y - 3 - i * 2 - Math.sin(tsec * 5 + i) * 2;
@@ -2528,7 +3340,7 @@
         if (x < -20 || x > NW + 20 || y < -20 || y > NH + 20) continue;
         if (y > driftFloor && driftLevel > .05) {
           nx.globalAlpha = f.a * fade * .35;
-          nx.fillStyle = "rgb(" + snowCol + ")";
+          nx.fillStyle = snowColCss;
           nx.beginPath(); nx.arc(x, driftFloor + 1.5, f.r * .55, 0, 6.2832); nx.fill();
           continue;
         }
@@ -2538,8 +3350,12 @@
           if (hd < R) a = Math.min(.9, a + (1 - hd / R) * .16);
         }
         nx.globalAlpha = a;
-        if (f.star) {
-          nx.strokeStyle = f.ac ? ("rgb(" + snowAccentCol + ")") : ("rgb(" + snowCol + ")");
+        const sprite = f.star ? (f.ac ? snowStarSpriteB : snowStarSpriteA) : (f.ac ? snowSpriteB : snowSpriteA);
+        if (sprite) {
+          const sz = f.star ? (f.r * 2.4 * (48 / 19) + 1.5) : (f.r * 2.78);
+          nx.drawImage(sprite, x - sz * .5, y - sz * .5, sz, sz);
+        } else if (f.star) {
+          nx.strokeStyle = f.ac ? snowAccentCss : snowColCss;
           nx.lineWidth = .75;
           const len = f.r * 2.4;
           nx.beginPath();
@@ -2550,7 +3366,7 @@
           }
           nx.stroke();
         } else {
-          nx.fillStyle = f.ac ? ("rgb(" + snowAccentCol + ")") : ("rgb(" + snowCol + ")");
+          nx.fillStyle = f.ac ? snowAccentCss : snowColCss;
           nx.beginPath(); nx.arc(x, y, f.r, 0, 6.2832); nx.fill();
         }
       }
@@ -2564,9 +3380,25 @@
       if (snowIntensityApplied !== state.snowIntensity) {
         snowIntensityApplied = state.snowIntensity;
         snowResize();
+        staticDirty = true;
       } else if (turned) {
-        snowFade = 0;
+        snowFade = 0; lastSnowTS = 0;
+        if (!next) clearSnowCanvas();
+        staticDirty = true;
       }
+      syncRun();
+    };
+    window.__astraSetEye = function (on) {
+      const next = on !== false;
+      if (next === eyeEnabled) return;
+      eyeEnabled = next;
+      if (next) {
+        eyeResize();
+        snapGaze = true;
+      } else {
+        clearEyeCanvas();
+      }
+      staticDirty = true;
       syncRun();
     };
 
@@ -2595,9 +3427,10 @@
 
     function eyeResize() {
       const r = wrap.getBoundingClientRect();
-      EW = Math.max(240, Math.round(r.width));
-      EH = Math.max(104, Math.round(r.height));
-      ED = Math.min(devicePixelRatio || 1, 2);
+      const rw = Number(r && r.width), rh = Number(r && r.height);
+      EW = Math.max(240, Math.round(Number.isFinite(rw) && rw > 0 ? rw : 381));
+      EH = Math.max(104, Math.round(Number.isFinite(rh) && rh > 0 ? rh : 187));
+      ED = Math.min(devicePixelRatio || 1, 1.5);
       ec.width = Math.round(EW * ED); ec.height = Math.round(EH * ED);
       ex.setTransform(ED, 0, 0, ED, 0, 0);
       cols = EYE_COLS; rows = EYE_ROWS;
@@ -2675,10 +3508,12 @@
     // Крошечный логотип ASTRA в зрачке: четырёхлучевая звезда с орбитой,
     // еле тёплое свечение — заметно лишь если приглядеться.
     function drawPupilLogo(ix, iy, RpNow, open, now, reduced) {
+      if (!Number.isFinite(ix) || !Number.isFinite(iy) || !Number.isFinite(RpNow) || !Number.isFinite(open) ||
+          !Number.isFinite(cw) || !Number.isFinite(fontPx) || !Number.isFinite(now)) return;
       const clipR = RpNow - cw * .82;
-      if (clipR < 3 || fontPx <= 0) return;
+      if (!Number.isFinite(clipR) || clipR < 3 || fontPx <= 0) return;
       const R = RpNow * .38;
-      if (R < 2.2) return;
+      if (!Number.isFinite(R) || R < 2.2) return;
       const pulse = reduced ? 1 : .80 + .20 * (.5 + .5 * Math.sin(now * .00105));
       const duLift = gy * .26, dlShift = gy * .18;
       ex.save();
@@ -2738,13 +3573,22 @@
     }
 
     function drawEye(now, elapsedMs) {
+      if (!Number.isFinite(now)) now = wallNowMs();
+      if (!Number.isFinite(lastEyeNow)) lastEyeNow = now - 16;
+      if (!Number.isFinite(gx)) gx = 0;
+      if (!Number.isFinite(gy)) gy = 0;
+      if (!Number.isFinite(gazeTX)) gazeTX = 0;
+      if (!Number.isFinite(gazeTY)) gazeTY = 0;
+      if (!Number.isFinite(pupilScale) || pupilScale <= 0) pupilScale = 1;
       ex.clearRect(0, 0, EW, EH);
       const reduced = isReduced();
-      const open = Math.max(.02, Math.min(1, blinkOpenAt(now)));
+      const rawOpen = blinkOpenAt(now);
+      const open = Math.max(.02, Math.min(1, Number.isFinite(rawOpen) ? rawOpen : 1));
       const dt = Math.min(.08, Math.max(.001, (now - lastEyeNow) / 1000));
       lastEyeNow = now;
 
       // цель взгляда: курсор, а при простое — плавные саккады
+      if (!Number.isFinite(lastPointerAt)) lastPointerAt = now - 1e9;
       const idleFor = now - lastPointerAt;
       let txN = 0, tyN = 0;
       if (!reduced) {
@@ -2756,6 +3600,8 @@
           txN = gazeTX; tyN = gazeTY;
         }
       }
+      if (!Number.isFinite(txN)) txN = 0;
+      if (!Number.isFinite(tyN)) tyN = 0;
       const targetX = txN * rx * .36;
       const targetY = tyN * ry * .22;
       if (snapGaze) { gx = targetX; gy = targetY; snapGaze = false; }
@@ -2999,83 +3845,146 @@
       if (!closed && open > .075) drawPupilLogo(ix, iy, RpNow, open, now, reduced);
     }
 
-    // ── общий цикл ──
-    let raf = 0, lastTS = 0, elapsedMs = 0, eyeDrawAt = 0, reducedNow = isReduced();
+    // ── общий планировщик ──
+    // Один rAF-цикл; каждый слой рисуется со своей частотой, а не 60 раз в секунду:
+    // звёзды ≈30 fps, снег ≈25 fps, глаз ≈32 fps при активном курсоре/моргании и ≈12 fps в покое.
+    let raf = 0, lastTS = 0, elapsedMs = 0, lastStarTS = 0, lastSnowTS = 0, lastEyeTS = 0, reducedNow = isReduced();
+    let staticDirty = true;
+    const STAR_MS = 1000 / 30, SNOW_MS = 1000 / 25, EYE_ACTIVE_MS = 1000 / 32, EYE_IDLE_MS = 1000 / 12;
     function wallNowMs() { return performance.timeOrigin + performance.now(); }
+    function snowPaintOn() { return snowEnabled && state.snow !== false; }
+    function canRun() { return !paused && !reducedNow && !document.hidden && windowFocused; }
+    function clearSnowCanvas() { try { nx.clearRect(0, 0, NW, NH); } catch (e) {} }
+    function clearEyeCanvas() { try { ex.clearRect(0, 0, EW, EH); } catch (e) {} }
     function loop(ts) {
       raf = 0;
-      if (paused || reducedNow || document.hidden) return;
-      if (!lastTS) lastTS = ts;
-      const dt = Math.min(.05, Math.max(.001, (ts - lastTS) / 1000));
-      lastTS = ts;
-      elapsedMs += dt * 1000;
-      const wallMs = performance.timeOrigin + ts;
-      const wallSec = wallMs / 1000;
-      const k = Math.min(1, dt * 5.5);
-      ptr.sx += (ptr.x - ptr.sx) * k;
-      ptr.sy += (ptr.y - ptr.sy) * k;
-      drawStars(wallSec, Math.min(1, elapsedMs / 1200));
-      snowFade = Math.min(1, snowFade + dt * .9);
-      drawSnow(dt, wallSec, snowFade);
-      if (ts - eyeDrawAt >= 20) { // ≈ 45 fps для глаза
-        drawEye(wallMs, elapsedMs);
-        eyeDrawAt = ts;
+      if (!canRun()) return;
+      try {
+        if (!lastTS) lastTS = ts;
+        const dt = Math.min(.05, Math.max(.001, (ts - lastTS) / 1000));
+        lastTS = ts;
+        elapsedMs += dt * 1000;
+        const wallMs = performance.timeOrigin + ts;
+        const wallSec = wallMs / 1000;
+        const k = Math.min(1, dt * 5.5);
+        ptr.sx += (ptr.x - ptr.sx) * k;
+        ptr.sy += (ptr.y - ptr.sy) * k;
+
+        if (ts - lastStarTS >= STAR_MS - 0.5) {
+          drawStars(wallSec, Math.min(1, elapsedMs / 1200));
+          lastStarTS = ts;
+        }
+        if (snowPaintOn()) snowFade = Math.min(1, snowFade + dt * .9);
+        if (ts - lastSnowTS >= SNOW_MS - 0.5) {
+          if (snowPaintOn()) {
+            const dtSnow = lastSnowTS ? Math.max(.001, (ts - lastSnowTS) / 1000) : dt;
+            drawSnow(dtSnow, wallSec, snowFade);
+          }
+          lastSnowTS = ts;
+        }
+        if (eyeEnabled) {
+          const idleFor = wallMs - lastPointerAt;
+          const active = idleFor < 1400 || blinkOpenAt(wallMs) < .999;
+          const interval = active ? EYE_ACTIVE_MS : EYE_IDLE_MS;
+          if (ts - lastEyeTS >= interval - 0.5) {
+            drawEye(wallMs, elapsedMs);
+            lastEyeTS = ts;
+          }
+        }
+      } catch (err) {
+        // Единичный сбой отрисовки (например, нестандартный размер канваса) не должен
+        // навсегда останавливать живой слой: цикл продолжит работать на следующем кадре.
+      } finally {
+        if (canRun() && !raf) raf = requestAnimationFrame(loop);
       }
-      raf = requestAnimationFrame(loop);
     }
     function drawStatic() {
-      ptr.sx = 0; ptr.sy = 0;
-      drawStars(0, 1);
-      drawSnow(0, 0, 1);
-      drawEye(wallNowMs(), 0);
+      try {
+        ptr.sx = 0; ptr.sy = 0;
+        drawStars(0, 1);
+        if (snowPaintOn()) {
+          snowFade = 1;
+          snowDriftFade = state.snowDrifts !== false ? 1 : 0;
+          drawSnow(0, 0, 1);
+        } else {
+          clearSnowCanvas();
+        }
+        if (eyeEnabled) drawEye(wallNowMs(), 0); else clearEyeCanvas();
+      } catch (err) { }
+      staticDirty = false;
     }
     function syncRun() {
       const r = isReduced();
       if (r !== reducedNow) {
         reducedNow = r;
-        if (r && raf) { cancelAnimationFrame(raf); raf = 0; }
+        staticDirty = true;
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
       }
       if (r) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        drawStars(0, 1);
-        drawSnow(0, 0, 1);
-        drawEye(wallNowMs(), 0);
+        if (staticDirty) drawStatic();
         return;
       }
-      if (paused || document.hidden) {
+      if (!canRun()) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         return;
       }
-      if (!raf) { lastTS = 0; snapGaze = true; raf = requestAnimationFrame(loop); }
+      if (!raf) {
+        lastTS = 0; lastStarTS = 0; lastSnowTS = 0; lastEyeTS = 0;
+        snapGaze = true;
+        const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+        if (Math.abs(w - SW) > 0.5 || Math.abs(h - SH) > 0.5) { starResize(); snowResize(); eyeResize(); }
+        raf = requestAnimationFrame(loop);
+      }
     }
 
     addEventListener("pointermove", function (e) {
       if (!SW || !SH) return;
-      ptr.x = Math.max(-1, Math.min(1, (e.clientX / SW - .5) * 2));
-      ptr.y = Math.max(-1, Math.min(1, (e.clientY / SH - .5) * 2));
+      // Синтетические/служебные pointermove (например, после перестройки макета) могут
+      // прийти без координат: такие события игнорируем, иначе взгляд «отравится» NaN.
+      const mx = Number(e.clientX), my = Number(e.clientY);
+      if (!Number.isFinite(mx) || !Number.isFinite(my)) return;
+      ptr.x = Math.max(-1, Math.min(1, (mx / SW - .5) * 2));
+      ptr.y = Math.max(-1, Math.min(1, (my / SH - .5) * 2));
       const r = wrap.getBoundingClientRect();
       if (!r.width) return;
-      const nx = (e.clientX - (r.left + r.width / 2)) / Math.max(220, Math.min(innerWidth * .34, 480));
-      const ny = (e.clientY - (r.top + r.height / 2)) / Math.max(140, Math.min(innerHeight * .26, 300));
+      if (!Number.isFinite(r.left) || !Number.isFinite(r.top) || !Number.isFinite(r.width) || !Number.isFinite(r.height)) return;
+      const nx = (mx - (r.left + r.width / 2)) / Math.max(220, Math.min(innerWidth * .34, 480));
+      const ny = (my - (r.top + r.height / 2)) / Math.max(140, Math.min(innerHeight * .26, 300));
+      if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
       gazeTX = Math.max(-1, Math.min(1, nx));
       gazeTY = Math.max(-1, Math.min(1, ny));
-      snowPtr.x = e.clientX;
-      snowPtr.y = e.clientY;
+      snowPtr.x = mx;
+      snowPtr.y = my;
       snowPtr.active = true;
       lastPointerAt = wallNowMs();
     }, { passive: true });
     function resetGaze() { ptr.x = 0; ptr.y = 0; gazeTX = 0; gazeTY = 0; snowPtr.active = false; lastPointerAt = wallNowMs() - 900; }
     document.addEventListener("pointerleave", resetGaze, { passive: true });
     document.documentElement.addEventListener("mouseleave", resetGaze, { passive: true });
-    addEventListener("blur", resetGaze);
+    addEventListener("blur", function () {
+      resetGaze();
+      if (windowFocused) { windowFocused = false; syncRun(); }
+    });
+    addEventListener("focus", function () {
+      if (!windowFocused) { windowFocused = true; snapGaze = true; syncRun(); }
+    });
 
+    let resizePending = false;
     function resizeAll() {
+      resizePending = false;
       starResize();
       snowResize();
       eyeResize();
+      staticDirty = true;
       if (reducedNow) drawStatic();
+      else if (!raf) syncRun();
     }
-    addEventListener("resize", resizeAll, { passive: true });
+    addEventListener("resize", function () {
+      if (resizePending) return;
+      resizePending = true;
+      requestAnimationFrame(resizeAll);
+    }, { passive: true });
     document.addEventListener("visibilitychange", syncRun);
     if (mq) {
       const onMq = function () { syncRun(); };
@@ -3094,15 +4003,25 @@
       userAnim = !!on;
       syncRun();
     };
+    // Диагностический снимок живого слоя (используется QA и при разборе проблем с анимацией).
+    window.__astraEyeDiag = function () {
+      return {
+        EW: EW, EH: EH, cw: cw, ch: ch, cx: cx, cy: cy, rx: rx, ry: ry, Ri: Ri, Rp: Rp,
+        pupilScale: pupilScale, gx: gx, gy: gy, gazeTX: gazeTX, gazeTY: gazeTY, snapGaze: snapGaze,
+        lastEyeNow: lastEyeNow, lastPointerAt: lastPointerAt, eyeEnabled: eyeEnabled,
+        paused: paused, reducedNow: reducedNow, userAnim: userAnim, windowFocused: windowFocused,
+        raf: raf, lastEyeTS: lastEyeTS, now: wallNowMs(), reduced: isReduced(),
+        innerW: innerWidth, innerH: innerHeight, dpr: devicePixelRatio
+      };
+    };
     window.__astraLivingPalette = function () {
       applyLivingPalette();
+      staticDirty = true;
       if (reducedNow) drawStatic();
     };
 
     resizeAll();
     syncRun();
-    // Первый кадр не ждёт rAF (полезно при статичной теме/скриншотах).
-    if (reducedNow) drawStatic();
   })();
 })();
 </script>

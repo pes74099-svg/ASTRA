@@ -5,19 +5,59 @@ using System.Text.RegularExpressions;
 
 namespace Astra.Services;
 
+public sealed class SearchEngineEntry
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Шаблон адреса поиска с обязательным {query}.</summary>
+    public string Template { get; set; } = "";
+    /// <summary>Короткое ключевое слово для поиска из адресной строки («gh запрос» или «!gh запрос»).</summary>
+    public string Keyword { get; set; } = "";
+}
+
 public sealed class AppSettings
 {
+    /// <summary>Версия схемы settings.json; 2 — единые настройки ASTRA 1.2.4.</summary>
+    public int SchemaVersion { get; set; } = 2;
     public string Theme { get; set; } = "dark";
     public string Accent { get; set; } = "#c7a76b";
     public bool Anim { get; set; } = true;
+    /// <summary>Плотность интерфейса: compact, normal, spacious.</summary>
+    public string Density { get; set; } = "normal";
+    /// <summary>Скрытые кнопки панели инструментов (id: back, forward, reload, home, bookmarks, downloads, translate, shield, quicktabs, menu, ...).</summary>
+    public List<string> HiddenToolbarButtons { get; set; } = new();
+    /// <summary>Положение вкладок: top (сверху), left (слева), right (справа).</summary>
+    public string TabPosition { get; set; } = "";
+    /// <summary>Старое поле вертикальных вкладок; синхронизируется с TabPosition.</summary>
+    public bool VerticalTabs { get; set; } = false;
     public string Engine { get; set; } = "yandex";
+    /// <summary>Пользовательские поисковые системы (менеджер поиска в настройках).</summary>
+    public List<SearchEngineEntry> CustomSearchEngines { get; set; } = new();
+    // ── новая вкладка ──
+    public bool NewTabClock { get; set; } = true;
+    public bool NewTabDate { get; set; } = true;
+    public bool NewTabSearch { get; set; } = true;
+    public bool NewTabTiles { get; set; } = true;
+    public bool NewTabEye { get; set; } = true;
+    public bool NewTabSnow { get; set; } = true;
+    public bool NewTabAnimations { get; set; } = true;
+    public bool SnowDrifts { get; set; } = false;
+    public bool SnowPlow { get; set; } = false;
+    public string SnowIntensity { get; set; } = "normal";
+    // ── боковая панель Firefox-типа ──
+    public bool SidebarOpen { get; set; } = false;
+    public string SidebarMode { get; set; } = "bookmarks";
+    public string SidebarSide { get; set; } = "left";
+    public double SidebarWidth { get; set; } = 320;
+    // ── режим чтения ──
+    public string ReaderTheme { get; set; } = "auto";
+    public double ReaderFontSize { get; set; } = 17;
+    public int ReaderWidth { get; set; } = 720;
     /// <summary>Старый переключатель панели закладок; нужен только для миграции в BookmarksBarMode.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? BookmarksBarVisible { get; set; }
     /// <summary>Режим панели закладок: newtab (только на новой вкладке), always, never.</summary>
     public string BookmarksBarMode { get; set; } = "newtab";
-    /// <summary>Вертикальные вкладки в боковой панели слева.</summary>
-    public bool VerticalTabs { get; set; } = false;
     /// <summary>Автосон фоновых вкладок через N минут (0 — выключен).</summary>
     public int AutoSleepMinutes { get; set; } = 15;
     /// <summary>Лимитер памяти ASTRA в МБ (0 — выключен).</summary>
@@ -68,6 +108,9 @@ public sealed class AppSettings
     public bool ClearOnExitCache { get; set; } = true;
     /// <summary>Очистка при выходе: история просмотров.</summary>
     public bool ClearOnExitHistory { get; set; } = false;
+    /// <summary>Неизвестные ключи settings.json сохраняются как есть (прямая совместимость профилей).</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 public sealed class SessionState
@@ -122,6 +165,8 @@ public sealed class WorkspaceEntry
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "Пространство";
+    /// <summary>Идентификатор изолированного профиля-контейнера пространства (пусто — общий профиль).</summary>
+    public string ContainerId { get; set; } = "";
     public List<string> Urls { get; set; } = new();
     public int ActiveIndex { get; set; }
     public int PinnedCount { get; set; }
@@ -294,26 +339,36 @@ public static class SettingsStore
                 // Старые настройки хранили только bool BookmarksBarVisible:
                 // true → «всегда», false/нет → «только на новой вкладке».
                 var hasMode = false;
+                var hasSchema = false;
+                var hasTabPosition = false;
                 try
                 {
                     using var doc = JsonDocument.Parse(text);
                     if (doc.RootElement.ValueKind == JsonValueKind.Object)
                     {
                         foreach (var prop in doc.RootElement.EnumerateObject())
-                            if (string.Equals(prop.Name, "BookmarksBarMode", StringComparison.OrdinalIgnoreCase)) { hasMode = true; break; }
+                        {
+                            if (string.Equals(prop.Name, "BookmarksBarMode", StringComparison.OrdinalIgnoreCase)) hasMode = true;
+                            else if (string.Equals(prop.Name, "SchemaVersion", StringComparison.OrdinalIgnoreCase)) hasSchema = true;
+                            else if (string.Equals(prop.Name, "TabPosition", StringComparison.OrdinalIgnoreCase)) hasTabPosition = true;
+                        }
                     }
                 }
                 catch { }
                 if (!hasMode)
                     loaded.BookmarksBarMode = loaded.BookmarksBarVisible == true ? "always" : "newtab";
+                // Миграция 1.2.3 → 1.2.4: старый bool verticalTabs становится положением вкладок left.
+                if (!hasTabPosition && string.IsNullOrWhiteSpace(loaded.TabPosition))
+                    loaded.TabPosition = loaded.VerticalTabs ? "left" : "top";
                 loaded.BookmarksBarVisible = null;
                 var rawAccent = (loaded.Accent ?? "").Trim().ToLowerInvariant();
                 var sanitized = Sanitize(loaded);
                 // Если акцент пришёл из старой палитры (или был битым), либо файл восстановлен
-                // из резервной копии — сразу сохраняем нормализованный вариант на диск.
+                // из резервной копии, либо это миграция старой схемы — сохраняем нормализованный вариант.
                 if (candidate != SettingsPath)
                     AtomicFile.WriteAllText(SettingsPath, text, updateBackup: false);
-                if (sanitized.Accent != rawAccent || candidate != SettingsPath) Save(sanitized);
+                if (sanitized.Accent != rawAccent || candidate != SettingsPath || !hasSchema || !hasMode || !hasTabPosition)
+                    Save(sanitized);
                 return sanitized;
             }
             catch
@@ -397,11 +452,69 @@ public static class SettingsStore
         return a;
     }
 
-    private static AppSettings Sanitize(AppSettings s)
+    public static AppSettings Sanitize(AppSettings s)
     {
+        s.SchemaVersion = 2;
         s.Theme = s.Theme is "light" or "amoled" or "dark" ? s.Theme : "dark";
         s.Accent = NormalizeAccent(s.Accent);
-        s.Engine = s.Engine is "google" or "ddg" or "yandex" ? s.Engine : "yandex";
+        // Анимации новой вкладки — тот же переключатель, что и «Плавные переходы» (единый anim).
+        s.NewTabAnimations = s.Anim;
+        s.Density = s.Density is "compact" or "spacious" ? s.Density : "normal";
+        s.TabPosition = s.TabPosition is "left" or "right" or "top" ? s.TabPosition : (s.VerticalTabs ? "left" : "top");
+        s.VerticalTabs = s.TabPosition != "top";
+        s.HiddenToolbarButtons ??= new List<string>();
+        var allowedButtons = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "back", "forward", "reload", "home", "bookmarks", "downloads", "translate", "shield",
+            "quicktabs", "menu", "reader", "reading", "notes", "split", "screenshot", "theme"
+        };
+        s.HiddenToolbarButtons = s.HiddenToolbarButtons
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim().ToLowerInvariant())
+            .Where(allowedButtons.Contains)
+            .Distinct()
+            .ToList();
+        // Пользовательские поисковые системы: чистим id/шаблоны/ключи, не даём дублей.
+        s.CustomSearchEngines ??= new List<SearchEngineEntry>();
+        var cleanEngines = new List<SearchEngineEntry>();
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "yandex", "google", "ddg" };
+        var usedKeywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "yandex", "ya", "google", "g", "ddg", "duckduckgo" };
+        foreach (var raw in s.CustomSearchEngines)
+        {
+            if (raw == null || cleanEngines.Count >= 24) continue;
+            var name = Regex.Replace((raw.Name ?? "").Trim(), @"\s+", " ");
+            if (name.Length == 0) continue;
+            if (name.Length > 32) name = name[..32].TrimEnd();
+            var template = (raw.Template ?? "").Trim();
+            if (template.Length == 0 || template.Length > 512) continue;
+            if (!template.StartsWith("https://", StringComparison.OrdinalIgnoreCase) &&
+                !template.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!template.Contains("{query}", StringComparison.OrdinalIgnoreCase))
+                template += (template.Contains('?') ? "&" : "?") + "q={query}";
+            var id = Regex.Replace((raw.Id ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9_-]", "-").Trim('-');
+            if (id.Length == 0 || id.Length > 24 || !usedIds.Add(id))
+            {
+                id = "custom-" + Guid.NewGuid().ToString("N")[..8];
+                usedIds.Add(id);
+            }
+            var keyword = Regex.Replace((raw.Keyword ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9а-яё_-]", "");
+            if (keyword.Length > 20) keyword = keyword[..20];
+            if (keyword.Length > 0 && !usedKeywords.Add(keyword))
+            {
+                keyword = "";
+            }
+            cleanEngines.Add(new SearchEngineEntry { Id = id, Name = name, Template = template, Keyword = keyword });
+        }
+        s.CustomSearchEngines = cleanEngines;
+        s.Engine = NormalizeEngine(s.Engine, cleanEngines);
+        s.NewTabClock = s.NewTabClock;
+        s.SnowIntensity = s.SnowIntensity is "light" or "heavy" ? s.SnowIntensity : "normal";
+        s.SidebarMode = s.SidebarMode is "history" or "reading" ? s.SidebarMode : "bookmarks";
+        s.SidebarSide = s.SidebarSide == "right" ? "right" : "left";
+        s.SidebarWidth = double.IsFinite(s.SidebarWidth) ? Math.Clamp(Math.Round(s.SidebarWidth), 220, 560) : 320;
+        s.ReaderTheme = s.ReaderTheme is "light" or "dark" ? s.ReaderTheme : "auto";
+        s.ReaderFontSize = double.IsFinite(s.ReaderFontSize) ? Math.Clamp(Math.Round(s.ReaderFontSize, 1), 14, 26) : 17;
+        s.ReaderWidth = Math.Clamp(s.ReaderWidth <= 0 ? 720 : s.ReaderWidth, 520, 1100);
         s.BookmarksBarMode = s.BookmarksBarMode is "always" or "never" ? s.BookmarksBarMode : "newtab";
         s.BookmarksBarVisible = null;
         s.DoNotTranslateSites ??= new List<string>();
@@ -461,6 +574,79 @@ public static class SettingsStore
             .Take(500)
             .ToList();
         return s;
+    }
+
+    /// <summary>Сброс выбранного раздела настроек к значениям по умолчанию (полный сброс — scope = all).</summary>
+    public static void ResetSection(AppSettings s, string scope)
+    {
+        var d = Sanitize(new AppSettings());
+        switch ((scope ?? "").Trim().ToLowerInvariant())
+        {
+            case "appearance":
+                s.Theme = d.Theme; s.Accent = d.Accent; s.Density = d.Density;
+                s.NightMode = d.NightMode; s.ForceDarkPages = d.ForceDarkPages;
+                break;
+            case "toolbar":
+                s.TabPosition = d.TabPosition; s.VerticalTabs = d.VerticalTabs; s.HiddenToolbarButtons = new();
+                s.TabPreviews = d.TabPreviews; s.BookmarksBarMode = d.BookmarksBarMode;
+                s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
+                break;
+            case "search":
+                s.Engine = d.Engine; s.CustomSearchEngines = new();
+                break;
+            case "privacy":
+                s.HttpsOnly = d.HttpsOnly; s.PrivacySignals = d.PrivacySignals; s.CookieBannerHiding = d.CookieBannerHiding;
+                s.BlockPings = d.BlockPings; s.NetworkLimitKbps = d.NetworkLimitKbps; s.BatterySaver = d.BatterySaver;
+                break;
+            case "cleardata":
+                s.ClearOnExit = d.ClearOnExit; s.ClearOnExitSiteData = d.ClearOnExitSiteData;
+                s.ClearOnExitCache = d.ClearOnExitCache; s.ClearOnExitHistory = d.ClearOnExitHistory;
+                break;
+            case "newtab":
+                s.NewTabClock = d.NewTabClock; s.NewTabDate = d.NewTabDate; s.NewTabSearch = d.NewTabSearch;
+                s.NewTabTiles = d.NewTabTiles; s.NewTabEye = d.NewTabEye; s.NewTabSnow = d.NewTabSnow;
+                s.NewTabAnimations = d.NewTabAnimations; s.Anim = d.Anim; s.SnowDrifts = d.SnowDrifts; s.SnowPlow = d.SnowPlow;
+                s.SnowIntensity = d.SnowIntensity;
+                break;
+            case "advanced":
+                s.SidebarOpen = d.SidebarOpen; s.SidebarMode = d.SidebarMode; s.SidebarSide = d.SidebarSide;
+                s.SidebarWidth = d.SidebarWidth; s.ReaderTheme = d.ReaderTheme; s.ReaderFontSize = d.ReaderFontSize;
+                s.ReaderWidth = d.ReaderWidth;
+                break;
+            case "all":
+                var ws = s.ActiveWorkspaceId;
+                var extra = s.Extra;
+                var zoom = s.ZoomLevels;
+                var speeds = s.VideoSpeeds;
+                var perms = s.SitePermissions;
+                var muted = s.MutedSites;
+                var dnt = s.DoNotTranslateSites;
+                var userScripts = s.UserscriptsEnabled;
+                var gestures = s.MouseGestures;
+                var readAloud = s.ReadAloudRate;
+                s.Theme = d.Theme; s.Accent = d.Accent; s.Anim = d.Anim; s.Engine = d.Engine; s.Density = d.Density;
+                s.HiddenToolbarButtons = new(); s.CustomSearchEngines = new(); s.TabPosition = d.TabPosition; s.VerticalTabs = false;
+                s.NewTabClock = true; s.NewTabDate = true; s.NewTabSearch = true; s.NewTabTiles = true; s.NewTabEye = true;
+                s.NewTabSnow = true; s.NewTabAnimations = true; s.SnowDrifts = false; s.SnowPlow = false; s.SnowIntensity = "normal";
+                s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
+                s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;
+                s.BookmarksBarMode = d.BookmarksBarMode; s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
+                s.ForceDarkPages = false; s.NightMode = false; s.TabPreviews = true;
+                s.HttpsOnly = false; s.PrivacySignals = true; s.CookieBannerHiding = true; s.BlockPings = false; s.BatterySaver = false;
+                s.NetworkLimitKbps = 0; s.ClearOnExit = false; s.ClearOnExitSiteData = true; s.ClearOnExitCache = true; s.ClearOnExitHistory = false;
+                s.ActiveWorkspaceId = ws; s.Extra = extra; s.ZoomLevels = zoom; s.VideoSpeeds = speeds; s.SitePermissions = perms;
+                s.MutedSites = muted; s.DoNotTranslateSites = dnt; s.UserscriptsEnabled = userScripts; s.MouseGestures = gestures; s.ReadAloudRate = readAloud;
+                break;
+        }
+    }
+
+    public static string NormalizeEngine(string? engine, IReadOnlyList<SearchEngineEntry>? custom)
+    {
+        var id = (engine ?? "").Trim().ToLowerInvariant();
+        if (id is "yandex" or "google" or "ddg") return id;
+        if (custom != null && custom.Any(e => e != null && string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase)))
+            return id;
+        return "yandex";
     }
 
     private static AppSettings? TryMigrateLegacy()
@@ -1024,10 +1210,13 @@ public static class WorkspacesStore
                         .ToList();
                     var pinnedCount = Math.Clamp(w.PinnedCount, 0, urls.Count);
                     var (groups, groupIds) = TabGroupDefaults.Sanitize(w.Groups, w.TabGroupIds, urls.Count, pinnedCount);
+                    var containerId = Regex.Replace((w.ContainerId ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9_-]", "");
+                    if (containerId.Length > 24) containerId = containerId[..24];
                     clean.Add(new WorkspaceEntry
                     {
                         Id = id,
                         Name = name,
+                        ContainerId = containerId,
                         Urls = urls,
                         ActiveIndex = urls.Count == 0 ? 0 : Math.Clamp(w.ActiveIndex, 0, urls.Count - 1),
                         PinnedCount = pinnedCount,
@@ -1110,15 +1299,87 @@ public static class ClosedTabsStore
 
 public static class SearchEngines
 {
-    public static string SearchUrl(string engine, string query)
+    public static readonly (string Id, string Name, string Template)[] BuiltIn =
     {
-        var q = Uri.EscapeDataString(query);
-        return engine switch
+        ("yandex", "Яндекс", "https://yandex.ru/search/?text={query}"),
+        ("google", "Google", "https://www.google.com/search?q={query}"),
+        ("ddg", "DuckDuckGo", "https://duckduckgo.com/?q={query}")
+    };
+
+    public static string SearchUrl(string engine, string query) => SearchUrl(engine, query, null);
+
+    public static string SearchUrl(string engine, string query, IReadOnlyList<SearchEngineEntry>? custom)
+    {
+        var id = (engine ?? "").Trim().ToLowerInvariant();
+        var escaped = Uri.EscapeDataString(query ?? "");
+        if (custom != null)
         {
-            "google" => "https://www.google.com/search?q=" + q,
-            "ddg" => "https://duckduckgo.com/?q=" + q,
-            _ => "https://yandex.ru/search/?text=" + q
+            var c = custom.FirstOrDefault(e => e != null && string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (c != null && !string.IsNullOrWhiteSpace(c.Template))
+            {
+                var tpl = c.Template.Replace("{query}", escaped, StringComparison.OrdinalIgnoreCase);
+                return tpl;
+            }
+        }
+        return id switch
+        {
+            "google" => "https://www.google.com/search?q=" + escaped,
+            "ddg" => "https://duckduckgo.com/?q=" + escaped,
+            _ => "https://yandex.ru/search/?text=" + escaped
         };
+    }
+
+    /// <summary>Все поисковые системы: встроенные + пользовательские (для менеджера и новой вкладки).</summary>
+    public static List<SearchEngineEntry> All(IReadOnlyList<SearchEngineEntry>? custom)
+    {
+        var list = BuiltIn.Select(b => new SearchEngineEntry { Id = b.Id, Name = b.Name, Template = b.Template, Keyword = b.Id == "google" ? "g" : b.Id == "ddg" ? "ddg" : "ya" }).ToList();
+        if (custom != null)
+        {
+            foreach (var c in custom)
+                if (c != null && !string.IsNullOrWhiteSpace(c.Id) && list.All(x => !string.Equals(x.Id, c.Id, StringComparison.OrdinalIgnoreCase)))
+                    list.Add(new SearchEngineEntry { Id = c.Id, Name = c.Name, Template = c.Template, Keyword = c.Keyword });
+        }
+        return list;
+    }
+
+    /// <summary>Поиск по ключевому слову («gh запрос» или «!gh запрос») среди пользовательских и встроенных систем.</summary>
+    public static bool TryKeywordSearch(string raw, IReadOnlyList<SearchEngineEntry>? custom, out string url)
+    {
+        url = "";
+        var text = (raw ?? "").Trim();
+        if (text.Length == 0) return false;
+        var firstSpace = text.IndexOfAny(new[] { ' ', '\t' });
+        if (firstSpace <= 0 || firstSpace >= text.Length - 1) return false;
+        var token = text[..firstSpace];
+        var query = text[(firstSpace + 1)..].Trim();
+        if (query.Length == 0) return false;
+        var bang = token.StartsWith('!');
+        if (bang) token = token[1..];
+        token = token.ToLowerInvariant();
+        if (token.Length == 0) return false;
+        // !bang обрабатывается BangSearch раньше; здесь — ключевые слова поисковых систем.
+        if (custom != null)
+        {
+            foreach (var c in custom)
+            {
+                if (c == null || string.IsNullOrWhiteSpace(c.Keyword)) continue;
+                if (string.Equals(c.Keyword, token, StringComparison.OrdinalIgnoreCase))
+                {
+                    url = SearchUrl(c.Id, query, custom);
+                    return true;
+                }
+            }
+        }
+        foreach (var b in BuiltIn)
+        {
+            var kw = b.Id == "yandex" ? "ya" : b.Id == "google" ? "g" : "ddg";
+            if (token == kw || token == b.Id)
+            {
+                url = SearchUrl(b.Id, query, custom);
+                return true;
+            }
+        }
+        return false;
     }
 }
 
@@ -1206,12 +1467,17 @@ public static class AddressResolver
         return url;
     }
 
-    public static string? Resolve(string input, string engine, string newTabUrl)
+    public static string? Resolve(string input, string engine, string newTabUrl) =>
+        Resolve(input, engine, newTabUrl, null);
+
+    public static string? Resolve(string input, string engine, string newTabUrl, IReadOnlyList<SearchEngineEntry>? custom)
     {
         var raw = (input ?? "").Trim();
         if (raw.Length == 0) return null;
         // Быстрые команды «!bang»: !w, !gh, !yt… — сразу к результатам нужного сайта.
         if (BangSearch.TryResolve(raw, out var bangUrl)) return bangUrl;
+        // Ключевые слова поисковых систем («gh запрос» / «!gh запрос»), включая пользовательские.
+        if (SearchEngines.TryKeywordSearch(raw, custom, out var kwUrl)) return kwUrl;
 
         if (string.Equals(raw, "astra://newtab", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(raw, "astra://newtab/", StringComparison.OrdinalIgnoreCase) ||
@@ -1230,11 +1496,11 @@ public static class AddressResolver
             raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             return Uri.TryCreate(raw, UriKind.Absolute, out var abs) ? abs.AbsoluteUri : null;
 
-        if (SchemeRegex.IsMatch(raw)) return SearchEngines.SearchUrl(engine, raw);
-        if (raw.Any(char.IsWhiteSpace)) return SearchEngines.SearchUrl(engine, raw);
+        if (SchemeRegex.IsMatch(raw)) return SearchEngines.SearchUrl(engine, raw, custom);
+        if (raw.Any(char.IsWhiteSpace)) return SearchEngines.SearchUrl(engine, raw, custom);
 
         if (LocalhostRegex.IsMatch(raw) || Ipv4Regex.IsMatch(raw))
-            return Uri.TryCreate("http://" + raw, UriKind.Absolute, out var local) ? local.AbsoluteUri : SearchEngines.SearchUrl(engine, raw);
+            return Uri.TryCreate("http://" + raw, UriKind.Absolute, out var local) ? local.AbsoluteUri : SearchEngines.SearchUrl(engine, raw, custom);
 
         if (DomainRegex.IsMatch(raw) || DomainCyrRegex.IsMatch(raw))
         {
@@ -1243,7 +1509,7 @@ public static class AddressResolver
                 return web.AbsoluteUri;
         }
 
-        return SearchEngines.SearchUrl(engine, raw);
+        return SearchEngines.SearchUrl(engine, raw, custom);
     }
 
     /// <summary>URL, пришедший не из адресной строки (командная строка, сессия, ссылка).</summary>
@@ -1279,7 +1545,8 @@ public static class AddressResolver
         var url = "https://" + NewTabVirtualHost + "/newtab.html?theme=" + Uri.EscapeDataString(s.Theme) +
                   "&accent=" + Uri.EscapeDataString(s.Accent) +
                   "&anim=" + (s.Anim ? "1" : "0") +
-                  "&engine=" + Uri.EscapeDataString(s.Engine);
+                  "&engine=" + Uri.EscapeDataString(s.Engine) +
+                  "&v=" + s.SchemaVersion;
         if (openPanel) url += "&panel=settings";
         if (isPrivate) url += "&private=1";
         return url;
