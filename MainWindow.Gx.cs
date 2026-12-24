@@ -558,10 +558,19 @@ public partial class MainWindow
         if (NotesColumn == null || NotesPanel == null) return;
         var show = _settings.NotesOpen && !_isContentFullscreen;
         if (show && !_notesLoaded) LoadNotesFromDisk();
-        NotesColumn.Width = new GridLength(show ? NotesPanelWidth : 0);
-        NotesPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        var from = NotesColumn.Width.IsAbsolute ? NotesColumn.Width.Value : 0;
+        var to = show ? NotesPanelWidth : 0;
+        var animate = IsLoaded && !_isContentFullscreen && Math.Abs(from - to) > 0.5 && MotionEnabled;
         if (MenuNotesCheck != null)
             MenuNotesCheck.Visibility = _settings.NotesOpen ? Visibility.Visible : Visibility.Collapsed;
+        NotesPanel.ClipToBounds = true;
+        if (show) NotesPanel.Visibility = Visibility.Visible;
+        else if (!animate) NotesPanel.Visibility = Visibility.Collapsed;
+        AnimateColumnWidth(NotesColumn, from, to, animate ? 280 : 0, () =>
+        {
+            if (!show) NotesPanel.Visibility = Visibility.Collapsed;
+            if (IsLoaded) RefreshWebViewLayout();
+        });
     }
 
     private void ToggleNotesPanel()

@@ -47,17 +47,12 @@ public partial class MainWindow
 
     private void DetachTabVisual(BrowserTab tab)
     {
+        _pendingTabEntrance.Remove(tab);
         if (tab.TabVisual == null) return;
         (tab.TabVisual.Parent as Panel)?.Children.Remove(tab.TabVisual);
     }
 
-    private DispatcherTimer? _vtAnimTimer;
-    private long _vtAnimStart;
-    private double _vtAnimFrom;
-    private double _vtAnimTo;
-    private bool _vtAnimShow;
     private bool _vtAppliedOnce;
-    private ColumnDefinition? _vtAnimColumn;
 
     private void ApplyVerticalTabs(bool save)
     {
@@ -84,54 +79,22 @@ public partial class MainWindow
         VerticalSidebar.BorderThickness = right ? new Thickness(1, 0, 0, 0) : new Thickness(0, 0, 1, 0);
         var activeCol = right ? RightSidebarColumn : SidebarColumn;
         var otherCol = right ? SidebarColumn : RightSidebarColumn;
+        CancelColumnTweens(otherCol);
         if (otherCol != null) otherCol.Width = new GridLength(0);
         if (activeCol == null) return;
 
         const double sidebarWidth = 232;
         var to = showSidebar ? sidebarWidth : 0;
         var from = activeCol.Width.IsAbsolute ? activeCol.Width.Value : (showSidebar ? 0 : sidebarWidth);
-        var animate = _vtAppliedOnce && IsLoaded && Math.Abs(from - to) > 0.5 && !_isContentFullscreen;
-        if (!animate)
-        {
-            _vtAnimTimer?.Stop();
-            activeCol.Width = new GridLength(to);
-            VerticalSidebar.Visibility = showSidebar ? Visibility.Visible : Visibility.Collapsed;
-            _vtAppliedOnce = true;
-            RefreshWebViewLayout();
-            return;
-        }
-
+        var animate = _vtAppliedOnce && IsLoaded && Math.Abs(from - to) > 0.5 && !_isContentFullscreen && MotionEnabled;
+        _vtAppliedOnce = true;
         VerticalSidebar.ClipToBounds = true;
         if (showSidebar) VerticalSidebar.Visibility = Visibility.Visible;
-        _vtAnimColumn = activeCol;
-        _vtAnimFrom = from;
-        _vtAnimTo = to;
-        _vtAnimShow = showSidebar;
-        _vtAnimStart = Environment.TickCount64;
-        if (_vtAnimTimer == null)
+        AnimateColumnWidth(activeCol, from, to, animate ? 260 : 0, () =>
         {
-            _vtAnimTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(15) };
-            _vtAnimTimer.Tick += (_, _) => TickVerticalTabsAnimation();
-        }
-        _vtAnimTimer.Start();
-        _vtAppliedOnce = true;
-    }
-
-    private void TickVerticalTabsAnimation()
-    {
-        const int durationMs = 210;
-        var t = Math.Clamp((Environment.TickCount64 - _vtAnimStart) / (double)durationMs, 0, 1);
-        var eased = 1 - Math.Pow(1 - t, 3);
-        var w = _vtAnimFrom + (_vtAnimTo - _vtAnimFrom) * eased;
-        var col = _vtAnimColumn ?? SidebarColumn;
-        if (col != null) col.Width = new GridLength(w);
-        if (t >= 1)
-        {
-            _vtAnimTimer?.Stop();
-            if (col != null) col.Width = new GridLength(_vtAnimTo);
-            if (VerticalSidebar != null && !_vtAnimShow) VerticalSidebar.Visibility = Visibility.Collapsed;
+            if (!showSidebar && VerticalSidebar != null) VerticalSidebar.Visibility = Visibility.Collapsed;
             RefreshWebViewLayout();
-        }
+        });
     }
 
     /// <summary>

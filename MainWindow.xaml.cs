@@ -29,6 +29,11 @@ public partial class MainWindow : Window
         public CoreWebView2 Core => View.CoreWebView2;
         public bool CoreReady { get; set; }
         public Border TabVisual { get; set; } = null!;
+        /// <summary>Слои фона вкладки: активный (с рамкой) и наведение. Анимируются по Opacity.</summary>
+        public Border ActiveBg { get; set; } = null!;
+        public Border HoverBg { get; set; } = null!;
+        public double ActiveBgTarget { get; set; } = -1;
+        public double HoverBgTarget { get; set; } = -1;
         public Image FaviconImage { get; set; } = null!;
         public TextBlock FaviconGlyph { get; set; } = null!;
         public TextBlock TitleText { get; set; } = null!;
@@ -538,7 +543,41 @@ public partial class MainWindow : Window
         (byte)Math.Round(a.G + (b.G - a.G) * t),
         (byte)Math.Round(a.B + (b.B - a.B) * t));
 
-    private void SetBrush(string key, Color color) => Resources[key] = new SolidColorBrush(color);
+    // Кисти темы живут в ресурсах окна; при смене темы/акцента анимируем их Color,
+    // поэтому весь WPF-хром плавно перетекает из одной палитры в другую (как в macOS),
+    // а не мигает мгновенной сменой. На старте (окно ещё не загружено) — сразу.
+    private void SetBrush(string key, Color color)
+    {
+        var animate = IsLoaded && MotionEnabled;
+        if (Resources[key] is SolidColorBrush existing)
+        {
+            var from = existing.Color;
+            if (!existing.IsFrozen)
+            {
+                existing.BeginAnimation(SolidColorBrush.ColorProperty, null);
+                existing.Color = color;
+                if (animate && from != color)
+                {
+                    try { existing.BeginAnimation(SolidColorBrush.ColorProperty, ColorAnim(from, color, 300)); }
+                    catch { /* цвет уже применён; анимация — только украшение */ }
+                }
+                return;
+            }
+            // WPF (.NET 8) автоматически замораживает «спокойные» Freezable-ресурсы,
+            // поэтому замороженную кисть заменяем новой. Анимацию запускаем ДО
+            // добавления в ResourceDictionary: кисть с активными часами не морозится
+            // и плавно перетекает в новый цвет у всех DynamicResource-потребителей.
+            var fresh = new SolidColorBrush(color);
+            if (animate && from != color)
+            {
+                try { fresh.BeginAnimation(SolidColorBrush.ColorProperty, ColorAnim(from, color, 300)); }
+                catch { /* останется мгновенная смена цвета */ }
+            }
+            Resources[key] = fresh;
+            return;
+        }
+        Resources[key] = new SolidColorBrush(color);
+    }
 
     private void ApplyChromeTheme()
     {
@@ -3296,7 +3335,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 4, 2, 4),
             VerticalAlignment = VerticalAlignment.Bottom,
             Background = Brushes.Transparent,
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             BorderBrush = Brushes.Transparent,
             CornerRadius = new CornerRadius(10),
             Cursor = Cursors.Hand,
@@ -3391,7 +3430,33 @@ public partial class MainWindow : Window
         Grid.SetColumn(tabActions, 2);
         grid.Children.Add(tabActions);
 
-        border.Child = grid;
+        // Фон вкладки — два слоя (наведение и активный), которые плавно проявляются
+        // по Opacity: переключение вкладок и наведение выглядят как мягкий кроссфейд.
+        var hoverBg = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Opacity = 0,
+            IsHitTestVisible = false
+        };
+        hoverBg.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        var activeBg = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(1),
+            Opacity = 0,
+            IsHitTestVisible = false
+        };
+        activeBg.SetResourceReference(Border.BackgroundProperty, "TabActiveBrush");
+        activeBg.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
+        var tabRoot = new Grid();
+        tabRoot.Children.Add(hoverBg);
+        tabRoot.Children.Add(activeBg);
+        tabRoot.Children.Add(grid);
+        border.Child = tabRoot;
+
+        tab.ActiveBg = activeBg;
+        tab.HoverBg = hoverBg;
+        _pendingTabEntrance.Add(tab);
 
         border.MouseLeftButtonDown += (_, e) =>
         {
@@ -3582,20 +3647,20 @@ public partial class MainWindow : Window
             tab.ActionsPanel.Visibility = Visibility.Visible;
         }
 
-        if (active)
+        if (tab.ActiveBg != null && tab.HoverBg != null)
         {
-            tab.TabVisual.SetResourceReference(Border.BackgroundProperty, "TabActiveBrush");
-            tab.TabVisual.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
-        }
-        else if (tab.Hovered)
-        {
-            tab.TabVisual.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
-            tab.TabVisual.BorderBrush = Brushes.Transparent;
-        }
-        else
-        {
-            tab.TabVisual.Background = Brushes.Transparent;
-            tab.TabVisual.BorderBrush = Brushes.Transparent;
+            var activeTo = active ? 1.0 : 0.0;
+            var hoverTo = !active && tab.Hovered ? 1.0 : 0.0;
+            if (Math.Abs(tab.ActiveBgTarget - activeTo) > 0.001)
+            {
+                tab.ActiveBgTarget = activeTo;
+                AnimateOpacity(tab.ActiveBg, activeTo, 200);
+            }
+            if (Math.Abs(tab.HoverBgTarget - hoverTo) > 0.001)
+            {
+                tab.HoverBgTarget = hoverTo;
+                AnimateOpacity(tab.HoverBg, hoverTo, 150);
+            }
         }
 
         tab.TitleText.Text = tab.Title;

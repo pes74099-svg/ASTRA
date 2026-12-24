@@ -293,8 +293,8 @@
   }
   .engine-menu button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
   .engine-menu button[aria-checked="true"] { color: var(--text); }
-  .engine-menu .tick { width: 13px; height: 13px; flex: none; color: var(--accent-ink); opacity: 0; }
-  .engine-menu button[aria-checked="true"] .tick { opacity: 1; }
+  .engine-menu .tick { width: 13px; height: 13px; flex: none; color: var(--accent-ink); opacity: 0; transform: scale(.6); transition: opacity var(--fast) var(--ease), transform 320ms var(--ease-spring); }
+  .engine-menu button[aria-checked="true"] .tick { opacity: 1; transform: scale(1); }
 
   /* ───────────── ярлыки ───────────── */
   .tiles {
@@ -568,6 +568,18 @@
     will-change: transform;
   }
   .drawer.open { transform: translateX(0); visibility: visible; transition: transform 380ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
+  .drawer.open .drawer-head { animation: astraDrawerIn 420ms var(--ease) backwards; }
+  .drawer.open .drawer-search { animation: astraDrawerIn 420ms var(--ease) 45ms backwards; }
+  .drawer.open .drawer-body > .set-group { animation: astraDrawerIn 460ms var(--ease) backwards; }
+  .drawer.open .drawer-body > .set-group:nth-child(1) { animation-delay: 70ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(2) { animation-delay: 95ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(3) { animation-delay: 120ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(4) { animation-delay: 145ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(5) { animation-delay: 170ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(6) { animation-delay: 195ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(7) { animation-delay: 220ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(8) { animation-delay: 245ms; }
+  .drawer.open .drawer-body > .set-group:nth-child(n+9) { animation-delay: 260ms; }
   .drawer-content { flex: 1; min-height: 0; display: flex; }
   .drawer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .drawer-search { position: relative; padding: 12px 22px 10px; border-bottom: 1px solid var(--line); flex: none; }
@@ -589,8 +601,8 @@
   .check-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 12px; text-align: left; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform 260ms var(--ease); }
   .check-chip:hover { color: var(--text); border-color: var(--control-border-hover); }
   .check-chip:active { transform: scale(.98); transition-duration: 120ms; }
-  .check-chip .chip-box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; color: transparent; font-size: 10px; line-height: 1; }
-  .check-chip:not(.off) .chip-box { background: var(--accent-ink); border-color: var(--accent-ink); color: #1f1810; }
+  .check-chip .chip-box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; color: transparent; font-size: 10px; line-height: 1; transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), transform 320ms var(--ease-spring); }
+  .check-chip:not(.off) .chip-box { background: var(--accent-ink); border-color: var(--accent-ink); color: #1f1810; transform: scale(1.06); }
   .check-chip.off { opacity: .72; }
   .check-chip:focus-visible, .engine-row .eng-act:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
   .engine-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
@@ -836,6 +848,10 @@
   @keyframes astraPop {
     from { opacity: 0; transform: translateY(-5px) scale(.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes astraDrawerIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 
   /* ───────────── адаптивность ───────────── */
