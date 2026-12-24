@@ -187,7 +187,7 @@ public static class BrowserScripts
     var h = location.hostname.toLowerCase();
     if (IS_TOP && (h === "youtube.com" || /\.youtube\.com$/.test(h)) && !window.__astraYtGuard) {
       window.__astraYtGuard = true;
-      var sawPlayback = false, playbackStart = 0, lastTrusted = -1e9, guardPlay = false, resumeTimer = 0, resumeFor = null, resumeCount = 0;
+      var sawPlayback = false, playbackStart = 0, lastTrusted = -1e9, guardPlay = false, resumeTimer = 0, resumeFor = null, resumeCount = 0, guardTimer = 0;
 
       function nowMs() { return performance.now(); }
       function isAd() {
@@ -218,7 +218,29 @@ public static class BrowserScripts
         sawPlayback = true;
         playbackStart = nowMs();
         resumeCount = 0;
+        startGuard();
       }, true);
+
+      // Сторож запуска только на первые секунды после старта воспроизведения и сам
+      // останавливается: в простое и в скрытой вкладке таймер не тикает.
+      function guardTick() {
+        guardTimer = 0;
+        if (!sawPlayback || document.hidden || guardPlay) return;
+        var t = nowMs();
+        if (t - playbackStart > 3600) return;
+        if (t - lastTrusted >= 1500 && resumeCount < 2 && !isAd()) {
+          var v = mainVideo();
+          if (v && v.paused && !isNearEnd(v) && v.currentTime > 0.03) scheduleResume(v);
+        }
+        if (sawPlayback && !guardPlay && !document.hidden) guardTimer = setTimeout(guardTick, 450);
+      }
+      function startGuard() {
+        if (guardTimer) return;
+        guardTimer = setTimeout(guardTick, 450);
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && sawPlayback && !guardPlay && nowMs() - playbackStart <= 3600) startGuard();
+      });
 
       function scheduleResume(v) {
         // Не больше двух попыток авто-возобновления за один запуск воспроизведения:
@@ -259,18 +281,6 @@ public static class BrowserScripts
         if (v !== mainVideo()) return;
         scheduleResume(v);
       }, true);
-
-      setInterval(function () {
-        if (!sawPlayback || document.hidden || guardPlay) return;
-        var t = nowMs();
-        if (t - playbackStart > 3500) return;
-        if (t - lastTrusted < 1500) return;
-        if (resumeCount >= 2) return;
-        if (isAd()) return;
-        var v = mainVideo();
-        if (!v || !v.paused || isNearEnd(v)) return;
-        if (v.currentTime > 0.03) scheduleResume(v);
-      }, 450);
     }
   } catch (_) {}
 
@@ -282,16 +292,36 @@ public static class BrowserScripts
 
       var YT_AD_KEYS = {
         adPlacements: 1, playerAds: 1, adSlots: 1, adBreakHeartbeatParams: 1,
-        adBreakParams: 1, adParams: 1, adPodInfo: 1, adBreakServiceParams: 1, adSafetyReason: 1
+        adBreakParams: 1, adParams: 1, adPodInfo: 1, adBreakServiceParams: 1, adSafetyReason: 1,
+        adSlotRenderer: 1, adBreakRenderer: 1,
+        promotedVideoRenderer: 1, compactPromotedVideoRenderer: 1,
+        promotedSparklesWebRenderer: 1, promotedSparklesTextRenderer: 1,
+        displayAdRenderer: 1, upsellDialogRenderer: 1, enforcementMessageViewModel: 1
       };
       function ytIsPlayerUrl(u) {
         u = String(u || "");
         return u.indexOf("/youtubei/v1/player") >= 0 ||
+               u.indexOf("/youtubei/v1/get_watch") >= 0 ||
+               u.indexOf("/youtubei/v1/tenx_player") >= 0 ||
                u.indexOf("/youtubei/v1/next") >= 0 ||
                u.indexOf("/youtubei/v1/reel/") >= 0;
       }
+      // Запросы плеера, в тело которых можно добавить isInlinePlaybackNoAd (только если
+      // contentPlaybackContext уже есть в теле — структуру не выдумываем).
+      var ytPlayerReqRe = /\/youtubei\/v1\/(?:player|get_watch|tenx_player)(?:\?|$)/;
+      function ytAnnotatePlayerBody(body) {
+        if (typeof body !== "string" || !body || body.indexOf("contentPlaybackContext") === -1) return null;
+        try {
+          var data = JSON.parse(body);
+          if (!data || typeof data !== "object") return null;
+          var pc = (data.playbackContext && data.playbackContext.contentPlaybackContext) || data.contentPlaybackContext;
+          if (!pc || typeof pc !== "object" || pc.isInlinePlaybackNoAd === true) return null;
+          pc.isInlinePlaybackNoAd = true;
+          return JSON.stringify(data);
+        } catch (_) { return null; }
+      }
       function ytStripAds(node, depth, budget) {
-        if (!node || typeof node !== "object" || depth > 6 || budget.n > 6000) return false;
+        if (!node || typeof node !== "object" || depth > 12 || budget.n > 20000) return false;
         budget.n++;
         var changed = false;
         if (Array.isArray(node)) {
@@ -334,8 +364,21 @@ public static class BrowserScripts
           }
         });
       } catch (_) {}
+      // 1b) ytInitialData из HTML: убираем рекламные слоты и промо-блоки из ленты и поиска.
+      try {
+        var ytInitData;
+        Object.defineProperty(window, "ytInitialData", {
+          configurable: true,
+          enumerable: false,
+          get: function () { return ytInitData; },
+          set: function (value) {
+            try { if (value && typeof value === "object") ytStripAds(value, 0, { n: 0 }); } catch (_) {}
+            ytInitData = value;
+          }
+        });
+      } catch (_) {}
 
-      // 2) fetch(): чистим ответы /youtubei/v1/player, /next и /reel.
+      // 2) fetch(): чистим ответы /youtubei/v1/player, /get_watch, /tenx_player, /next и /reel.
       try {
         if (typeof window.fetch === "function" && !window.__astraYtFetchPatch) {
           window.__astraYtFetchPatch = true;
@@ -343,7 +386,20 @@ public static class BrowserScripts
           window.fetch = function (input, init) {
             var url = "";
             try { url = typeof input === "string" ? input : ((input && input.url) || ""); } catch (_) {}
-            var result = ytOrigFetch.apply(this, arguments);
+            var args = arguments;
+            try {
+              // Исходящий сигнал «без рекламы»: сервер сам не отдаёт рекламные вставки.
+              if (init && typeof init === "object" && typeof init.body === "string" && ytPlayerReqRe.test(url)) {
+                var rewrittenBody = ytAnnotatePlayerBody(init.body);
+                if (rewrittenBody !== null) {
+                  var initCopy = {};
+                  for (var ik in init) { try { initCopy[ik] = init[ik]; } catch (_) {} }
+                  initCopy.body = rewrittenBody;
+                  args = [input, initCopy];
+                }
+              }
+            } catch (_) {}
+            var result = ytOrigFetch.apply(this, args);
             if (!ytIsPlayerUrl(url)) return result;
             return result.then(function (resp) {
               try {
@@ -372,6 +428,19 @@ public static class BrowserScripts
             try { this.__astraYtUrl = String(url || ""); } catch (_) {}
             return ytXhrOpen.apply(this, arguments);
           };
+          if (!ytXhrProto.__astraYtSendPatch) {
+            var ytXhrSend = ytXhrProto.send;
+            ytXhrProto.send = function (body) {
+              try {
+                if (typeof body === "string" && ytPlayerReqRe.test(String(this.__astraYtUrl || ""))) {
+                  var rewrittenSend = ytAnnotatePlayerBody(body);
+                  if (rewrittenSend !== null) return ytXhrSend.call(this, rewrittenSend);
+                }
+              } catch (_) {}
+              return ytXhrSend.apply(this, arguments);
+            };
+            try { Object.defineProperty(ytXhrProto, "__astraYtSendPatch", { value: true, configurable: true }); } catch (_) {}
+          }
           var ytDescText = Object.getOwnPropertyDescriptor(ytXhrProto, "responseText");
           var ytDescResp = Object.getOwnPropertyDescriptor(ytXhrProto, "response");
           function ytXhrPatchedText(xhr, text) {
@@ -462,7 +531,7 @@ public static class BrowserScripts
 
       function ytInjectAdCss() {
         try {
-          if (!document.documentElement) return;
+          if (document.hidden || !document.documentElement) return;
           if (document.getElementById("astra-yt-ads")) return;
           var st = document.createElement("style");
           st.id = "astra-yt-ads";
@@ -472,10 +541,14 @@ public static class BrowserScripts
       }
       ytInjectAdCss();
       document.addEventListener("DOMContentLoaded", ytInjectAdCss, true);
-      setInterval(ytInjectAdCss, 2500);
+      setInterval(ytInjectAdCss, 3000);
 
+      // Кэшируем узел плеера: он живёт всю сессию SPA, а querySelector на каждом тике не нужен.
+      var ytPlayerEl = null;
       function ytPlayer() {
-        return document.querySelector(".html5-video-player");
+        if (ytPlayerEl && ytPlayerEl.isConnected) return ytPlayerEl;
+        ytPlayerEl = document.querySelector(".html5-video-player");
+        return ytPlayerEl;
       }
       function ytIsAd() {
         var p = ytPlayer();
@@ -517,12 +590,18 @@ public static class BrowserScripts
         return true;
       }
 
-      var ytWasAd = false, ytSavedRate = null, ytSavedMuted = false, ytMuteSaved = false;
+      var ytWasAd = false, ytSavedRate = null, ytSavedMuted = false, ytMuteSaved = false, ytTicks = 0, ytAdSeeked = false;
       function ytSkipTick() {
-        ytDismissEnforcement();
-        if (!ytIsAd()) {
+        if (document.hidden) return;
+        ytTicks++;
+        // Анти-блокировочное окно проверяем не каждый тик (реже читаем DOM).
+        if ((ytTicks & 3) === 1) ytDismissEnforcement();
+        var p = ytPlayer();
+        var inAd = !!(p && (p.classList.contains("ad-showing") || p.classList.contains("ad-interrupting")));
+        if (!inAd) {
           if (ytWasAd) {
             ytWasAd = false;
+            ytAdSeeked = false;
             try {
               var v0 = ytMainVideo();
               if (v0) {
@@ -557,11 +636,19 @@ public static class BrowserScripts
             if (v.playbackRate !== 16) v.playbackRate = 16;
             if (!ytMuteSaved) { ytSavedMuted = v.muted; ytMuteSaved = true; }
             if (!v.muted) v.muted = true;
+            // Дополнительно один раз пробуем перемотать рекламный ролик к концу:
+            // если YouTube не применяет seek, 16x всё равно завершает вставку быстро.
+            if (!ytAdSeeked && isFinite(v.duration) && v.duration > 0.5) {
+              if (v.currentTime < v.duration - 0.25) {
+                try { v.currentTime = Math.max(0.01, v.duration - 0.1); } catch (_) {}
+              }
+              ytAdSeeked = true;
+            }
           } catch (_) {}
           try {
             if (v.paused) {
-              var p = v.play();
-              if (p && typeof p.catch === "function") p.catch(function () {});
+              var pr = v.play();
+              if (pr && typeof pr.catch === "function") pr.catch(function () {});
             }
           } catch (_) {}
         }
@@ -575,10 +662,41 @@ public static class BrowserScripts
           ".ytp-ad-overlay-close-container"
         ]);
       }
-      setInterval(ytSkipTick, 250);
-      document.addEventListener("loadedmetadata", function (e) {
-        if (e.target && e.target.tagName === "VIDEO" && ytIsAd()) ytSkipTick();
-      }, true);
+
+      // Адаптивный опрос вместо вечного setInterval(250 мс): во время рекламы — быстро,
+      // при обычном воспроизведении — редко, в простое и в скрытой вкладке — почти нет.
+      var ytPollTimer = 0;
+      function ytPollDelay() {
+        var p = ytPlayer();
+        var inAd = !!(p && (p.classList.contains("ad-showing") || p.classList.contains("ad-interrupting")));
+        if (inAd) return 180;
+        var v = ytMainVideo();
+        if (v && (!v.paused || ytWasAd)) return 650;
+        return 2500;
+      }
+      function ytPoll() {
+        ytPollTimer = 0;
+        if (document.hidden) return;
+        ytSkipTick();
+        ytPollTimer = setTimeout(ytPoll, ytPollDelay());
+      }
+      function ytWake() {
+        if (document.hidden) return;
+        if (ytPollTimer) { clearTimeout(ytPollTimer); ytPollTimer = 0; }
+        ytSkipTick();
+        ytPollTimer = setTimeout(ytPoll, ytPollDelay());
+      }
+      ["play", "playing", "loadedmetadata", "durationchange", "yt-navigate-finish", "yt-page-data-updated"].forEach(function (ev) {
+        document.addEventListener(ev, ytWake, true);
+      });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          if (ytPollTimer) { clearTimeout(ytPollTimer); ytPollTimer = 0; }
+        } else {
+          ytWake();
+        }
+      });
+      ytPollTimer = setTimeout(ytPoll, 800);
     }
   } catch (_) {}
 
@@ -1097,10 +1215,14 @@ public static class BrowserScripts
       };
       window.__astraSetSpeed = function (rate) {
         var r = window.__astraApplySpeed(rate);
-        if (!window.__astraSpeedGuard) {
+        if (Math.abs(r - 1) > 0.001) window.__astraSpeedTouched = true;
+        // Сторож нужен только когда выбрана необычная скорость: при обычной 1×
+        // не создаём таймер и слушатели вовсе (не тратим ресурсы в простое).
+        if (Math.abs(r - 1) > 0.001 && !window.__astraSpeedGuard) {
           window.__astraSpeedGuard = true;
           // Сторож: сайты и плееры иногда сбрасывают playbackRate при загрузке нового ролика.
           setInterval(function () {
+            if (document.hidden) return;
             var target = window.__astraSpeedState.rate || 1;
             if (Math.abs(target - 1) < 0.001 && !window.__astraSpeedTouched) return;
             var list = document.querySelectorAll("video");
@@ -1125,7 +1247,6 @@ public static class BrowserScripts
             }
           }, true);
         }
-        if (Math.abs(r - 1) > 0.001) window.__astraSpeedTouched = true;
         return { rate: r, videos: document.querySelectorAll("video").length };
       };
       window.__astraGetSpeed = function () {

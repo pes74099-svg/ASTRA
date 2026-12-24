@@ -8,10 +8,11 @@
 <link rel="icon" href="data:,">
 <style>
   :root {
-    --ease: cubic-bezier(.2,.8,.2,1);
-    --fast: 180ms;
-    --mid: 240ms;
-    --slow: 300ms;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+    --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+    --fast: 220ms;
+    --mid: 320ms;
+    --slow: 460ms;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -24,7 +25,6 @@
     font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 14px;
     line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     transition: background-color var(--slow) var(--ease), color var(--slow) var(--ease);
     -webkit-user-select: none;
@@ -244,10 +244,10 @@
     font-weight: 600;
     letter-spacing: .08em;
     text-transform: uppercase;
-    transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+    transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), transform 260ms var(--ease-spring);
   }
   .engine:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
-  .engine:active { transform: translateY(1px); transition-duration: 120ms; }
+  .engine:active { transform: scale(.96); transition-duration: 120ms; }
   .engine:focus-visible { outline: 1px solid var(--line-strong); outline-offset: -2px; color: var(--text); }
   .engine svg { width: 11px; height: 11px; opacity: .65; }
   .engine-caret { transition: transform var(--fast) var(--ease); }
@@ -268,7 +268,9 @@
     border-radius: 14px;
     box-shadow: 0 18px 44px rgba(0,0,0,.38);
     z-index: 40;
+    transform-origin: top right;
   }
+  .engine-menu:not([hidden]) { animation: astraPop 240ms var(--ease) both; }
   body[data-theme="light"] .engine-menu { box-shadow: 0 16px 38px rgba(20,20,18,.16); }
   .engine-menu[hidden] { display: none; }
   .engine-menu button {
@@ -326,8 +328,8 @@
     background: var(--surface);
     border: 1px solid var(--line);
     color: var(--text-2);
-    transition: transform 220ms var(--ease), border-color 220ms var(--ease),
-                background-color 220ms var(--ease), color 220ms var(--ease);
+    transition: transform 360ms var(--ease), border-color 260ms var(--ease),
+                background-color 260ms var(--ease), color 260ms var(--ease);
   }
   .tile-glyph svg { width: 19px; height: 19px; }
   .tile-glyph.letter {
@@ -346,13 +348,13 @@
     transition: color 200ms var(--ease);
   }
   .tile:hover .tile-glyph, .tile:focus-visible .tile-glyph {
-    transform: translateY(-2px);
+    transform: translateY(-3px) scale(1.03);
     border-color: color-mix(in srgb, var(--accent-ink) 52%, var(--line));
     background: var(--surface-2);
     color: var(--accent-ink);
   }
   .tile:hover .tile-label, .tile:focus-visible .tile-label { color: var(--text); }
-  .tile:active .tile-glyph { transform: translateY(0); transition-duration: 120ms; }
+  .tile:active .tile-glyph { transform: translateY(-1px) scale(.96); transition-duration: 140ms; }
   .tile-remove {
     position: absolute;
     top: -1px;
@@ -418,8 +420,9 @@
     background: var(--panel);
     box-shadow: 0 10px 26px rgba(0, 0, 0, .32);
     text-align: left;
+    transform-origin: top center;
   }
-  .tile-menu.open { display: block; }
+  .tile-menu.open { display: block; animation: astraPop 220ms var(--ease) both; }
   .tile-menu button {
     display: flex;
     align-items: center;
@@ -459,7 +462,7 @@
     transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease);
   }
   .text-btn:hover { color: var(--text); background: var(--surface); }
-  .text-btn:active { transform: translateY(1px); transition-duration: 120ms; }
+  .text-btn:active { transform: scale(.96); transition-duration: 120ms; }
   .text-btn.is-active { color: var(--accent-ink); background: color-mix(in srgb, var(--accent-ink) 9%, transparent); }
 
   .hint {
@@ -534,7 +537,7 @@
   .settings-btn svg { width: 14px; height: 14px; color: var(--muted); transition: color var(--fast) var(--ease); }
   .settings-btn:hover { color: var(--text); border-color: var(--control-border-hover); background: var(--surface-2); }
   .settings-btn:hover svg { color: var(--accent-ink); }
-  .settings-btn:active { transform: translateY(1px); transition-duration: 120ms; }
+  .settings-btn:active { transform: scale(.96); transition-duration: 140ms; }
 
   /* ───────────── затемнение и панель настроек ───────────── */
   .scrim {
@@ -561,10 +564,10 @@
     border-left: 1px solid var(--line);
     transform: translateX(102%);
     visibility: hidden;
-    transition: transform 280ms var(--ease), visibility 0s linear 280ms, background-color var(--slow) var(--ease);
+    transition: transform 380ms var(--ease), visibility 0s linear 380ms, background-color var(--slow) var(--ease);
     will-change: transform;
   }
-  .drawer.open { transform: translateX(0); visibility: visible; transition: transform 280ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
+  .drawer.open { transform: translateX(0); visibility: visible; transition: transform 380ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
   .drawer-content { flex: 1; min-height: 0; display: flex; }
   .drawer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .drawer-search { position: relative; padding: 12px 22px 10px; border-bottom: 1px solid var(--line); flex: none; }
@@ -583,8 +586,9 @@
   .search-empty.show { display: block; }
   .set-group.hidden, .opt.hidden { display: none; }
   .btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .check-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 12px; text-align: left; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .check-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 12px; text-align: left; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform 260ms var(--ease); }
   .check-chip:hover { color: var(--text); border-color: var(--control-border-hover); }
+  .check-chip:active { transform: scale(.98); transition-duration: 120ms; }
   .check-chip .chip-box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; color: transparent; font-size: 10px; line-height: 1; }
   .check-chip:not(.off) .chip-box { background: var(--accent-ink); border-color: var(--accent-ink); color: #1f1810; }
   .check-chip.off { opacity: .72; }
@@ -608,8 +612,8 @@
   .range-row { display: flex; align-items: center; gap: 10px; }
   .range-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent-ink); }
   .drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 22px 13px; border-top: 1px solid var(--line); font-size: 10.5px; letter-spacing: .05em; color: var(--faint); }
-  .drawer-toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 10px); z-index: 40; padding: 8px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease), transform 180ms var(--ease); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
-  .drawer-toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .drawer-toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 14px) scale(.96); z-index: 40; padding: 8px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); color: var(--text); font-size: 12px; opacity: 0; pointer-events: none; transition: opacity 220ms var(--ease), transform 320ms var(--ease); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+  .drawer-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
   @media (max-width: 720px) {
     .drawer { width: min(460px, 100vw); }
     .btn-grid { grid-template-columns: 1fr; }
@@ -635,10 +639,11 @@
     background: var(--panel-2);
     background-clip: padding-box;
     color: var(--text-2);
-    transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+    transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), transform 260ms var(--ease-spring);
   }
   .icon-btn svg { width: 14px; height: 14px; }
   .icon-btn:hover { color: var(--text); background: var(--surface-2); border-color: var(--control-border-hover); }
+  .icon-btn:active { transform: scale(.92); transition-duration: 120ms; }
   .drawer-body { flex: 1; overflow-y: auto; padding: 4px 22px 20px; }
   .drawer-body::-webkit-scrollbar { width: 8px; }
   .drawer-body::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 2px solid var(--panel); }
@@ -695,9 +700,10 @@
     color: var(--muted);
     font-size: 11.5px;
     letter-spacing: .01em;
-    transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+    transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), transform 260ms var(--ease);
   }
   .seg button:hover { color: var(--text); }
+  .seg button:active { transform: scale(.97); transition-duration: 120ms; }
   .seg button.active { color: var(--text); background: var(--surface); border-color: var(--control-border); box-shadow: 0 1px 2px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.04); }
   .swatches { display: grid; grid-template-columns: repeat(5, 28px); gap: 11px 12px; justify-content: start; }
   .swatch {
@@ -709,10 +715,10 @@
     border: 1px solid var(--control-border);
     background: var(--sw);
     background-clip: padding-box;
-    transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease), border-color var(--fast) var(--ease);
+    transition: transform 320ms var(--ease-spring), box-shadow var(--fast) var(--ease), border-color var(--fast) var(--ease);
   }
-  .swatch:hover { transform: scale(1.06); border-color: var(--control-border-hover); }
-  .swatch:active { transform: scale(.97); transition-duration: 120ms; }
+  .swatch:hover { transform: scale(1.09); border-color: var(--control-border-hover); }
+  .swatch:active { transform: scale(.94); transition-duration: 120ms; }
   .swatch.active { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--sw); }
   .switch {
     position: relative;
@@ -734,7 +740,7 @@
     height: 16px;
     border-radius: 50%;
     background: var(--muted);
-    transition: transform 200ms var(--ease), background-color var(--fast) var(--ease);
+    transition: transform 340ms var(--ease-spring), background-color var(--fast) var(--ease);
   }
   .switch[aria-checked="true"] { background: color-mix(in srgb, var(--accent-ink) 26%, var(--panel-2)); border-color: color-mix(in srgb, var(--accent-ink) 62%, var(--control-border)); }
   .switch[aria-checked="true"] span { transform: translateX(16px); background: var(--accent-ink); }
@@ -764,10 +770,10 @@
     background: var(--panel);
     opacity: 0;
     visibility: hidden;
-    transform: translate(-50%, calc(-50% + 8px));
-    transition: opacity 200ms var(--ease), transform 240ms var(--ease), visibility 0s linear 240ms;
+    transform: translate(-50%, calc(-50% + 10px)) scale(.97);
+    transition: opacity 280ms var(--ease), transform 420ms var(--ease), visibility 0s linear 420ms;
   }
-  .dialog.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%); transition: opacity 200ms var(--ease), transform 240ms var(--ease), visibility 0s linear 0s; }
+  .dialog.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%) scale(1); transition: opacity 280ms var(--ease), transform 420ms var(--ease), visibility 0s linear 0s; }
   .dialog h3 { margin: 0 0 18px; font-size: 17px; font-weight: 500; letter-spacing: -.01em; color: var(--text); }
   .field { display: block; margin-bottom: 13px; }
   .field span { display: block; margin-bottom: 6px; font-size: 11.5px; font-weight: 600; color: var(--text-2); letter-spacing: .015em; }
@@ -799,7 +805,7 @@
     letter-spacing: .01em;
     transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
   }
-  .btn:active { transform: translateY(1px); transition-duration: 120ms; }
+  .btn:active { transform: scale(.97); transition-duration: 120ms; }
   .btn-ghost { background: transparent; border-color: var(--control-border); color: var(--text-2); }
   .btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: var(--control-border-hover); }
   .btn-primary { background: var(--accent-ink); color: #1f1810; font-weight: 600; }
@@ -807,25 +813,29 @@
   body[data-theme="dark"] .btn-primary, body[data-theme="amoled"] .btn-primary { color: #1f1810; }
   .btn-primary:hover { filter: brightness(1.06); }
 
-  /* ───────────── появление блоков новой вкладки (180–320 мс) ───────────── */
-  body.ntp-enter .wrap > * { animation: astraRise 280ms var(--ease) both; }
-  body.ntp-enter .wrap > *:nth-child(1) { animation-delay: 0ms; animation-name: astraFade; }
-  body.ntp-enter .wrap > *:nth-child(2) { animation-delay: 40ms; animation-name: astraFade; animation-duration: 320ms; }
-  body.ntp-enter .wrap > *:nth-child(3) { animation-delay: 80ms; }
-  body.ntp-enter .wrap > *:nth-child(4) { animation-delay: 110ms; }
-  body.ntp-enter .wrap > *:nth-child(5) { animation-delay: 140ms; }
-  body.ntp-enter .wrap > *:nth-child(6) { animation-delay: 165ms; }
-  body.ntp-enter .wrap > *:nth-child(7) { animation-delay: 190ms; }
-  body.ntp-enter .wrap > *:nth-child(8) { animation-delay: 220ms; }
-  body.ntp-enter .hint { animation: astraRise 280ms var(--ease) 220ms both; }
-  body.ntp-enter .bottom-bar { animation: astraFade 300ms var(--ease) 180ms both; }
+  /* ───────────── появление блоков новой вкладки (плавный каскад) ───────────── */
+  body.ntp-enter .wrap > * { animation: astraRise 480ms var(--ease) both; }
+  body.ntp-enter .wrap > *:nth-child(1) { animation-delay: 0ms; animation-name: astraFade; animation-duration: 380ms; }
+  body.ntp-enter .wrap > *:nth-child(2) { animation-delay: 30ms; animation-name: astraFade; animation-duration: 560ms; }
+  body.ntp-enter .wrap > *:nth-child(3) { animation-delay: 60ms; }
+  body.ntp-enter .wrap > *:nth-child(4) { animation-delay: 95ms; }
+  body.ntp-enter .wrap > *:nth-child(5) { animation-delay: 125ms; }
+  body.ntp-enter .wrap > *:nth-child(6) { animation-delay: 155ms; }
+  body.ntp-enter .wrap > *:nth-child(7) { animation-delay: 185ms; }
+  body.ntp-enter .wrap > *:nth-child(8) { animation-delay: 205ms; }
+  body.ntp-enter .hint { animation: astraRise 480ms var(--ease) 170ms both; }
+  body.ntp-enter .bottom-bar { animation: astraFade 420ms var(--ease) 140ms both; }
   @keyframes astraRise {
-    from { opacity: 0; transform: translateY(7px); }
+    from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
   }
   @keyframes astraFade {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+  @keyframes astraPop {
+    from { opacity: 0; transform: translateY(-5px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
   }
 
   /* ───────────── адаптивность ───────────── */
@@ -868,10 +878,12 @@
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; }
     body.ntp-enter .wrap > *, body.ntp-enter .hint, body.ntp-enter .bottom-bar { animation: none !important; opacity: 1 !important; transform: none !important; }
   }
-  body.noanim *, body.noanim *::before, body.noanim *::after {
+  body.noanim *, body.noanim *::before, body.noanim *::after,
+  body[data-anim="0"] *, body[data-anim="0"] *::before, body[data-anim="0"] *::after {
     transition-duration: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important;
   }
-  body.noanim.ntp-enter .wrap > *, body.noanim.ntp-enter .hint, body.noanim.ntp-enter .bottom-bar { animation: none !important; opacity: 1 !important; transform: none !important; }
+  body.noanim.ntp-enter .wrap > *, body.noanim.ntp-enter .hint, body.noanim.ntp-enter .bottom-bar,
+  body[data-anim="0"].ntp-enter .wrap > *, body[data-anim="0"].ntp-enter .hint, body[data-anim="0"].ntp-enter .bottom-bar { animation: none !important; opacity: 1 !important; transform: none !important; }
 </style>
 </head>
 <body data-theme="dark" data-anim="1">
@@ -1652,10 +1664,12 @@
       if (state.newTabTiles) actionsEl.style.removeProperty("display"); else actionsEl.style.display = "none";
     }
     if (window.__astraSetEye) window.__astraSetEye(!!state.newTabEye);
+    if (window.__astraRefreshClock) window.__astraRefreshClock();
   }
   function applyThemeToDom() {
     body.dataset.theme = state.theme;
     body.dataset.anim = state.anim ? "1" : "0";
+    body.classList.toggle("noanim", !state.anim || state.batterySaver === true);
     body.dataset.density = state.density || "normal";
     body.style.setProperty("--accent", state.accent);
     const root = document.documentElement;
@@ -1755,6 +1769,16 @@
     });
   }
   let editingEngineId = "";
+  // Тяжёлые списки настроек (движки, кнопки панели) строим лениво — при первом открытии
+  // панели, а не при каждом старте новой вкладки. Это заметно снижает DOM и время готовности.
+  let settingsHeavyBuilt = false;
+  function buildSettingsHeavyUi() {
+    if (settingsHeavyBuilt) return;
+    settingsHeavyBuilt = true;
+    renderEngineSeg();
+    renderEngineList();
+    renderToolbarButtons();
+  }
   function renderEngineList() {
     const listEl = document.getElementById("engineList");
     if (!listEl) return;
@@ -1908,9 +1932,12 @@
     setSegActive("sidebarSideSeg", "sside", state.sidebarSide);
     setSegActive("readerThemeSeg", "rtheme", state.readerTheme);
     setSegActive("memorySeg", "mem", String(state.memoryLimitMb));
-    renderEngineSeg();
-    renderEngineList();
-    renderToolbarButtons();
+    if (settingsHeavyBuilt || drawerOpen) {
+      settingsHeavyBuilt = true;
+      renderEngineSeg();
+      renderEngineList();
+      renderToolbarButtons();
+    }
     const eng = engineById(state.engine);
     const engineLabelEl = document.getElementById("engineLabel");
     if (engineLabelEl) engineLabelEl.textContent = eng.name;
@@ -2154,11 +2181,15 @@
   const dateEl = document.getElementById("date");
   const countdownTextEl = document.getElementById("countdownText");
   let lastClock = "";
+  let lastDateText = "";
+  let lastCountdownText = "";
+  let countdownYear = 0;
+  let countdownTarget = 0;
+  let clockTimer = 0;
   function tickClock() {
-    if (document.hidden) return;
     const showClock = state.newTabClock !== false;
     const showDate = state.newTabDate !== false;
-    if (!showClock && !showDate) return;
+    if (document.hidden || (!showClock && !showDate)) return;
     const now = new Date();
     if (showClock) {
       const hh = String(now.getHours()).padStart(2, "0");
@@ -2171,25 +2202,60 @@
       }
     }
     if (!showDate) return;
-    dateEl.textContent = WEEKDAYS[now.getDay()] + ", " + now.getDate() + " " + MONTHS_GEN[now.getMonth()];
-    const target = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0);
-    const left = Math.max(0, target.getTime() - now.getTime());
+    const dateText = WEEKDAYS[now.getDay()] + ", " + now.getDate() + " " + MONTHS_GEN[now.getMonth()];
+    if (dateText !== lastDateText) {
+      lastDateText = dateText;
+      dateEl.textContent = dateText;
+    }
+    if (now.getFullYear() !== countdownYear) {
+      countdownYear = now.getFullYear();
+      countdownTarget = new Date(countdownYear + 1, 0, 1, 0, 0, 0).getTime();
+    }
+    const left = Math.max(0, countdownTarget - now.getTime());
     const days = Math.floor(left / 86400000);
     const hours = Math.floor(left / 3600000) % 24;
     const mins = Math.floor(left / 60000) % 60;
     const secs = Math.floor(left / 1000) % 60;
     const pad2 = function (v) { return String(v).padStart(2, "0"); };
+    let cdText, cdTitle;
     if (days > 0) {
-      countdownTextEl.textContent = "До Нового года · " + days + " д " + pad2(hours) + ":" + pad2(mins) + ":" + pad2(secs);
-      countdownTextEl.setAttribute("title", "До Нового года: " + days + " " + plural(days, ["день", "дня", "дней"]) + " " + pad2(hours) + " ч " + pad2(mins) + " мин");
+      cdText = "До Нового года · " + days + " д " + pad2(hours) + ":" + pad2(mins) + ":" + pad2(secs);
+      cdTitle = "До Нового года: " + days + " " + plural(days, ["день", "дня", "дней"]) + " " + pad2(hours) + " ч " + pad2(mins) + " мин";
     } else {
-      countdownTextEl.textContent = "С Новым годом!";
-      countdownTextEl.setAttribute("title", "С Новым годом!");
+      cdText = "С Новым годом!";
+      cdTitle = "С Новым годом!";
+    }
+    if (cdText !== lastCountdownText) {
+      lastCountdownText = cdText;
+      countdownTextEl.textContent = cdText;
+      countdownTextEl.setAttribute("title", cdTitle);
     }
   }
+  function scheduleClock() {
+    if (clockTimer) { clearTimeout(clockTimer); clockTimer = 0; }
+    if (document.hidden) return;
+    const showClock = state.newTabClock !== false;
+    const showDate = state.newTabDate !== false;
+    if (!showClock && !showDate) return;
+    const now = new Date();
+    // Будимся ровно на границе следующей секунды (или минуты, если идут только часы):
+    // в скрытой вкладке таймер не тикает вовсе.
+    const delay = showDate
+      ? 1000 - now.getMilliseconds() + 12
+      : 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 20;
+    clockTimer = setTimeout(function () { clockTimer = 0; tickClock(); scheduleClock(); }, Math.max(50, delay));
+  }
+  window.__astraRefreshClock = function () { tickClock(); scheduleClock(); };
   tickClock();
-  setInterval(tickClock, 1000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) tickClock(); });
+  scheduleClock();
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (clockTimer) { clearTimeout(clockTimer); clockTimer = 0; }
+    } else {
+      tickClock();
+      scheduleClock();
+    }
+  });
 
   /* ───────────────────────── поиск и навигация ───────────────────────── */
   function goTo(url) {
@@ -2687,6 +2753,8 @@
   function openDrawer() {
     if (dialogOpen || resetDialogOpen) return;
     drawerOpen = true;
+    buildSettingsHeavyUi();
+    if (settingsSearch && settingsSearch.value) applySettingsFilter();
     scrim.classList.add("open");
     drawer.classList.add("open");
     drawer.setAttribute("aria-hidden", "false");
@@ -2928,10 +2996,10 @@
       return state.batterySaver === true || !userAnim || !!(mq && mq.matches) || body.classList.contains("noanim");
     }
 
-    // Плавное появление блоков новой вкладки.
+    // Плавное появление блоков новой вкладки (каскад ~0,7 с, затем снимаем класс).
     if (!isReduced()) {
       body.classList.add("ntp-enter");
-      setTimeout(function () { body.classList.remove("ntp-enter"); }, 1100);
+      setTimeout(function () { body.classList.remove("ntp-enter"); }, 700);
     }
 
     // ── палитра из темы и акцента ──
@@ -3021,8 +3089,9 @@
       snowStarSpriteB = makeFlakeSprite(snowAccentCol, true);
     }
     function applyLivingPalette() {
-      const cs = getComputedStyle(body);
-      const accent = parseHex((cs.getPropertyValue("--accent") || "").trim()) || [199, 167, 107];
+      // Акцент уже нормализован в state.accent — не дёргаем getComputedStyle (принудительный
+      // пересчёт стилей) на каждое изменение настроек и старт вкладки.
+      const accent = parseHex(state.accent) || [199, 167, 107];
       accentRgb = accent;
       const light = body.dataset.theme === "light";
       const accentHex = rgbHex(accent);
@@ -3067,7 +3136,7 @@
     const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
     function starResize() {
       SW = Math.max(1, innerWidth); SH = Math.max(1, innerHeight);
-      SD = Math.min(devicePixelRatio || 1, 1.5);
+      SD = Math.min(devicePixelRatio || 1, 2);
       sc.width = Math.round(SW * SD); sc.height = Math.round(SH * SD);
       sx.setTransform(SD, 0, 0, SD, 0, 0);
       const n = Math.max(80, Math.min(190, Math.round(SW * SH / 13000)));
@@ -3147,7 +3216,7 @@
     }
     function snowResize() {
       NW = Math.max(1, innerWidth); NH = Math.max(1, innerHeight);
-      ND = Math.min(devicePixelRatio || 1, 1.5);
+      ND = Math.min(devicePixelRatio || 1, 2);
       nc.width = Math.round(NW * ND); nc.height = Math.round(NH * ND);
       nx.setTransform(ND, 0, 0, ND, 0, 0);
       const baseCount = Math.max(38, Math.min(112, Math.round(NW * NH / 25500)));
@@ -3407,7 +3476,8 @@
     const EYE_COLS = 88, EYE_ROWS = 29;
     let EW = 0, EH = 0, ED = 1, cx = 0, cy = 0, rx = 0, ry = 0, Ri = 0, Rp = 0;
     let cells = [], colInfos = [], rows = 0, cols = 0, cw = 0, ch = 0, fontPx = 8;
-    let gazeTX = 0, gazeTY = 0, gx = 0, gy = 0, pupilScale = 1, lastEyeNow = 0, snapGaze = false;
+    let gazeTX = 0, gazeTY = 0, gx = 0, gy = 0, gvx = 0, gvy = 0, pupilScale = 1, lastEyeNow = 0, snapGaze = false;
+    let lastEyeBusy = true;
     // Детерминированные моргания и «рассеянные» саккады от общего времени (wall clock):
     // две вкладки «Новая вкладка» выглядят одинаково в любой момент.
     const hash01 = function (n) {
@@ -3430,7 +3500,7 @@
       const rw = Number(r && r.width), rh = Number(r && r.height);
       EW = Math.max(240, Math.round(Number.isFinite(rw) && rw > 0 ? rw : 381));
       EH = Math.max(104, Math.round(Number.isFinite(rh) && rh > 0 ? rh : 187));
-      ED = Math.min(devicePixelRatio || 1, 1.5);
+      ED = Math.min(devicePixelRatio || 1, 2);
       ec.width = Math.round(EW * ED); ec.height = Math.round(EH * ED);
       ex.setTransform(ED, 0, 0, ED, 0, 0);
       cols = EYE_COLS; rows = EYE_ROWS;
@@ -3490,7 +3560,7 @@
     }
     function blinkOpenAt(now) {
       if (isReduced()) return 1;
-      const dur = 270, period = 5200, base = 3200;
+      const dur = 300, period = 5200, base = 3200;
       const k = Math.floor((now - base) / period);
       for (let j = k - 1; j <= k; j++) {
         if (j < 0) continue;
@@ -3604,16 +3674,31 @@
       if (!Number.isFinite(tyN)) tyN = 0;
       const targetX = txN * rx * .36;
       const targetY = tyN * ry * .22;
-      if (snapGaze) { gx = targetX; gy = targetY; snapGaze = false; }
-      const follow = reduced ? 1 : 1 - Math.exp(-dt * (idleFor > 1500 ? 10 : 11));
-      gx += (targetX - gx) * follow;
-      gy += (targetY - gy) * follow;
+      if (snapGaze || reduced) { gx = targetX; gy = targetY; gvx = 0; gvy = 0; snapGaze = false; }
+      else {
+        // Критически задемпфированная пружина (SmoothDamp): взгляд плавно разгоняется
+        // и мягко тормозит у цели без рывков; саккады в простое чуть медленнее.
+        const smoothTime = idleFor > 1500 ? .22 : .14;
+        const omega = 2 / smoothTime;
+        const xk = omega * dt;
+        const expK = 1 / (1 + xk + .48 * xk * xk + .235 * xk * xk * xk);
+        const cx0 = gx - targetX;
+        const tx = (gvx + omega * cx0) * dt;
+        gvx = (gvx - omega * tx) * expK;
+        gx = targetX + (cx0 + tx) * expK;
+        const cy0 = gy - targetY;
+        const ty = (gvy + omega * cy0) * dt;
+        gvy = (gvy - omega * ty) * expK;
+        gy = targetY + (cy0 + ty) * expK;
+        if (!Number.isFinite(gx) || !Number.isFinite(gvx)) { gx = targetX; gvx = 0; }
+        if (!Number.isFinite(gy) || !Number.isFinite(gvy)) { gy = targetY; gvy = 0; }
+      }
 
       // зрачок слегка сужается при активном движении курсора и «дышит» в покое
-      if (reduced) pupilScale = 1;
       const alert = !reduced && idleFor < 1700;
       const pupilTarget = reduced ? 1 : (alert ? .855 : 1 + .028 * Math.sin(now * .0007));
-      pupilScale += (pupilTarget - pupilScale) * Math.min(1, dt * 6);
+      if (reduced) pupilScale = 1;
+      else pupilScale += (pupilTarget - pupilScale) * (1 - Math.exp(-dt * 7.5));
       const RpNow = Rp * pupilScale;
 
       const ix = cx + gx;
@@ -3843,14 +3928,23 @@
       }
       ex.globalAlpha = 1;
       if (!closed && open > .075) drawPupilLogo(ix, iy, RpNow, open, now, reduced);
+      // Признак движения для планировщика: пока взгляд не пришёл к цели (с точностью
+      // до клетки ASCII-сетки) или идёт моргание. Медленное «дыхание» зрачка в покое
+      // движением не считается — иначе глаз оставался бы на 60 fps постоянно.
+      const epsX = Math.max(.5, cw * .17), epsY = Math.max(.5, ch * .13);
+      lastEyeBusy = Math.abs(targetX - gx) > epsX || Math.abs(targetY - gy) > epsY ||
+        Math.abs(gvx) + Math.abs(gvy) > 14 || open < .999;
     }
 
     // ── общий планировщик ──
-    // Один rAF-цикл; каждый слой рисуется со своей частотой, а не 60 раз в секунду:
-    // звёзды ≈30 fps, снег ≈25 fps, глаз ≈32 fps при активном курсоре/моргании и ≈12 fps в покое.
+    // Один rAF-цикл; каждый слой рисуется со своей частотой, а не всё 60 раз в секунду:
+    // звёзды ≈30 fps, снег ≈25 fps. Глаз: 60 fps, пока пользователь ведёт курсором
+    // (плавное слежение), 30 fps во время моргания/саккады и ≈6 fps в спокойном режиме
+    // (медленное «дыхание» зрачка). Это даёт плавность там, где она видна, и не жжёт CPU в простое.
     let raf = 0, lastTS = 0, elapsedMs = 0, lastStarTS = 0, lastSnowTS = 0, lastEyeTS = 0, reducedNow = isReduced();
-    let staticDirty = true;
-    const STAR_MS = 1000 / 30, SNOW_MS = 1000 / 25, EYE_ACTIVE_MS = 1000 / 32, EYE_IDLE_MS = 1000 / 12;
+    let staticDirty = true, lastSaccadeK = -1;
+    const STAR_MS = 1000 / 30, SNOW_MS = 1000 / 25;
+    const EYE_TRACK_MS = 0, EYE_SMOOTH_MS = 1000 / 30, EYE_IDLE_MS = 1000 / 6;
     function wallNowMs() { return performance.timeOrigin + performance.now(); }
     function snowPaintOn() { return snowEnabled && state.snow !== false; }
     function canRun() { return !paused && !reducedNow && !document.hidden && windowFocused; }
@@ -3884,8 +3978,17 @@
         }
         if (eyeEnabled) {
           const idleFor = wallMs - lastPointerAt;
-          const active = idleFor < 1400 || blinkOpenAt(wallMs) < .999;
-          const interval = active ? EYE_ACTIVE_MS : EYE_IDLE_MS;
+          if (idleFor > 1500) {
+            // Момент «рассеянной» саккады ловим сразу, чтобы перевести глаз в плавный
+            // режим, не дожидаясь спокойного тика.
+            const sacK = Math.floor(wallMs / 2600);
+            if (sacK !== lastSaccadeK) { lastSaccadeK = sacK; lastEyeBusy = true; }
+          }
+          // 60 fps — пока курсор активно движется и ещё ~0,9 с после остановки (доводка взгляда);
+          // дальше — 30 fps до завершения саккады/моргания и спокойный режим.
+          const tracking = idleFor <= 900;
+          const smooth = !tracking && (lastEyeBusy || blinkOpenAt(wallMs) < .999);
+          const interval = tracking ? EYE_TRACK_MS : (smooth ? EYE_SMOOTH_MS : EYE_IDLE_MS);
           if (ts - lastEyeTS >= interval - 0.5) {
             drawEye(wallMs, elapsedMs);
             lastEyeTS = ts;
@@ -3932,6 +4035,7 @@
       if (!raf) {
         lastTS = 0; lastStarTS = 0; lastSnowTS = 0; lastEyeTS = 0;
         snapGaze = true;
+        gvx = 0; gvy = 0; lastEyeBusy = true;
         const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
         if (Math.abs(w - SW) > 0.5 || Math.abs(h - SH) > 0.5) { starResize(); snowResize(); eyeResize(); }
         raf = requestAnimationFrame(loop);
@@ -4021,7 +4125,6 @@
     };
 
     resizeAll();
-    syncRun();
   })();
 })();
 </script>

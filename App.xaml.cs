@@ -29,17 +29,121 @@ public partial class App : Application
     public static string LogPath =>
         System.IO.Path.Combine(Services.SettingsStore.DataDir, "logs", "astra.log");
 
+    // Лог пишется пакетами, а не открытием/закрытием файла на каждую строку:
+    // раньше каждый Log() (включая каждый символ в омнибоксе) делал системный вызов
+    // и тормозил UI-поток. Теперь строки копятся в очереди и сбрасываются на пуле
+    // потоков одним AppendAllText; при простое таймер не просыпается вовсе.
+    private static readonly object LogLock = new();
+    private static readonly System.Collections.Generic.Queue<string> LogQueue = new();
+    private static readonly object LogFileLock = new();
+    private static readonly System.Text.UTF8Encoding LogEncoding = new(false);
+    private static System.Threading.Timer? _logTimer;
+    private static bool _logTimerArmed;
+
     public static void Log(string message)
     {
         try
         {
-            var dir = System.IO.Path.GetDirectoryName(LogPath)!;
-            System.IO.Directory.CreateDirectory(dir);
-            System.IO.File.AppendAllText(LogPath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}");
+            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}";
+            lock (LogLock)
+            {
+                LogQueue.Enqueue(line);
+                if (_logTimerArmed) return;
+                _logTimerArmed = true;
+                _logTimer ??= new System.Threading.Timer(_ => FlushLogFromTimer(), null,
+                    System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+                _logTimer.Change(450, System.Threading.Timeout.Infinite);
+            }
         }
         catch
         {
             // лог не должен влиять на работу браузера
+        }
+    }
+
+    private static void FlushLogFromTimer()
+    {
+        try
+        {
+            lock (LogLock) _logTimerArmed = false;
+            FlushLog();
+            lock (LogLock)
+            {
+                if (LogQueue.Count == 0 || _logTimerArmed) return;
+                _logTimerArmed = true;
+                _logTimer?.Change(450, System.Threading.Timeout.Infinite);
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>Сбрасывает накопленные строки лога на диск (вызывается при выходе и фатальных ошибках).</summary>
+    public static void FlushLog()
+    {
+        try
+        {
+            while (true)
+            {
+                string? batch = null;
+                lock (LogLock)
+                {
+                    if (LogQueue.Count == 0) break;
+                    var sb = new System.Text.StringBuilder();
+                    while (LogQueue.Count > 0) sb.Append(LogQueue.Dequeue()).Append(Environment.NewLine);
+                    batch = sb.ToString();
+                }
+                lock (LogFileLock)
+                {
+                    try
+                    {
+                        var dir = System.IO.Path.GetDirectoryName(LogPath)!;
+                        System.IO.Directory.CreateDirectory(dir);
+                        System.IO.File.AppendAllText(LogPath, batch, LogEncoding);
+                    }
+                    catch
+                    {
+                        // лог не должен влиять на работу браузера
+                    }
+                }
+            }
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Обрезает разросшийся лог под тем же замком, что и запись: сначала сбрасывает буфер,
+    /// чтобы обрезка не гонялась с фоновым AppendAllText и не потеряла свежие строки.
+    /// </summary>
+    public static void TrimLogIfLarge(long maxBytes, int keepBytes)
+    {
+        try
+        {
+            FlushLog();
+            lock (LogFileLock)
+            {
+                if (!System.IO.File.Exists(LogPath)) return;
+                var info = new System.IO.FileInfo(LogPath);
+                if (info.Length <= maxBytes) return;
+                string? tail = null;
+                using (var fs = new System.IO.FileStream(LogPath, System.IO.FileMode.Open, System.IO.FileAccess.Read,
+                           System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+                {
+                    if (fs.Length <= maxBytes) return;
+                    var keep = (int)Math.Min(keepBytes, fs.Length);
+                    fs.Seek(-keep, System.IO.SeekOrigin.End);
+                    var buffer = new byte[keep];
+                    var read = fs.Read(buffer, 0, keep);
+                    if (read <= 0) return;
+                    tail = LogEncoding.GetString(buffer, 0, read);
+                    var nl = tail.IndexOf('\n');
+                    if (nl >= 0 && nl < tail.Length - 1) tail = tail[(nl + 1)..];
+                }
+                if (tail != null) System.IO.File.WriteAllText(LogPath, tail, LogEncoding);
+            }
+        }
+        catch
+        {
+            // обслуживание лога не должно влиять на работу браузера
         }
     }
 
@@ -78,13 +182,14 @@ public partial class App : Application
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            try { Log("FATAL: terminating=" + args.IsTerminating + " " + args.ExceptionObject); } catch { }
+            try { Log("FATAL: terminating=" + args.IsTerminating + " " + args.ExceptionObject); FlushLog(); } catch { }
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
             try { Log("UNOBSERVED TASK: " + args.Exception); } catch { }
             try { args.SetObserved(); } catch { }
         };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { FlushLog(); } catch { } };
         try
         {
             Log("START v1.2 portable=" + (Services.SettingsStore.IsPortable ? "1" : "0") +
@@ -139,6 +244,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        try { FlushLog(); } catch { }
         try { _instanceMutex?.ReleaseMutex(); } catch { }
         try { _instanceMutex?.Dispose(); } catch { }
         base.OnExit(e);
@@ -147,6 +253,7 @@ public partial class App : Application
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         Log("UNHANDLED: " + e.Exception);
+        try { FlushLog(); } catch { }
         // Не роняем браузер из-за единичного сбоя UI-потока; фатальные ошибки старта обрабатываются выше.
         e.Handled = true;
     }

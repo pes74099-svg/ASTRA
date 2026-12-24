@@ -399,26 +399,31 @@ public partial class MainWindow
 
     private void UpdateBackgroundActivity()
     {
-        if (!_initialized) return;
+        if (!_initialized)
+        {
+            UpdateBackgroundTimers();
+            return;
+        }
         var hidden = WindowState == WindowState.Minimized || !IsVisible;
-        if (hidden == _backgroundThrottled) return;
+        if (hidden == _backgroundThrottled)
+        {
+            // Состояние не изменилось, но таймеры всё равно сверяем: они могли
+            // включиться/выключиться из-за настроек или открытия попапа ресурсов.
+            UpdateBackgroundTimers();
+            return;
+        }
         _backgroundThrottled = hidden;
         try
         {
-            if (hidden)
+            if (!hidden)
             {
-                _memTimer?.Stop();
-                _gxTimer?.Stop();
-            }
-            else
-            {
-                _memTimer?.Start();
-                _gxTimer?.Start();
                 if (ResourcesPopup != null && ResourcesPopup.IsOpen) RefreshResources();
                 MaybeRunHousekeeping();
             }
         }
         catch { }
+
+        UpdateBackgroundTimers();
 
         // Живые обои новой вкладки не крутятся, пока окно свёрнуто/скрыто; при разворачивании
         // возобновляем только видимые вкладки (фоновые и вкладки вне split остаются на паузе).
@@ -468,38 +473,9 @@ public partial class MainWindow
             }
 
             // Лог не должен расти бесконечно: при превышении 2 МБ оставляем хвост 512 КБ.
-            var logPath = Path.Combine(SettingsStore.DataDir, "logs", "astra.log");
-            if (File.Exists(logPath))
-            {
-                var info = new FileInfo(logPath);
-                if (info.Length > 2 * 1024 * 1024)
-                {
-                    var tail = ReadFileTail(logPath, 512 * 1024);
-                    if (tail != null) AtomicFile.WriteAllText(logPath, tail, updateBackup: false);
-                }
-            }
+            // Обрезка идёт через App под общим замком с буферизованной записью лога.
+            App.TrimLogIfLarge(2 * 1024 * 1024, 512 * 1024);
         }
         catch { }
-    }
-
-    private static string? ReadFileTail(string path, int maxBytes)
-    {
-        try
-        {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (fs.Length <= maxBytes) return null;
-            fs.Seek(-maxBytes, SeekOrigin.End);
-            var buffer = new byte[maxBytes];
-            var read = fs.Read(buffer, 0, buffer.Length);
-            if (read <= 0) return null;
-            var text = Encoding.UTF8.GetString(buffer, 0, read);
-            var nl = text.IndexOf('\n');
-            if (nl >= 0 && nl < text.Length - 1) text = text[(nl + 1)..];
-            return text;
-        }
-        catch
-        {
-            return null;
-        }
     }
 }

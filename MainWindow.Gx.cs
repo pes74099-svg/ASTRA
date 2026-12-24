@@ -42,7 +42,8 @@ public partial class MainWindow
     {
         _gxTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         _gxTimer.Tick += (_, _) => { _ = RunMemoryMaintenanceAsync(); };
-        _gxTimer.Start();
+        // Таймер обслуживания памяти не крутится впустую: он нужен только когда включён
+        // автосон или лимитер памяти (см. UpdateBackgroundTimers).
 
         _notesSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _notesSaveTimer.Tick += (_, _) =>
@@ -62,6 +63,35 @@ public partial class MainWindow
         // действительно открыта (ApplyNotesLayout ниже), а не при каждом старте.
         ApplyNotesLayout(false);
         UpdateGxUi();
+    }
+
+    /// <summary>Нужен ли фоновый таймер обслуживания памяти (автосон или лимитер памяти).</summary>
+    private bool GxTimerNeeded => _settings.AutoSleepMinutes > 0 || _settings.MemoryLimitMb > 0;
+
+    /// <summary>
+    /// Запускает/останавливает фоновые таймеры по фактической необходимости:
+    /// таймер ресурсов — только при открытом попапе, таймер памяти — только при включённых
+    /// автосне/лимитере и только когда окно не свёрнуто и не скрыто.
+    /// </summary>
+    private void UpdateBackgroundTimers()
+    {
+        try
+        {
+            var hidden = _backgroundThrottled;
+            if (_memTimer != null)
+            {
+                var wantMem = !hidden && ResourcesPopup != null && ResourcesPopup.IsOpen;
+                if (wantMem && !_memTimer.IsEnabled) _memTimer.Start();
+                else if (!wantMem && _memTimer.IsEnabled) _memTimer.Stop();
+            }
+            if (_gxTimer != null)
+            {
+                var wantGx = !hidden && _initialized && GxTimerNeeded;
+                if (wantGx && !_gxTimer.IsEnabled) _gxTimer.Start();
+                else if (!wantGx && _gxTimer.IsEnabled) _gxTimer.Stop();
+            }
+        }
+        catch { /* таймеры не должны мешать работе окна */ }
     }
 
     // ───────────────────────────── общее состояние меню ─────────────────────────────
@@ -92,6 +122,7 @@ public partial class MainWindow
                 MenuNotesCheck.Visibility = _settings.NotesOpen ? Visibility.Visible : Visibility.Collapsed;
         }
         catch { /* меню могло ещё не создаться */ }
+        UpdateBackgroundTimers();
     }
 
     private void OnActiveTabChangedGx(BrowserTab? prev, BrowserTab? tab)

@@ -148,7 +148,8 @@ public partial class MainWindow : Window
 
         _memTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
         _memTimer.Tick += (_, _) => { if (ResourcesPopup.IsOpen) RefreshResources(); };
-        _memTimer.Start();
+        // Таймер ресурсов запускается только при открытом попапе (UpdateBackgroundTimers),
+        // чтобы в простое окно не просыпалось каждые 1,8 с.
 
         _downloadsPushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
         _downloadsPushTimer.Tick += (_, _) =>
@@ -200,7 +201,8 @@ public partial class MainWindow : Window
         };
         AddressBox.PreviewMouseLeftButtonDown += AddressBox_PreviewMouseLeftButtonDown;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
-        ResourcesPopup.Closed += (_, _) => { };
+        ResourcesPopup.Closed += (_, _) => UpdateBackgroundTimers();
+        InitPopupMotion();
         InitPopupToggles();
 
         ApplyDensity();
@@ -1362,9 +1364,19 @@ public partial class MainWindow : Window
 
             tab.BlockedCount++;
             _blockedTotal++;
-            e.Response = core.Environment.CreateWebResourceResponse(
-                new MemoryStream(Array.Empty<byte>()), 403, "Blocked by ASTRA Protect",
-                "Content-Type: text/plain; charset=utf-8");
+            if (AdblockEngine.IsYouTubeAdBreak(uri))
+            {
+                // Пустой JSON 200 для mid-roll запроса: реклама не приходит, плеер не уходит в ошибку.
+                e.Response = core.Environment.CreateWebResourceResponse(
+                    new MemoryStream(AdblockEngine.EmptyJsonResponse, writable: false), 200, "OK",
+                    "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store");
+            }
+            else
+            {
+                e.Response = core.Environment.CreateWebResourceResponse(
+                    new MemoryStream(Array.Empty<byte>()), 403, "Blocked by ASTRA Protect",
+                    "Content-Type: text/plain; charset=utf-8");
+            }
             UpdateShieldUi();
             if (tab.IsNewTab) _ = ApplyNewTabStateAsync(tab);
         }
@@ -1802,6 +1814,7 @@ public partial class MainWindow : Window
         var oldNetLimit = _settings.NetworkLimitKbps;
         var oldBatterySaver = _settings.BatterySaver;
         var oldMemory = _settings.MemoryLimitMb;
+        var oldAutoSleep = _settings.AutoSleepMinutes;
         var oldSidebar = SidebarSignature();
         var oldReader = ReaderSignature();
         var oldEngine = _settings.Engine;
@@ -2051,7 +2064,7 @@ public partial class MainWindow : Window
         if (string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>()) != oldHidden) ApplyToolbarVisibility();
         if (_settings.TabPosition != oldTabPosition || _settings.VerticalTabs != oldVertical) ApplyVerticalTabs(false);
         if (_settings.BookmarksBarMode != oldBookmarksMode) ApplyBookmarksBarVisibility(false);
-        if (_settings.MemoryLimitMb != oldMemory) UpdateGxUi();
+        if (_settings.MemoryLimitMb != oldMemory || _settings.AutoSleepMinutes != oldAutoSleep) UpdateGxUi();
         if (oldSidebar != SidebarSignature()) ApplySidebar(false);
         if (oldReader != ReaderSignature()) _ = PushReaderConfigToAllTabsAsync();
         if (_settings.ForceDarkPages != oldForceDark)
@@ -3947,6 +3960,7 @@ public partial class MainWindow : Window
         RefreshResources();
         ResourcesPopup.HorizontalOffset = -312;
         ResourcesPopup.IsOpen = true;
+        UpdateBackgroundTimers();
     }
 
     private async void MenuSettings_Click(object sender, RoutedEventArgs e)

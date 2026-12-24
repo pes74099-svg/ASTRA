@@ -88,9 +88,28 @@ public static class AdblockEngine
         ("youtube.com", "/api/stats/adbreak"),
         ("youtube.com", "/ptracking"),
         ("youtube.com", "/get_midroll_info"),
+        // Отдельный запрос mid-roll рекламы в новом плеере YouTube (2025–2026).
+        ("youtube.com", "/youtubei/v1/player/ad_break"),
+        ("youtubei.googleapis.com", "/youtubei/v1/player/ad_break"),
         ("google.com", "/adsense/"),
         ("google.com", "/pagead/")
     };
+
+    private static readonly byte[] EmptyJsonBytes = System.Text.Encoding.UTF8.GetBytes("{}");
+
+    /// <summary>
+    /// ad_break — отдельный запрос рекламной вставки. Вместо 403 отдаём пустой JSON 200:
+    /// плеер видит «вставки нет» и не повторяет запрос/не показывает ошибку.
+    /// </summary>
+    public static bool IsYouTubeAdBreak(Uri uri)
+    {
+        var host = uri.Host.ToLowerInvariant();
+        var ytHost = host == "youtube.com" || host.EndsWith(".youtube.com", StringComparison.Ordinal) ||
+                     host == "youtubei.googleapis.com";
+        return ytHost && uri.AbsolutePath.Contains("/youtubei/v1/player/ad_break", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static byte[] EmptyJsonResponse => EmptyJsonBytes;
 
     public static bool ShouldBlock(Uri uri, CoreWebView2WebResourceContext context)
     {
