@@ -675,7 +675,7 @@ public partial class MainWindow : Window
             SetActiveTab(_tabs[0], true);
     }
 
-    private async Task<BrowserTab?> CreateTabAsync(string url, bool activate, bool isPrivate = false, string? groupId = null)
+    private async Task<BrowserTab?> CreateTabAsync(string url, bool activate, bool isPrivate = false, string? groupId = null, bool ephemeral = false)
     {
         if (_isClosing || _env == null) return null;
 
@@ -692,6 +692,8 @@ public partial class MainWindow : Window
             BackgroundSince = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Title = isNewTab ? "Новая вкладка" : (isInternal ? InternalTitle(url) : "Загрузка…")
         };
+        // Временную вкладку (Комета) помечаем до активации: SetActiveTab сразу сохраняет сессию.
+        if (ephemeral) _ephemeralFeatureTabs.Add(tab.Id);
         BuildTabVisual(tab);
         _tabs.Add(tab);
         if (!string.IsNullOrEmpty(groupId) && !isPrivate)
@@ -1287,10 +1289,20 @@ public partial class MainWindow : Window
 
         if (wasActive)
         {
-            var next = (splitPartner != null && !splitPartner.IsClosed && _tabs.Contains(splitPartner))
+            BrowserTab? next = (splitPartner != null && !splitPartner.IsClosed && _tabs.Contains(splitPartner) && !IsHiddenFeatureServiceTab(splitPartner))
                 ? splitPartner
-                : _tabs[Math.Clamp(index, 0, _tabs.Count - 1)];
-            SetActiveTab(next, true);
+                : null;
+            if (next == null)
+            {
+                // Скрытую служебную вкладку Радара не показываем пользователю при закрытии активной.
+                var candidates = _tabs.Where(t => !t.IsClosed && !IsHiddenFeatureServiceTab(t)).ToList();
+                if (candidates.Count > 0) next = candidates[Math.Clamp(index, 0, candidates.Count - 1)];
+            }
+            if (next != null) SetActiveTab(next, true);
+            else if (!_isClosing && _initialized && _env != null && !_switchingWorkspace)
+                _ = CreateTabAsync(NewTabUrl(), activate: true);
+            else
+                UpdateWindowTitle();
         }
         else
         {
@@ -1301,10 +1313,13 @@ public partial class MainWindow : Window
 
     private void CycleTab(int delta)
     {
-        if (_tabs.Count < 2 || _activeTab == null) return;
-        var idx = _tabs.IndexOf(_activeTab);
-        if (idx < 0) return;
-        var next = _tabs[((idx + delta) % _tabs.Count + _tabs.Count) % _tabs.Count];
+        if (_activeTab == null) return;
+        // Служебные скрытые вкладки (проверка Радара) в переключении Ctrl+Tab не участвуют.
+        var visible = _tabs.Where(t => !t.IsClosed && !IsHiddenFeatureServiceTab(t)).ToList();
+        if (visible.Count < 2) return;
+        var idx = visible.IndexOf(_activeTab);
+        if (idx < 0) { SetActiveTab(visible[0], true); return; }
+        var next = visible[((idx + delta) % visible.Count + visible.Count) % visible.Count];
         SetActiveTab(next, true);
     }
 

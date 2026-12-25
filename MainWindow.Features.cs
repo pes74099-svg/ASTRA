@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,7 +28,26 @@ public partial class MainWindow
     private readonly HashSet<Guid> _suppressRememberTabs = new();
     private readonly Dictionary<Guid, long> _tabRecency = new();
     private readonly Dictionary<Guid, FeatureFlags> _tabPageScripts = new();
+    private readonly Dictionary<Guid, FeaturePageSession> _tabPageSessions = new();
     private long _recencyTick;
+
+    private sealed class FeaturePageSession
+    {
+        public string Token { get; init; } = "";
+        public string Inbox { get; init; } = "";
+    }
+
+    private FeaturePageSession EnsureFeaturePageSession(BrowserTab tab)
+    {
+        if (_tabPageSessions.TryGetValue(tab.Id, out var session)) return session;
+        session = new FeaturePageSession
+        {
+            Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(),
+            Inbox = "__astraFeatInbox_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant()
+        };
+        _tabPageSessions[tab.Id] = session;
+        return session;
+    }
 
     private Grid? _featureSheetHost;
     private Border? _featureSheetPanel;
@@ -79,6 +99,29 @@ public partial class MainWindow
         catch { }
         _featuresReady = true;
         ApplyFeatureFlagsUi();
+        // Доступность и автоматизация: UIA SelectionItemPattern.Select() у RadioButton выставляет
+        // IsChecked, но не вызывает Click. Досинхронизируем раздел меню по событию Checked
+        // (для обычного клика результат тот же: MenuTab_Click выставляет тот же раздел).
+        try
+        {
+            var menuTabs = new (RadioButton? rb, string id)[]
+            {
+                (MenuTabMain, "main"), (MenuTabTabs, "tabs"), (MenuTabRead, "read"),
+                (MenuTabView, "view"), (MenuTabTools, "tools"), (MenuTabData, "data")
+            };
+            foreach (var (rb, id) in menuTabs)
+            {
+                if (rb == null) continue;
+                var tabId = id;
+                rb.Checked += (_, _) =>
+                {
+                    if (_menuTab == tabId) return;
+                    _menuTab = tabId;
+                    try { ApplyMenuTab(); } catch { }
+                };
+            }
+        }
+        catch { }
     }
 
     private void TryFeatureInit(string name, Action init)
@@ -119,7 +162,8 @@ public partial class MainWindow
         if (!scriptFlags.AnyPageScript) return;
         try
         {
-            var script = FeatureScripts.Build(scriptFlags);
+            var session = EnsureFeaturePageSession(tab);
+            var script = FeatureScripts.Build(scriptFlags, session.Token, session.Inbox);
             if (script.Length == 0) return;
             await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
             _tabPageScripts[tab.Id] = scriptFlags;
@@ -173,7 +217,8 @@ public partial class MainWindow
                 BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
             };
             if (!missing.AnyPageScript) continue;
-            var script = FeatureScripts.Build(missing);
+            var session = EnsureFeaturePageSession(t);
+            var script = FeatureScripts.Build(missing, session.Token, session.Inbox);
             if (script.Length == 0) continue;
             try
             {
@@ -219,6 +264,7 @@ public partial class MainWindow
     {
         if (!_featuresReady) return;
         try { OnHistoryChangedMission(tab); } catch { }
+        try { _ = OnHistoryChangedReadingAsync(tab); } catch { }
     }
 
     private void OnActiveTabChangedFeatures(BrowserTab? prev, BrowserTab tab)
@@ -241,6 +287,7 @@ public partial class MainWindow
         _ephemeralFeatureTabs.Remove(tab.Id);
         _suppressRememberTabs.Remove(tab.Id);
         _tabPageScripts.Remove(tab.Id);
+        _tabPageSessions.Remove(tab.Id);
         _tabRecency.Remove(tab.Id);
         try { OnTabClosedOrbit(tab); } catch { }
         try { OnTabClosedComet(tab); } catch { }
@@ -272,6 +319,11 @@ public partial class MainWindow
         if (tab.IsClosed || string.IsNullOrWhiteSpace(tab.Url)) return true;
         var type = root.TryGetProperty("type", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() ?? "" : "";
         if (type.Length == 0) return true;
+        // Сообщения принимаются только от нашего же страничного скрипта: он один знает
+        // секрет вкладки (замыкание до скриптов сайта). Сайт не может подделать команды.
+        if (!_tabPageSessions.TryGetValue(tab.Id, out var pageSession)) return true;
+        var token = root.TryGetProperty("tok", out var tokEl) && tokEl.ValueKind == JsonValueKind.String ? tokEl.GetString() ?? "" : "";
+        if (!string.Equals(token, pageSession.Token, StringComparison.Ordinal)) return true;
         try
         {
             switch (type)
@@ -308,12 +360,31 @@ public partial class MainWindow
         try
         {
             var json = JsonSerializer.Serialize(payload);
+            // Доставка через скрытый ящик страничного скрипта: сайт не может прослушать сообщения
+            // (цель миссии, вкладки Орбиты) через chrome.webview.addEventListener.
+            if (_tabPageSessions.TryGetValue(tab.Id, out var session))
+            {
+                _ = DeliverFeatureMessageAsync(tab, session, json);
+                return;
+            }
             tab.Core.PostWebMessageAsJson(json);
         }
         catch (Exception ex)
         {
             App.Log("FEATURES POST: " + ex.Message);
         }
+    }
+
+    private static async Task DeliverFeatureMessageAsync(BrowserTab tab, FeaturePageSession session, string json)
+    {
+        try
+        {
+            if (tab.IsClosed || !tab.CoreReady) return;
+            var inbox = JsonSerializer.Serialize(session.Inbox);
+            var token = JsonSerializer.Serialize(session.Token);
+            await tab.Core.ExecuteScriptAsync("window[" + inbox + "] && window[" + inbox + "].deliver(" + token + ", " + json + ")");
+        }
+        catch { }
     }
 
     private async Task ExecuteFeatureScriptAsync(BrowserTab? tab, string script)
@@ -362,6 +433,7 @@ public partial class MainWindow
                           old.ChangeRadar != _featureFlags.ChangeRadar;
         if (pageTurnedOn) _ = UpgradePageScriptsThenRefreshAsync(); else if (pageChanged) _ = RefreshAllFeaturePagesAsync();
         try { OnFeatureFlagsChangedConstellations(); } catch { }
+        if (!_featureFlags.Orbit) { try { ResetOrbitSession(); } catch { } }
         if (!_featureFlags.Comet) CloseAllCometBanners();
         if (!_featureFlags.TimeCapsule) { try { StopCapsuleTimer(); } catch { } }
         else if (!old.TimeCapsule) { try { ScheduleCapsuleTimer(); } catch { } }
@@ -543,6 +615,7 @@ public partial class MainWindow
             ToolTip = "Закрыть (Esc)"
         };
         closeBtn.SetResourceReference(Control.ForegroundProperty, "MutedBrush");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(closeBtn, "FeatureSheetClose");
         closeBtn.Click += (_, _) => CloseFeatureSheet();
         Grid.SetColumn(closeBtn, 1);
         head.Children.Add(closeBtn);

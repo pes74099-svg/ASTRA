@@ -1449,12 +1449,14 @@ public static class BrowserScripts
         try { window.chrome.webview.postMessage({ type: "mouseGesture", gesture: act }); } catch (_) {}
       };
       document.addEventListener("mousedown", function (e) {
+        if (window.__astraOrbitActive) return;
         if (!gCfg.on || e.button !== 2 || gEditableTarget(e.target)) return;
         gDown = true; gMoved = false; gSeq = ""; gPoints = [];
         gStartX = gAnchorX = e.clientX;
         gStartY = gAnchorY = e.clientY;
       }, true);
       document.addEventListener("mousemove", function (e) {
+        if (window.__astraOrbitActive) { if (gDown) gCancel(); return; }
         if (!gDown) return;
         if (e.buttons !== undefined && (e.buttons & 2) === 0) { gFinish(); return; }
         var x = e.clientX, y = e.clientY;
@@ -1478,9 +1480,11 @@ public static class BrowserScripts
         try { e.preventDefault(); } catch (_) {}
       }, true);
       document.addEventListener("mouseup", function (e) {
+        if (window.__astraOrbitActive) { if (gDown) gCancel(); return; }
         if (e.button === 2 && gDown) gFinish();
       }, true);
       document.addEventListener("contextmenu", function (e) {
+        if (window.__astraOrbitActive) { if (gDown) gCancel(); return; }
         if (gMoved || performance.now() < gSuppressUntil) {
           gSuppressUntil = 0;
           gMoved = false;

@@ -49,11 +49,16 @@ public partial class MainWindow
     private async Task SendReadingStateForTabAsync(BrowserTab tab)
     {
         await Task.CompletedTask;
-        if (!_featureFlags.ContinueReading || tab.IsClosed || !tab.CoreReady || tab.IsPrivate) return;
+        if (!_featureFlags.ContinueReading || tab.IsClosed || !tab.CoreReady || tab.IsPrivate || IsEphemeralFeatureTab(tab)) return;
         if (!IsWebUrl(tab.Url)) return;
         var key = NormalizeReadingUrl(tab.Url);
         var saved = _reading.FirstOrDefault(p => string.Equals(NormalizeReadingUrl(p.Url), key, StringComparison.OrdinalIgnoreCase));
-        if (saved == null) return;
+        if (saved == null)
+        {
+            // Для нового адреса явно снимаем кнопку/состояние от предыдущей страницы (SPA-переходы).
+            SendFeatureMessage(tab, new { __astraFeat = true, type = "readingSaved", saved = false });
+            return;
+        }
         SendFeatureMessage(tab, new
         {
             __astraFeat = true,
@@ -66,9 +71,18 @@ public partial class MainWindow
         });
     }
 
+    /// <summary>При SPA-переходах (HistoryChanged) URL обновляется асинхронно — перепроверяем состояние после него.</summary>
+    private async Task OnHistoryChangedReadingAsync(BrowserTab tab)
+    {
+        if (!_featureFlags.ContinueReading || tab.IsClosed) return;
+        await Task.Delay(140);
+        if (tab.IsClosed || !_featureFlags.ContinueReading) return;
+        await SendReadingStateForTabAsync(tab);
+    }
+
     private void HandleReadingMessage(BrowserTab tab, string type, JsonElement root)
     {
-        if (tab.IsPrivate || !IsWebUrl(tab.Url)) return;
+        if (tab.IsPrivate || IsEphemeralFeatureTab(tab) || !IsWebUrl(tab.Url)) return;
         var url = NormalizeReadingUrl(tab.Url);
         if (url.Length == 0) return;
         if (type == "readingPos")

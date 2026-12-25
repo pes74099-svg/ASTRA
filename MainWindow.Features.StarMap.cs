@@ -20,17 +20,30 @@ public partial class MainWindow
     private void OpenStarMapSheet()
     {
         if (!_featureFlags.StarMap) return;
-        ReleaseStarMap();
+        // Сначала закрываем прежнюю карточку (её onClosed освободит старые данные), затем считаем новые:
+        // иначе onClosed старой карты обнулил бы уже присвоенные новые списки.
+        CloseFeatureSheet();
 
         // Локальные сутки: с 00:00 сегодняшнего дня по местному времени.
         var dayStart = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
         var dayEnd = new DateTimeOffset(DateTime.Today.AddDays(1)).ToUnixTimeMilliseconds();
-        var today = HistoryStore.Recent(10000)
+        var allToday = HistoryStore.Recent(10000)
             .Where(e => e != null && e.VisitedAt >= dayStart && e.VisitedAt < dayEnd && IsWebUrl(e.Url))
             .OrderBy(e => e.VisitedAt)
             .ToList();
-        var totalVisits = today.Count;
-        if (today.Count > 100) today = today.Skip(today.Count - 100).ToList();
+        var totalVisits = allToday.Count;
+        // Сводка и топ-5 считаются по всем визитам за сутки; на карте рисуем последние 100.
+        var allCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in allToday)
+        {
+            var h = HostOfFeatureUrl(e.Url).ToLowerInvariant();
+            allCounts[h] = allCounts.TryGetValue(h, out var c) ? c + 1 : 1;
+        }
+        var topSites = allCounts.Select(kv => (Host: kv.Key, Count: kv.Value))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Host, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var today = allToday.Count > 100 ? allToday.Skip(allToday.Count - 100).ToList() : allToday;
         var hosts = today.Select(e => HostOfFeatureUrl(e.Url).ToLowerInvariant()).ToList();
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var h in hosts) counts[h] = counts.TryGetValue(h, out var c) ? c + 1 : 1;
@@ -49,7 +62,7 @@ public partial class MainWindow
         var summary = MakeSheetText(
             totalVisits == 0
                 ? "Сегодня в истории пока пусто."
-                : $"Сегодня: {totalVisits} {(totalVisits % 10 == 1 && totalVisits % 100 != 11 ? "переход" : "переходов")} · сайтов: {counts.Count}" +
+                : $"Сегодня: {totalVisits} {(totalVisits % 10 == 1 && totalVisits % 100 != 11 ? "переход" : "переходов")} · сайтов: {allCounts.Count}" +
                   (totalVisits > 100 ? " · на карте последние 100 точек" : $" · точек на карте: {today.Count}"),
             12, "Text2Brush", false, true);
         summary.Margin = new Thickness(0, 0, 0, 8);
@@ -95,9 +108,9 @@ public partial class MainWindow
         legend.Children.Add(MakeSheetText("линия — переход", 10.5, "MutedBrush", false));
         body.Children.Add(legend);
 
-        if (sites.Count > 0)
+        if (topSites.Count > 0)
         {
-            var top = MakeSheetText("Чаще всего сегодня: " + string.Join(" · ", sites.Take(5).Select(s => s.Host.Replace("www.", "") + " (" + s.Count + ")")),
+            var top = MakeSheetText("Чаще всего сегодня: " + string.Join(" · ", topSites.Take(5).Select(s => s.Host.Replace("www.", "") + " (" + s.Count + ")")),
                 10.5, "FaintBrush", true);
             top.Margin = new Thickness(0, 8, 0, 0);
             body.Children.Add(top);

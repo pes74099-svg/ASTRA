@@ -22,7 +22,7 @@ public partial class MainWindow
     private void InitBlackHoleFeature()
     {
         _blackHole = FeatureStore.LoadBlackHole()
-            .Where(e => e != null && !string.IsNullOrWhiteSpace(e.Url))
+            .Where(e => e != null && IsWebUrl(e.Url))
             .OrderByDescending(e => e.SavedAt)
             .ToList();
         UpdateBlackHoleHint();
@@ -59,10 +59,11 @@ public partial class MainWindow
         {
             var bytes = Convert.FromBase64String(b64);
             if (bytes.Length == 0 || bytes.Length > 64 * 1024) return null;
+            using var ms = new MemoryStream(bytes);
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = new MemoryStream(bytes);
+            bmp.StreamSource = ms;
             bmp.EndInit();
             bmp.Freeze();
             return bmp;
@@ -132,6 +133,7 @@ public partial class MainWindow
         countText.VerticalAlignment = VerticalAlignment.Center;
         countText.Margin = new Thickness(0, 0, 0, 0);
         var listPanel = new StackPanel();
+        var iconCache = new Dictionary<string, ImageSource?>(StringComparer.Ordinal);
         var emptyText = MakeSheetText("В чёрной дыре пока пусто. Отправьте вкладку из её меню или перетащите вкладку на круглую цель во время перетаскивания.", 12, "MutedBrush", true);
         emptyText.Margin = new Thickness(0, 16, 0, 8);
 
@@ -150,10 +152,7 @@ public partial class MainWindow
         {
             if (entries.Count == 0) return;
             if (closeSheet) CloseFeatureSheet();
-            var ids = new HashSet<string>(entries.Select(e => e.Id));
-            _blackHole.RemoveAll(e => ids.Contains(e.Id));
-            SaveBlackHole();
-            UpdateBlackHoleHint();
+            // Запись удаляем только после успешного открытия вкладки (в OpenBlackHoleTabsAsync).
             _ = OpenBlackHoleTabsAsync(entries);
         }
 
@@ -188,7 +187,12 @@ public partial class MainWindow
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var iconHost = new Grid { Width = 26, Height = 26, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-                var imgSource = DecodeFaviconPng(entry.FaviconPng);
+                var favKey = entry.FaviconPng ?? "";
+                if (!iconCache.TryGetValue(favKey, out var imgSource))
+                {
+                    imgSource = DecodeFaviconPng(favKey);
+                    iconCache[favKey] = imgSource;
+                }
                 if (imgSource != null)
                 {
                     iconHost.Children.Add(new Image { Source = imgSource, Width = 20, Height = 20, Stretch = Stretch.Uniform });
@@ -246,18 +250,39 @@ public partial class MainWindow
 
     private async Task OpenBlackHoleTabsAsync(List<BlackHoleEntry> entries)
     {
+        var removed = false;
+        BrowserTab? lastOpened = null;
         try
         {
-            for (var i = 0; i < entries.Count; i++)
+            foreach (var entry in entries)
             {
                 if (_isClosing) break;
-                var activate = i == entries.Count - 1;
-                await CreateTabAsync(entries[i].Url, activate: activate);
+                if (!IsWebUrl(entry.Url))
+                {
+                    if (_blackHole.RemoveAll(e => e.Id == entry.Id) > 0) removed = true;
+                    continue;
+                }
+                BrowserTab? created = null;
+                try { created = await CreateTabAsync(entry.Url, activate: false); }
+                catch (Exception ex) { App.Log("BLACKHOLE OPEN: " + ex.Message); }
+                if (created == null || created.IsClosed) continue;
+                lastOpened = created;
+                if (_blackHole.RemoveAll(e => e.Id == entry.Id) > 0) removed = true;
             }
+            if (lastOpened != null && !lastOpened.IsClosed && !_isClosing)
+                SetActiveTab(lastOpened, true);
         }
         catch (Exception ex)
         {
             App.Log("BLACKHOLE OPEN: " + ex.Message);
+        }
+        finally
+        {
+            if (removed)
+            {
+                SaveBlackHole();
+                UpdateBlackHoleHint();
+            }
         }
     }
 

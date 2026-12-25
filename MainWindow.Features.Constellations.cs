@@ -92,13 +92,16 @@ public partial class MainWindow
         ShowFeatureConfirm("Собрать вкладки в группу?", message, "Собрать в группу", () =>
         {
             if (_constellationPromptOpener == openerSnapshot) _constellationPromptOpener = Guid.Empty;
+            _constellationPrompted.Remove(openerSnapshot);
             ApplyConstellationGroup(openerSnapshot);
         }, "Не сейчас", "Созвездия · вкладки из одного источника");
-        // Закрытие карточки без согласия (крестик, Esc, клик мимо) — просто снимает флаг «спрашиваем».
+        // Закрытие карточки без согласия (крестик, Esc, клик мимо) снимает и флаг «спрашиваем»:
+        // при следующем подходящем случае вопрос можно будет задать снова.
         var previousClosed = _featureSheetOnClosed;
         _featureSheetOnClosed = () =>
         {
             if (_constellationPromptOpener == openerSnapshot) _constellationPromptOpener = Guid.Empty;
+            _constellationPrompted.Remove(openerSnapshot);
             try { previousClosed?.Invoke(); } catch { }
         };
     }
@@ -153,6 +156,9 @@ public partial class MainWindow
             PersistSession();
             ShowToastOnActive($"Собрано в группу «{group.Name}»: {TabsWordRu(added)}");
         }
+        // Согласие обработано: для этих вкладок повторно не спрашиваем. При раннем выходе
+        // (кандидатов <3 или лимит групп) флаг не ставится — вопрос можно задать позже.
+        _constellationPrompted.Add(openerId);
     }
 
     private void OnTabClosedConstellations(BrowserTab tab)
@@ -179,10 +185,10 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Открывает вкладку из исходной вкладки (для «Созвездий»).</summary>
-    private void OpenTabFrom(BrowserTab opener, string url, bool isPrivate = false)
+    /// <summary>Открывает вкладку из исходной вкладки (для «Созвездий»). Приватность наследуется от исходной.</summary>
+    private void OpenTabFrom(BrowserTab opener, string url, bool? isPrivate = null)
     {
-        _ = OpenTabFromAsync(opener, url, isPrivate);
+        _ = OpenTabFromAsync(opener, url, isPrivate ?? opener.IsPrivate);
     }
 
     private async Task OpenTabFromAsync(BrowserTab opener, string url, bool isPrivate = false)

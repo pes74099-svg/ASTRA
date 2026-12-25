@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,6 +15,11 @@ namespace Astra;
 /// </summary>
 public sealed class FeatureToastWindow : Window
 {
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
     private readonly DispatcherTimer _life = new();
     private bool _closing;
 
@@ -86,6 +92,20 @@ public sealed class FeatureToastWindow : Window
 
         _life.Interval = TimeSpan.FromSeconds(Math.Clamp(seconds, 2, 30));
         _life.Tick += (_, _) => BeginClose();
+
+        // Уведомление не должно активироваться по клику и попадать в Alt+Tab.
+        SourceInitialized += (_, _) =>
+        {
+            try
+            {
+                var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero) return;
+                var ex = GetWindowLongPtr(hwnd, -20).ToInt64();
+                ex |= 0x08000000L /* WS_EX_NOACTIVATE */ | 0x00000080L /* WS_EX_TOOLWINDOW */;
+                SetWindowLongPtr(hwnd, -20, new IntPtr(ex));
+            }
+            catch { }
+        };
 
         Loaded += (_, _) =>
         {

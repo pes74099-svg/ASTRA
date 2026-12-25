@@ -1,3 +1,4 @@
+using Astra.Services;
 using System.Text.Json;
 using System.Windows.Threading;
 
@@ -18,8 +19,12 @@ public partial class MainWindow
 
     private readonly Dictionary<Guid, CometInfo> _cometTabs = new();
     private DispatcherTimer? _cometTimer;
-    private const long CometIdleMs = 10 * 60 * 1000;
-    private const long CometWarnMs = 30 * 1000;
+    // 10 минут простоя и предупреждение за 30 секунд. Переменные ASTRA_QA_COMET_MS /
+    // ASTRA_QA_COMET_WARN_MS используются только автотестами (в обычном запуске не заданы).
+    private static long CometIdleMs =>
+        int.TryParse(Environment.GetEnvironmentVariable("ASTRA_QA_COMET_MS"), out var v) && v >= 4000 ? v : 10 * 60 * 1000;
+    private static long CometWarnMs =>
+        int.TryParse(Environment.GetEnvironmentVariable("ASTRA_QA_COMET_WARN_MS"), out var v) && v >= 500 ? v : 30 * 1000;
     private bool _cometProcessing;
 
     private static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -34,9 +39,8 @@ public partial class MainWindow
         if (!_featureFlags.Comet || _isClosing || _env == null) return;
         try
         {
-            var tab = await CreateTabAsync(NewTabUrl(), activate: true);
+            var tab = await CreateTabAsync(NewTabUrl(), activate: true, ephemeral: true);
             if (tab == null) return;
-            _ephemeralFeatureTabs.Add(tab.Id);
             _cometTabs[tab.Id] = new CometInfo { Deadline = NowMs() + CometIdleMs };
             SendCometState(tab);
             ScheduleCometTimer();
@@ -51,8 +55,14 @@ public partial class MainWindow
     private void SendCometState(BrowserTab? tab)
     {
         if (tab == null || tab.IsClosed) return;
-        if (!_cometTabs.ContainsKey(tab.Id)) return;
+        if (!_cometTabs.TryGetValue(tab.Id, out var info)) return;
         SendFeatureMessage(tab, new { __astraFeat = true, type = "cometState", active = true });
+        // После общего обновления флагов (featuresOff → pageFlags) возвращаем и предупреждение.
+        if (info.Warned)
+        {
+            var left = (int)Math.Max(1, (info.Deadline - NowMs() + 999) / 1000);
+            SendFeatureMessage(tab, new { __astraFeat = true, type = "cometWarn", secondsLeft = left });
+        }
     }
 
     private void TouchComet(BrowserTab? tab)
@@ -212,21 +222,31 @@ public partial class MainWindow
     private async Task TryCloseOrDeferCometAsync(BrowserTab tab, CometInfo info)
     {
         if (tab.IsClosed) { _cometTabs.Remove(tab.Id); return; }
+
+        // Помощник: за время ожидания вкладку могли закрыть, «Оставить», проявить активность
+        // или выключить функцию (тогда вкладка перестала быть временной).
+        bool StillDue()
+        {
+            if (_isClosing || !_featureFlags.Comet || tab.IsClosed) return false;
+            if (!_cometTabs.TryGetValue(tab.Id, out var cur) || !ReferenceEquals(cur, info)) return false;
+            return info.Deadline <= NowMs();
+        }
+
         var busy = false;
         try
         {
             if (tab.IsLoading) busy = true;
             if (!busy && (tab.IsPlayingAudio || (tab.CoreReady && tab.Core.IsDocumentPlayingAudio))) busy = true;
-            if (!busy && _downloads.Items.Any(d => d.State is "active" or "paused" or "queued")) busy = true;
+            // Приостановленная пользователем загрузка не должна навсегда блокировать закрытие Кометы.
+            if (!busy && _downloads.Items.Any(d => d.State is "active" or "queued")) busy = true;
             if (!busy && tab.CoreReady)
             {
-                var raw = await tab.Core.ExecuteScriptAsync("!!(window.__astraCometBusy && window.__astraCometBusy())");
-                if (tab.IsClosed) { _cometTabs.Remove(tab.Id); return; }
+                var raw = await tab.Core.ExecuteScriptAsync(FeatureScripts.CometBusyScript);
                 if (string.Equals(raw?.Trim().Trim('"'), "true", StringComparison.OrdinalIgnoreCase)) busy = true;
             }
         }
         catch { /* если страницу нельзя опросить, не рискуем закрывать */ busy = true; }
-        if (tab.IsClosed) { _cometTabs.Remove(tab.Id); return; }
+        if (!StillDue()) return;
 
         if (busy)
         {

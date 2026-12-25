@@ -255,7 +255,8 @@ public partial class MainWindow
 
     private static bool IsSamePageOrigin(BrowserTab tab, string? source)
     {
-        if (string.IsNullOrWhiteSpace(source)) return true;
+        // Fail-closed: при пустом Source нельзя отличить документ вкладки от чужого фрейма.
+        if (string.IsNullOrWhiteSpace(source)) return false;
         try
         {
             return Uri.TryCreate(source, UriKind.Absolute, out var s) &&

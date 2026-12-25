@@ -10,11 +10,54 @@ namespace Astra.Services;
 /// </summary>
 public static class FeatureScripts
 {
-    public static string Build(FeatureFlags flags)
+    /// <summary>Проверка занятости страницы для Кометы (выполняется хостом напрямую, без глобальных функций сайта).</summary>
+    public const string CometBusyScript = """
+(function () {
+  try {
+    var nodes = document.querySelectorAll("input, textarea, select, [contenteditable='true'], [contenteditable='']");
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.disabled || n.readOnly) continue;
+      var tag = n.tagName.toLowerCase(), type = (n.getAttribute("type") || "").toLowerCase();
+      if (tag === "input") {
+        if (type === "checkbox" || type === "radio") { if (n.checked) return true; }
+        else if (type !== "hidden" && type !== "button" && type !== "submit" && type !== "reset" && type !== "file") { if ((n.value || "").trim()) return true; }
+      } else if (tag === "textarea") { if ((n.value || "").trim()) return true; }
+      else if (tag === "select") { if (n.selectedIndex > 0) return true; }
+      else if (n.getAttribute && n.getAttribute("contenteditable") !== null) { if ((n.textContent || "").trim()) return true; }
+    }
+    var media = document.querySelectorAll("audio, video");
+    for (var j = 0; j < media.length; j++) {
+      if (!media[j].paused && !media[j].ended && media[j].currentTime > 0.05) return true;
+    }
+  } catch (_) { return true; }
+  return false;
+})()
+""";
+
+    private const string RadarExtractTemplate = """
+(function (sel) {
+  try {
+    var node = document.querySelector(sel);
+    if (!node) return JSON.stringify({ found: false, text: "" });
+    var text = ((node.innerText || node.textContent || "") + "").replace(/\s+/g, " ").trim();
+    return JSON.stringify({ found: true, text: text.slice(0, 4000) });
+  } catch (e) {
+    return JSON.stringify({ found: false, text: "" });
+  }
+})(__SEL__)
+""";
+
+    public static string BuildRadarExtractScript(string selectorJson) =>
+        RadarExtractTemplate.Replace("__SEL__", selectorJson);
+
+    public static string Build(FeatureFlags flags, string token, string inboxName)
     {
         if (!flags.AnyPageScript) return "";
         var js = new System.Text.StringBuilder(16 * 1024);
-        js.Append(CoreStart);
+        js.Append(CoreStart
+            .Replace("__ASTRA_FEAT_TOKEN__", System.Text.Json.JsonSerializer.Serialize(token ?? ""))
+            .Replace("__ASTRA_INBOX__", System.Text.Json.JsonSerializer.Serialize(inboxName ?? "")));
         js.Append("\nvar FLAGS = {orbit:").Append(flags.Orbit ? "true" : "false")
           .Append(", comet:").Append(flags.Comet ? "true" : "false")
           .Append(", reading:").Append(flags.ContinueReading ? "true" : "false")
@@ -38,6 +81,11 @@ public static class FeatureScripts
     if (h === "astra.newtab") return;
     var pr = location.protocol;
     if (pr !== "http:" && pr !== "https:") return;
+    var FEAT_TOKEN = __ASTRA_FEAT_TOKEN__;
+    var FEAT_INBOX = __ASTRA_INBOX__;
+    // Снимаем ссылку на postMessage до скриптов страницы: сайт не сможет подменить её и перехватить секрет.
+    var postRaw = window.chrome.webview && window.chrome.webview.postMessage
+      ? window.chrome.webview.postMessage.bind(window.chrome.webview) : null;
     // Маркер для диагностики. Не блокирует повторный запуск: при включении новой
     // функции хост досылает на страницу скрипт только с недостающими функциями.
     window.__astraFeat = (window.__astraFeat || 0) + 1;
@@ -45,9 +93,10 @@ public static class FeatureScripts
 
   function post(type, extra) {
     try {
-      var m = { rb: "feat", type: type };
+      if (!postRaw) return;
+      var m = { rb: "feat", type: type, tok: FEAT_TOKEN };
       if (extra) for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) m[k] = extra[k]; }
-      window.chrome.webview.postMessage(m);
+      postRaw(m);
     } catch (_) {}
   }
   function el(tag, cls, parent) {
@@ -95,13 +144,12 @@ public static class FeatureScripts
   function fx() {
     try {
       if (fxRoot) return fxRoot;
-      // Общий закрытый Shadow DOM для всех поколений скрипта (при включении новых функций).
-      var shared = window.__astraFxShared;
-      if (shared && shared.root) { fxHost = shared.host; fxRoot = shared.root; return fxRoot; }
+      // Свой закрытый Shadow DOM у каждого поколения скрипта: корень не хранится на window,
+      // поэтому скрипты сайта не могут прочитать оверлеи или подменить их.
       fxHost = document.createElement("div");
       fxHost.id = "astra-fx-host";
       fxHost.setAttribute("data-astra-fx", "1");
-      fxHost.style.cssText = "all:initial;position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;";
+      fxHost.style.cssText = "all:initial;position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483647;";
       (document.documentElement || document.body).appendChild(fxHost);
       try { fxRoot = fxHost.attachShadow ? fxHost.attachShadow({ mode: "closed" }) : fxHost; }
       catch (_) { fxRoot = fxHost; }
@@ -110,7 +158,6 @@ public static class FeatureScripts
         st.textContent = CSS_TEXT;
         fxRoot.appendChild(st);
       }
-      window.__astraFxShared = { host: fxHost, root: fxRoot };
     } catch (_) {}
     return fxRoot;
   }
@@ -123,6 +170,7 @@ public static class FeatureScripts
   function orbClearTimer() { if (orb.timer) { clearTimeout(orb.timer); orb.timer = 0; } }
   function orbClose() {
     orb.active = false;
+    try { window.__astraOrbitActive = false; } catch (_) {}
     var r = orb.root; orb.root = null; orb.centers = [];
     rm(r);
   }
@@ -146,7 +194,7 @@ public static class FeatureScripts
       b.type = "button";
       b.style.left = px + "px"; b.style.top = py + "px";
       b.style.animationDelay = (i * 12) + "ms";
-      var host = String(it.host || ""); try { if (!host) host = new URL(it.url || "about:blank").hostname.replace(/^www\./, ""); } catch (_) {}
+      var host = String(it.host || "").replace(/^www\./i, "");
       var letter = (it.title || host || "?").trim().charAt(0).toUpperCase() || "?";
       el("span", "o-letter", b).textContent = letter;
       el("span", "o-title", b).textContent = (it.title || "Без названия").trim();
@@ -159,6 +207,7 @@ public static class FeatureScripts
     orb.timer = 0;
     if (!orb.down) return;
     orb.active = true;
+    try { window.__astraOrbitActive = true; } catch (_) {}
     post("orbitShow", { x: orb.lx, y: orb.ly });
   }
   function orbHost(d) {
@@ -250,35 +299,15 @@ public static class FeatureScripts
     tick();
     comet.timer = setInterval(tick, 250);
   }
-  function cometActivity() {
+  function cometActivity(e) {
     if (!comet.active) return;
+    // Только настоящие действия пользователя: синтетические события скриптов сайта не продлевают жизнь.
+    if (e && e.isTrusted === false) return;
     var t = performance.now();
     if (t - comet.lastActivityPost < 4000) return;
     comet.lastActivityPost = t;
     post("cometActivity", {});
   }
-  function cometBusy() {
-    try {
-      var nodes = document.querySelectorAll("input, textarea, select, [contenteditable='true'], [contenteditable='']");
-      for (var i = 0; i < nodes.length; i++) {
-        var n = nodes[i];
-        if (n.disabled || n.readOnly) continue;
-        var tag = n.tagName.toLowerCase(), type = (n.getAttribute("type") || "").toLowerCase();
-        if (tag === "input") {
-          if (type === "checkbox" || type === "radio") { if (n.checked) return true; }
-          else if (type !== "hidden" && type !== "button" && type !== "submit" && type !== "reset" && type !== "file") { if ((n.value || "").trim()) return true; }
-        } else if (tag === "textarea") { if ((n.value || "").trim()) return true; }
-        else if (tag === "select") { if (n.selectedIndex > 0) return true; }
-        else if (n.getAttribute && n.getAttribute("contenteditable") !== null) { if ((n.textContent || "").trim()) return true; }
-      }
-      var media = document.querySelectorAll("audio, video");
-      for (var j = 0; j < media.length; j++) {
-        if (!media[j].paused && !media[j].ended && media[j].currentTime > 0.05) return true;
-      }
-    } catch (_) {}
-    return false;
-  }
-  window.__astraCometBusy = cometBusy;
   try {
     ["pointerdown", "keydown", "wheel", "touchstart"].forEach(function (ev) {
       window.addEventListener(ev, cometActivity, { capture: true, passive: true });
@@ -554,58 +583,65 @@ public static class FeatureScripts
     document.addEventListener("click", rp.onClick, true);
     document.addEventListener("keydown", rp.onKey, true);
   }
-  window.__astraRadarExtract = function (selector) {
-    try {
-      var node = document.querySelector(selector);
-      if (!node) return JSON.stringify({ found: false, text: "" });
-      var text = ((node.innerText || node.textContent || "") + "").replace(/\s+/g, " ").trim();
-      return JSON.stringify({ found: true, text: text.slice(0, 4000) });
-    } catch (e) {
-      return JSON.stringify({ found: false, text: "" });
-    }
-  };
-
 """;
 
     private const string CommonEnd = """
+  function onHostMessage(d) {
+    if (!d || d.__astraFeat !== true) return;
+    try {
+      var t = d.type;
+      if (t === "featuresOff") {
+        // Хост выключил функции: убираем всё нарисованное и замораживаем обработчики до pageFlags.
+        FLAGS.orbit = false; FLAGS.comet = false; FLAGS.reading = false; FLAGS.mission = false; FLAGS.radar = false;
+        try { if (typeof orbClose === "function") { orb.down = false; orb.active = false; orbClose(); } } catch (_) {}
+        try { if (typeof cometHide === "function") { comet.active = false; cometHide(); } } catch (_) {}
+        try { if (typeof rdHideBtn === "function") rdHideBtn(); } catch (_) {}
+        try { if (typeof msHide === "function") msHide(); } catch (_) {}
+        try { if (typeof rpStop === "function") rpStop(); } catch (_) {}
+        return;
+      }
+      if (t === "pageFlags") {
+        var f = d.flags || {};
+        FLAGS.orbit = !!f.orbit; FLAGS.comet = !!f.comet; FLAGS.reading = !!f.continueReading; FLAGS.mission = !!f.missionMode; FLAGS.radar = !!f.changeRadar;
+        if (!FLAGS.orbit) { try { orb.down = false; orb.active = false; orbClose(); } catch (_) {} }
+        if (!FLAGS.comet) { try { comet.active = false; cometHide(); } catch (_) {} }
+        if (!FLAGS.reading) { try { rdHideBtn(); } catch (_) {} }
+        if (!FLAGS.mission) { try { msHide(); } catch (_) {} }
+        if (!FLAGS.radar) { try { rpStop(); } catch (_) {} }
+        return;
+      }
+      if (t === "orbitItems" && typeof orbHost === "function") orbHost(d);
+      if (typeof cometHide === "function") {
+        if (t === "cometState") { comet.active = !!d.active; if (!comet.active) cometHide(); }
+        else if (t === "cometWarn") cometWarn(Number(d.secondsLeft) || 30);
+        else if (t === "cometWarnHide") cometHide();
+      }
+      if (t === "readingSaved" && typeof rdHost === "function") rdHost(d);
+      if (typeof msHost === "function" && (t === "missionState" || t === "missionClear")) msHost(d);
+      if (typeof rpStart === "function" && t === "radarPick") rpStart(d.interval);
+      else if (typeof rpStop === "function" && t === "radarPickCancel") rpStop();
+    } catch (_) {}
+  }
   try {
-    window.chrome.webview.addEventListener("message", function (ev) {
-      var d = ev && ev.data;
-      if (!d || d.__astraFeat !== true) return;
-      try {
-        var t = d.type;
-        if (t === "featuresOff") {
-          // Хост выключил функции: убираем всё нарисованное и замораживаем обработчики до pageFlags.
-          FLAGS.orbit = false; FLAGS.comet = false; FLAGS.reading = false; FLAGS.mission = false; FLAGS.radar = false;
-          try { if (typeof orbClose === "function") { orb.down = false; orb.active = false; orbClose(); } } catch (_) {}
-          try { if (typeof cometHide === "function") cometHide(); } catch (_) {}
-          try { if (typeof rdHideBtn === "function") rdHideBtn(); } catch (_) {}
-          try { if (typeof msHide === "function") msHide(); } catch (_) {}
-          try { if (typeof rpStop === "function") rpStop(); } catch (_) {}
-          return;
+    // Скрытый почтовый ящик хоста: создаётся до скриптов страницы, свойство окна неизменяемое,
+    // регистрация обработчика — только со знанием токена вкладки. Сайт не может ни читать
+    // доставляемые сюда данные (цель миссии, вкладки Орбиты), ни подменить обработчик.
+    var inbox = window[FEAT_INBOX];
+    if (!inbox) {
+      var inboxHandlers = [];
+      inbox = Object.freeze({
+        register: function (tok, fn) {
+          if (tok === FEAT_TOKEN && typeof fn === "function") { inboxHandlers.push(fn); return true; }
+          return false;
+        },
+        deliver: function (tok, msg) {
+          if (tok !== FEAT_TOKEN) return;
+          for (var i = 0; i < inboxHandlers.length; i++) { try { inboxHandlers[i](msg); } catch (_) {} }
         }
-        if (t === "pageFlags") {
-          var f = d.flags || {};
-          FLAGS.orbit = !!f.orbit; FLAGS.comet = !!f.comet; FLAGS.reading = !!f.continueReading; FLAGS.mission = !!f.missionMode; FLAGS.radar = !!f.changeRadar;
-          if (!FLAGS.orbit) { try { orb.down = false; orb.active = false; orbClose(); } catch (_) {} }
-          if (!FLAGS.comet) { try { comet.active = false; cometHide(); } catch (_) {} }
-          if (!FLAGS.reading) { try { rdHideBtn(); } catch (_) {} }
-          if (!FLAGS.mission) { try { msHide(); } catch (_) {} }
-          if (!FLAGS.radar) { try { rpStop(); } catch (_) {} }
-          return;
-        }
-        if (t === "orbitItems" && typeof orbHost === "function") orbHost(d);
-        if (typeof cometHide === "function") {
-          if (t === "cometState") { comet.active = !!d.active; if (!comet.active) cometHide(); }
-          else if (t === "cometWarn") cometWarn(Number(d.secondsLeft) || 30);
-          else if (t === "cometWarnHide") cometHide();
-        }
-        if (t === "readingSaved" && typeof rdHost === "function") rdHost(d);
-        if (typeof msHost === "function" && (t === "missionState" || t === "missionClear")) msHost(d);
-        if (typeof rpStart === "function" && t === "radarPick") rpStart(d.interval);
-        else if (typeof rpStop === "function" && t === "radarPickCancel") rpStop();
-      } catch (_) {}
-    });
+      });
+      Object.defineProperty(window, FEAT_INBOX, { value: inbox, writable: false, configurable: false, enumerable: false });
+    }
+    if (inbox && typeof inbox.register === "function") inbox.register(FEAT_TOKEN, onHostMessage);
   } catch (_) {}
 })();
 """;

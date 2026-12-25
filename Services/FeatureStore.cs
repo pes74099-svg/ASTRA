@@ -94,7 +94,17 @@ public static class FeatureStore
 
     private static readonly object Gate = new();
     private static readonly Dictionary<string, string> Pending = new(StringComparer.OrdinalIgnoreCase);
+    // Номер версии данных по имени файла: предохраняет от записи устаревшего снимка
+    // поверх более нового (таймер и SaveNow/FlushAll работают параллельно).
+    private static readonly Dictionary<string, long> Versions = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, object> FileLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    private static long BumpVersionLocked(string name)
+    {
+        var next = (Versions.TryGetValue(name, out var cur) ? cur : 0) + 1;
+        Versions[name] = next;
+        return next;
+    }
     private static System.Threading.Timer? _timer;
     private static int _timerArmed;
     private const int DebounceMs = 700;
@@ -159,6 +169,7 @@ public static class FeatureStore
             lock (Gate)
             {
                 Pending[name] = json;
+                BumpVersionLocked(name);
                 if (Interlocked.Exchange(ref _timerArmed, 1) == 0)
                 {
                     _timer ??= new System.Threading.Timer(_ => FlushFromTimer(), null,
@@ -178,14 +189,16 @@ public static class FeatureStore
         Interlocked.Exchange(ref _timerArmed, 0);
         try
         {
-            Dictionary<string, string> batch;
+            Dictionary<string, (string Json, long Version)> batch;
             lock (Gate)
             {
                 if (Pending.Count == 0) return;
-                batch = new Dictionary<string, string>(Pending, StringComparer.OrdinalIgnoreCase);
+                batch = new Dictionary<string, (string, long)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in Pending)
+                    batch[kv.Key] = (kv.Value, Versions.TryGetValue(kv.Key, out var v) ? v : 0);
                 Pending.Clear();
             }
-            foreach (var kv in batch) WriteNow(kv.Key, kv.Value);
+            foreach (var kv in batch) WriteNow(kv.Key, kv.Value.Json, kv.Value.Version);
         }
         catch (Exception ex)
         {
@@ -199,11 +212,17 @@ public static class FeatureStore
         }
     }
 
-    private static void WriteNow(string name, string json)
+    private static void WriteNow(string name, string json, long version)
     {
         var fileLock = FileLocks.GetOrAdd(name, _ => new object());
         lock (fileLock)
         {
+            // Пока снимок ждал своей очереди, данные могли обновиться (SaveNow/новый SaveDeferred):
+            // устаревшую версию не пишем, актуальную запишет следующая операция.
+            lock (Gate)
+            {
+                if (!Versions.TryGetValue(name, out var current) || current != version) return;
+            }
             try { AtomicFile.WriteAllText(PathFor(name), json); }
             catch (Exception ex) { try { Astra.App.Log("FEATURES WRITE " + name + ": " + ex.Message); } catch { } }
         }
@@ -215,8 +234,13 @@ public static class FeatureStore
         try
         {
             var json = JsonSerializer.Serialize(value, JsonOpts);
-            lock (Gate) Pending.Remove(name);
-            WriteNow(name, json);
+            long version;
+            lock (Gate)
+            {
+                version = BumpVersionLocked(name);
+                Pending.Remove(name);
+            }
+            WriteNow(name, json, version);
         }
         catch (Exception ex)
         {
@@ -229,13 +253,15 @@ public static class FeatureStore
     {
         try
         {
-            Dictionary<string, string> batch;
+            Dictionary<string, (string Json, long Version)> batch;
             lock (Gate)
             {
-                batch = new Dictionary<string, string>(Pending, StringComparer.OrdinalIgnoreCase);
+                batch = new Dictionary<string, (string, long)>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kv in Pending)
+                    batch[kv.Key] = (kv.Value, Versions.TryGetValue(kv.Key, out var v) ? v : 0);
                 Pending.Clear();
             }
-            foreach (var kv in batch) WriteNow(kv.Key, kv.Value);
+            foreach (var kv in batch) WriteNow(kv.Key, kv.Value.Json, kv.Value.Version);
         }
         catch (Exception ex)
         {

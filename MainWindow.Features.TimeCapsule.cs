@@ -23,7 +23,7 @@ public partial class MainWindow
         {
             var now = NowMs();
             _capsules = FeatureStore.LoadTimeCapsules()
-                .Where(e => e != null && !string.IsNullOrWhiteSpace(e.Url) && e.DueAt > 0)
+                .Where(e => e != null && IsWebUrl(e.Url) && e.DueAt > 0)
                 .OrderBy(e => e.DueAt)
                 .ToList();
             // Совсем старые капсулы (больше 30 дней) не возвращаем, чтобы не открывать лавину вкладок.
@@ -119,19 +119,38 @@ public partial class MainWindow
                 ScheduleCapsuleTimer();
                 return;
             }
-            foreach (var d in due) _capsules.RemoveAll(e => e.Id == d.Id);
-            SaveCapsules();
-            ScheduleCapsuleTimer();
-
-            var opened = new List<(string title, BrowserTab? tab)>();
+            var opened = new List<(string title, BrowserTab tab)>();
+            var removeIds = new HashSet<string>(StringComparer.Ordinal);
+            var failed = new List<TimeCapsuleEntry>();
             foreach (var entry in due)
             {
-                if (_isClosing) break;
-                if (!IsWebUrl(entry.Url)) continue;
-                var tab = await CreateTabAsync(entry.Url, activate: false);
+                if (_isClosing || !_featureFlags.TimeCapsule) break;
+                if (!IsWebUrl(entry.Url)) { removeIds.Add(entry.Id); continue; }
+                BrowserTab? tab = null;
+                try { tab = await CreateTabAsync(entry.Url, activate: false); }
+                catch (Exception ex) { App.Log("CAPSULE OPEN: " + ex.Message); }
+                if (tab == null || tab.IsClosed)
+                {
+                    failed.Add(entry);
+                    continue;
+                }
+                removeIds.Add(entry.Id);
                 opened.Add((string.IsNullOrWhiteSpace(entry.Title) ? HostOfFeatureUrl(entry.Url) : entry.Title, tab));
             }
+            // Удаляем только успешно открытые (и заведомо некорректные) капсулы; неоткрытые
+            // оставляем в хранилище и пробуем ещё раз через минуту, чтобы не потерять.
+            if (removeIds.Count > 0) _capsules.RemoveAll(e => removeIds.Contains(e.Id));
+            if (failed.Count > 0)
+            {
+                var retryAt = NowMs() + 60_000;
+                foreach (var f in failed) f.DueAt = retryAt;
+                _capsules = _capsules.OrderBy(e => e.DueAt).ToList();
+            }
+            if (removeIds.Count > 0 || failed.Count > 0) SaveCapsules();
             if (opened.Count == 0) return;
+            // Фоновая вкладка создаётся лениво и сама не вызывает событий навигации: сразу сохраняем сессию,
+            // чтобы вернувшаяся капсула не потерялась при закрытии браузера.
+            try { PersistSession(); } catch { }
             var lastTab = opened.LastOrDefault(x => x.tab != null && !x.tab.IsClosed).tab;
             var title = opened.Count == 1 ? opened[0].title : $"«{opened[0].title}» и ещё {opened.Count - 1}";
             var message = opened.Count == 1
@@ -155,6 +174,7 @@ public partial class MainWindow
         finally
         {
             _capsuleProcessing = false;
+            try { if (!_isClosing) ScheduleCapsuleTimer(); } catch { }
         }
     }
 

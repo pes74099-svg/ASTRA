@@ -80,6 +80,12 @@ public partial class MainWindow
             tb.Text = _radar.Count == 0 ? "нет" : _radar.Count + " слеж.";
     }
 
+    /// <summary>Скрытая служебная вкладка Радара: пользователь не должен на неё переключаться.</summary>
+    private bool IsHiddenFeatureServiceTab(BrowserTab tab)
+    {
+        return tab != null && _radarCheckTabId != Guid.Empty && tab.Id == _radarCheckTabId;
+    }
+
     private void OnLoadedRadar()
     {
         if (!_featureFlags.ChangeRadar || _radar.Count == 0) return;
@@ -224,11 +230,11 @@ public partial class MainWindow
                 var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _radarCheckTabId = tab.Id;
                 _radarCheckDone = tcs;
-                var ok = await EnsureTabInitializedAsync(tab);
-                if (!ok)
-                {
-                    failReason = "Не удалось загрузить страницу";
-                }
+                // Инициализация тоже может зависнуть (занятый рендерер) — ограничиваем ожидание.
+                var initTask = EnsureTabInitializedAsync(tab);
+                var initDone = await Task.WhenAny(initTask, Task.Delay(30000));
+                if (initDone != initTask) failReason = "Страница не ответила за 30 секунд";
+                else if (!initTask.IsCompletedSuccessfully || !initTask.Result) failReason = "Не удалось загрузить страницу";
                 else
                 {
                     var finished = await Task.WhenAny(tcs.Task, Task.Delay(30000));
@@ -243,21 +249,31 @@ public partial class MainWindow
             if (failReason == null && !_isClosing && tab != null && !tab.IsClosed && tab.CoreReady)
             {
                 var selectorJson = JsonSerializer.Serialize(watch.Selector);
-                var raw = await tab.Core.ExecuteScriptAsync("window.__astraRadarExtract ? window.__astraRadarExtract(" + selectorJson + ") : null");
-                if (!tab.IsClosed && !string.IsNullOrWhiteSpace(raw))
+                // Извлечение напрямую из хоста: сайт не может подменить глобальную функцию.
+                var extractTask = tab.Core.ExecuteScriptAsync(FeatureScripts.BuildRadarExtractScript(selectorJson));
+                var extractDone = await Task.WhenAny(extractTask, Task.Delay(15000));
+                if (extractDone != extractTask)
                 {
-                    var inner = raw;
-                    try
+                    failReason = "Страница не ответила за 15 секунд";
+                }
+                else
+                {
+                    var raw = await extractTask;
+                    if (!tab.IsClosed && !string.IsNullOrWhiteSpace(raw))
                     {
-                        if (raw.Length > 1 && raw[0] == '"') inner = JsonSerializer.Deserialize<string>(raw) ?? "";
-                    }
-                    catch { inner = raw; }
-                    if (!string.IsNullOrWhiteSpace(inner) && inner.TrimStart().StartsWith("{", StringComparison.Ordinal))
-                    {
-                        using var doc = JsonDocument.Parse(inner);
-                        var r = doc.RootElement;
-                        found = r.TryGetProperty("found", out var f) && f.ValueKind == JsonValueKind.True;
-                        text = r.TryGetProperty("text", out var te) && te.ValueKind == JsonValueKind.String ? (te.GetString() ?? "") : "";
+                        var inner = raw;
+                        try
+                        {
+                            if (raw.Length > 1 && raw[0] == '"') inner = JsonSerializer.Deserialize<string>(raw) ?? "";
+                        }
+                        catch { inner = raw; }
+                        if (!string.IsNullOrWhiteSpace(inner) && inner.TrimStart().StartsWith("{", StringComparison.Ordinal))
+                        {
+                            using var doc = JsonDocument.Parse(inner);
+                            var r = doc.RootElement;
+                            found = r.TryGetProperty("found", out var f) && f.ValueKind == JsonValueKind.True;
+                            text = r.TryGetProperty("text", out var te) && te.ValueKind == JsonValueKind.String ? (te.GetString() ?? "") : "";
+                        }
                     }
                 }
             }
@@ -374,15 +390,18 @@ public partial class MainWindow
 
     private void HandleRadarMessage(BrowserTab tab, string type, JsonElement root)
     {
+        // Выбор блока принимается только от той вкладки, где пользователь сам начал выбор.
+        if (_radarPickTabId == Guid.Empty || _radarPickTabId != tab.Id) return;
         if (type == "radarPickCancel")
         {
-            if (_radarPickTabId == tab.Id) { _radarPickTabId = Guid.Empty; _radarReopenSheetOnPick = false; }
+            _radarPickTabId = Guid.Empty;
+            _radarReopenSheetOnPick = false;
             return;
         }
         if (type != "radarPicked") return;
         if (!_featureFlags.ChangeRadar) return;
         var reopen = _radarReopenSheetOnPick && _radarPickTabId == tab.Id;
-        if (_radarPickTabId == tab.Id) _radarPickTabId = Guid.Empty;
+        _radarPickTabId = Guid.Empty;
         _radarReopenSheetOnPick = false;
         if (tab.IsClosed || tab.IsPrivate || !IsWebUrl(tab.Url)) return;
         if (!ReferenceEquals(tab, _activeTab)) return;

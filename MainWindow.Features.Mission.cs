@@ -184,6 +184,11 @@ public partial class MainWindow
     {
         await Task.CompletedTask;
         if (tab == null || tab.IsClosed || !tab.CoreReady) return;
+        if (tab.IsPrivate || IsEphemeralFeatureTab(tab))
+        {
+            SendFeatureMessage(tab, new { __astraFeat = true, type = "missionClear" });
+            return;
+        }
         if (!_featureFlags.MissionMode || !_mission.Active || _mission.EndsAt <= 0)
         {
             SendFeatureMessage(tab, new { __astraFeat = true, type = "missionClear" });
