@@ -258,6 +258,17 @@ public partial class MainWindow
         try
         {
             if (tab.IsClosed) return;
+            // Множественные автоматические загрузки: отдельного диалога разрешений в ASTRA нет,
+            // а каждая загрузка всё равно перехватывается DownloadManager и видна в «Загрузках».
+            // Без этого WebView2 открывает скрытое окно permission-request-dialog и вторая
+            // загрузка с того же сайта молча зависает.
+            if (e.PermissionKind == CoreWebView2PermissionKind.MultipleAutomaticDownloads)
+            {
+                e.State = CoreWebView2PermissionState.Allow;
+                e.Handled = true;
+                e.SavesInProfile = false;
+                return;
+            }
             var kind = SitePermKindName(e.PermissionKind);
             if (kind == null) return;
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri)) return;

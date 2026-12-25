@@ -47,8 +47,6 @@ public sealed class AppSettings
     public int NewTabEyeSize { get; set; } = 100;
     /// <summary>Набор символов ASCII-глаза: digits, math, braille, blocks, runes, signs.</summary>
     public string NewTabEyeGlyphSet { get; set; } = "digits";
-    /// <summary>Стиль глаза: glyphs (ASCII-символы) или realistic (зрачок, радужка, капилляры, веки).</summary>
-    public string NewTabEyeStyle { get; set; } = "glyphs";
     /// <summary>Частота слежения глаза за курсором, fps: 60, 45 или 30.</summary>
     public int NewTabEyeFps { get; set; } = 60;
     public bool NewTabSnow { get; set; } = true;
@@ -468,12 +466,6 @@ public static class SettingsStore
         return v is "math" or "braille" or "blocks" or "runes" or "signs" ? v : "digits";
     }
 
-    public static string NormalizeEyeStyle(string? style)
-    {
-        var v = (style ?? "").Trim().ToLowerInvariant();
-        return v is "real" or "realistic" or "realism" ? "realistic" : "glyphs";
-    }
-
     public static int NormalizeEyeFps(int fps) => fps is 45 or 30 ? fps : 60;
 
     public static string NormalizeAppIcon(string? id)
@@ -557,7 +549,6 @@ public static class SettingsStore
         s.NewTabEyeMode = NormalizeEyeMode(s.NewTabEyeMode);
         s.NewTabEyeSize = NormalizeEyeSize(s.NewTabEyeSize);
         s.NewTabEyeGlyphSet = NormalizeEyeGlyphSet(s.NewTabEyeGlyphSet);
-        s.NewTabEyeStyle = NormalizeEyeStyle(s.NewTabEyeStyle);
         s.NewTabEyeFps = NormalizeEyeFps(s.NewTabEyeFps);
         s.SnowIntensity = s.SnowIntensity is "light" or "heavy" ? s.SnowIntensity : "normal";
         s.SidebarMode = s.SidebarMode is "history" or "reading" ? s.SidebarMode : "bookmarks";
@@ -656,7 +647,7 @@ public static class SettingsStore
             case "newtab":
                 s.NewTabClock = d.NewTabClock; s.NewTabDate = d.NewTabDate; s.NewTabSearch = d.NewTabSearch;
                 s.NewTabTiles = d.NewTabTiles; s.NewTabEye = d.NewTabEye; s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize;
-                s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet; s.NewTabEyeStyle = d.NewTabEyeStyle; s.NewTabEyeFps = d.NewTabEyeFps;
+                s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet; s.NewTabEyeFps = d.NewTabEyeFps;
                 s.NewTabSnow = d.NewTabSnow;
                 s.NewTabAnimations = d.NewTabAnimations; s.Anim = d.Anim; s.SnowDrifts = d.SnowDrifts; s.SnowPlow = d.SnowPlow;
                 s.SnowIntensity = d.SnowIntensity;
@@ -681,7 +672,7 @@ public static class SettingsStore
                 s.HiddenToolbarButtons = new(); s.CustomSearchEngines = new(); s.TabPosition = d.TabPosition; s.VerticalTabs = false;
                 s.NewTabClock = true; s.NewTabDate = true; s.NewTabSearch = true; s.NewTabTiles = true; s.NewTabEye = true;
                 s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize; s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet;
-                s.NewTabEyeStyle = d.NewTabEyeStyle; s.NewTabEyeFps = d.NewTabEyeFps;
+                s.NewTabEyeFps = d.NewTabEyeFps;
                 s.NewTabSnow = true; s.NewTabAnimations = true; s.SnowDrifts = false; s.SnowPlow = false; s.SnowIntensity = "normal";
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
                 s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;

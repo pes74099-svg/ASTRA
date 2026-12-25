@@ -89,6 +89,14 @@
   .row.read .icon { opacity: .55; }
   .group-label { margin: 26px 0 8px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
   a { color: inherit; text-decoration: none; }
+  .btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
+  .main.static { cursor: default; }
+  .icon.live { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent-ink) 32%, var(--line)); }
+  .icon.ok { color: var(--text-2); }
+  .icon.fail { color: #c58b7e; }
+  .list > .group-label:first-child { margin-top: 12px; }
+  .prog span { transition: width 240ms linear; }
+  .prog.indeterminate span { transition: none; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
   }
@@ -122,7 +130,7 @@
 
   var META = {
     history: { title: "История", sub: "Недавние страницы и поиск по ним", crumb: "История", ph: "Поиск по истории", emptyTitle: "История пока пуста", emptySub: "Посещённые страницы появятся здесь." },
-    downloads: { title: "Загрузки", sub: "Скачанные файлы, активные загрузки и поиск", crumb: "Загрузки", ph: "Поиск по файлам", emptyTitle: "Загрузок пока нет", emptySub: "Файлы, скачанные в ASTRA, появятся в этом списке." },
+    downloads: { title: "Загрузки", sub: "Активные загрузки со скоростью и временем, скачанные файлы и поиск", crumb: "Загрузки", ph: "Поиск по файлам", emptyTitle: "Загрузок пока нет", emptySub: "Файлы, скачанные в ASTRA, появятся в этом списке." },
     bookmarks: { title: "Закладки", sub: "Сохранённые страницы (Ctrl+D — добавить, Ctrl+Shift+B — панель)", crumb: "Закладки", ph: "Поиск по закладкам", emptyTitle: "Закладок пока нет", emptySub: "Нажмите Ctrl+D на нужной странице или звёздочку в адресной строке." },
     reading: { title: "Список для чтения", sub: "Страницы на потом · Ctrl+Shift+L — добавить текущую страницу, клик открывает и отмечает прочитанной", crumb: "Чтение", ph: "Поиск по списку для чтения", emptyTitle: "Список для чтения пуст", emptySub: "Откройте страницу и нажмите Ctrl+Shift+L или выберите «Читать позже» в меню ASTRA." }
   }[VIEW] || { title: "ASTRA", sub: "", crumb: "", ph: "Поиск", emptyTitle: "Пусто", emptySub: "" };
@@ -130,14 +138,14 @@
   document.getElementById("crumb").textContent = META.crumb;
   document.getElementById("pageTitle").textContent = META.title;
   document.getElementById("pageSub").textContent = META.sub;
-  document.getElementById("q").placeholder = META.ph;
+  var qEl = document.getElementById("q");
+  qEl.placeholder = META.ph;
   document.title = META.title + " — ASTRA";
   var clearBtn = document.getElementById("clearBtn");
   if (VIEW === "bookmarks" || VIEW === "reading") clearBtn.style.display = "none";
 
   var listEl = document.getElementById("list");
   var countEl = document.getElementById("count");
-  var qEl = document.getElementById("q");
 
   function post(msg) {
     if (HAS_HOST) { try { window.chrome.webview.postMessage(msg); } catch (e) {} }
@@ -165,10 +173,32 @@
   }
   function fmtBytes(n) {
     n = Number(n) || 0;
-    if (n < 1024) return n + " Б";
+    if (n < 1024) return Math.max(0, Math.round(n)) + " Б";
     var units = ["КБ", "МБ", "ГБ", "ТБ"], i = -1;
     do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
     return n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2).replace(".", ",") + " " + units[i];
+  }
+  function fmtSpeed(bps) {
+    bps = Number(bps) || 0;
+    if (bps < 1) return "";
+    if (bps < 1024) return Math.round(bps) + " Б/с";
+    return fmtBytes(bps) + "/с";
+  }
+  function fmtEta(sec) {
+    sec = Number(sec);
+    if (!isFinite(sec) || sec <= 0) return "";
+    var total = Math.max(1, Math.ceil(sec));
+    if (total < 60) return total + " с";
+    var h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), ss = total % 60;
+    return h > 0 ? h + ":" + String(m).padStart(2, "0") + ":" + String(ss).padStart(2, "0") : m + ":" + String(ss).padStart(2, "0");
+  }
+  function plural(n, one, few, many) {
+    n = Math.abs(Number(n)) || 0;
+    var n100 = n % 100, n10 = n % 10;
+    if (n100 >= 11 && n100 <= 19) return many;
+    if (n10 === 1) return one;
+    if (n10 >= 2 && n10 <= 4) return few;
+    return many;
   }
   function fmtTime(ms) {
     if (!ms) return "";
@@ -176,83 +206,216 @@
     var sameDay = d.toDateString() === now.toDateString();
     var time = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     if (sameDay) return "сегодня, " + time;
-    var y = new Date(now.getFullYear(), 0, 1), yd = new Date(d.getFullYear(), 0, 1);
     var dayDiff = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
     if (dayDiff === 1) return "вчера, " + time;
     return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "") + ", " + time;
   }
-  function hostOf(url) { try { return new URL(url).host; } catch (e) { return url; } }
+  function hostOf(url) { try { return new URL(url).host; } catch (e) { return url || ""; } }
   function stateLabel(s) { return { active: "загружается", paused: "пауза", completed: "загружено", cancelled: "отменено", interrupted: "прервано" }[s] || s; }
+  function isLive(it) { return it.state === "active" || it.state === "paused" || (it.state === "interrupted" && it.canResume); }
+
+  var ICON = {
+    download: "M12 3.5v11.5m0 0 4.2-4.2M12 15l-4.2-4.2M4.5 19.5h15",
+    done: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8.2 12.2l2.8 2.8 4.8-5.2",
+    failed: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM9 9l6 6M15 9l-6 6",
+    history: "M12 7.2v5l3.1 1.9M3.8 12a8.2 8.2 0 1 0 16.4 0 8.2 8.2 0 0 0-16.4 0z",
+    bookmark: "M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-3.8-6 3.8V4.8a1 1 0 0 1 1-1z",
+    reading: "M4.5 5.5c2.5-.8 5-.5 7.5 1 2.5-1.5 5-1.8 7.5-1v12c-2.5-.8-5-.5-7.5 1-2.5-1.5-5-1.8-7.5-1zM12 6.5v12"
+  };
+
   function statusLine(it) {
+    var host = hostOf(it.url);
     if (it.state === "active" || it.state === "paused") {
-      var pct = it.totalBytes > 0 ? Math.min(100, Math.round(it.bytesReceived / it.totalBytes * 100)) : -1;
-      return (it.state === "paused" ? "пауза · " : "") + (pct >= 0 ? pct + "% · " + fmtBytes(it.bytesReceived) + " из " + fmtBytes(it.totalBytes) : fmtBytes(it.bytesReceived)) + " · " + hostOf(it.url);
+      var parts = [];
+      if (it.state === "paused") parts.push("пауза");
+      if (it.totalBytes > 0) {
+        var pct = Math.min(100, Math.round(it.bytesReceived / it.totalBytes * 100));
+        parts.push(pct + "%");
+        parts.push(fmtBytes(it.bytesReceived) + " из " + fmtBytes(it.totalBytes));
+      } else {
+        parts.push(fmtBytes(it.bytesReceived));
+      }
+      if (it.state === "active") {
+        var sp = fmtSpeed(it.speedBps);
+        if (sp) {
+          parts.push(sp);
+          var eta = it.totalBytes > it.bytesReceived && it.speedBps > 1 ? (it.totalBytes - it.bytesReceived) / it.speedBps : 0;
+          var et = fmtEta(eta);
+          if (et) parts.push("осталось " + et);
+        }
+      }
+      if (host) parts.push(host);
+      return parts.join(" · ");
     }
-    var size = it.state === "completed" ? fmtBytes(it.totalBytes > 0 ? it.totalBytes : it.bytesReceived) + " · " : "";
-    return size + stateLabel(it.state) + (it.state === "interrupted" && it.canResume ? " · можно продолжить" : "") + " · " + hostOf(it.url) + (it.startedAt ? " · " + fmtTime(it.startedAt) : "");
+    if (it.state === "completed")
+      return fmtBytes(it.totalBytes > 0 ? it.totalBytes : it.bytesReceived) + " · загружено" + (host ? " · " + host : "") + (it.finishedAt || it.startedAt ? " · " + fmtTime(it.finishedAt || it.startedAt) : "");
+    if (it.state === "interrupted")
+      return "прервано" + (it.canResume ? " · можно продолжить" : "") + (host ? " · " + host : "") + (it.startedAt ? " · " + fmtTime(it.startedAt) : "");
+    return stateLabel(it.state) + (host ? " · " + host : "") + (it.startedAt ? " · " + fmtTime(it.startedAt) : "");
   }
 
-  function render() {
-    var q = state.q.trim().toLowerCase();
-    var items = state.items.filter(function (it) {
-      if (!q) return true;
-      var hay = VIEW === "downloads" ? (it.fileName + " " + it.url) : (it.title + " " + it.url);
-      return hay.toLowerCase().indexOf(q) >= 0;
-    });
+  function showEmpty(title, sub) {
     listEl.textContent = "";
-    var noun = VIEW === "downloads" ? "файлов" : VIEW === "bookmarks" ? "закладок" : VIEW === "reading" ? "страниц" : "записей";
-    var raw = state.q.trim() ? items.length + (VIEW === "downloads" ? " из " + state.items.length : "") + " совпадений" : (state.items.length ? state.items.length + " " + noun : "");
+    var em = el("div", "empty");
+    em.appendChild(el("b", "", title));
+    em.appendChild(document.createTextNode(sub));
+    listEl.appendChild(em);
+  }
+
+  function updateClearButton() {
+    if (VIEW !== "downloads") return;
+    var canClear = state.items.some(function (it) { return !isLive(it); });
+    clearBtn.disabled = !canClear;
+    clearBtn.title = canClear ? "Очистить историю (активные загрузки останутся)" : "Нет завершённых загрузок для очистки";
+  }
+
+  // ── Загрузки: строки переиспользуются между обновлениями прогресса ──
+  var dlView = { sig: "", rows: {} };
+
+  function downloadSig(items) {
+    return items.map(function (it) {
+      return it.id + ":" + it.state + ":" + (it.canResume ? 1 : 0) + ":" + (it.totalBytes > 0 ? 1 : 0) + ":" + (it.fileName || "");
+    }).join("|");
+  }
+  function downloadIcon(it) {
+    if (it.state === "completed") return ICON.done;
+    if (it.state === "cancelled" || (it.state === "interrupted" && !it.canResume)) return ICON.failed;
+    return ICON.download;
+  }
+  function updateDownloadRow(r, it) {
+    if (r.meta) r.meta.textContent = statusLine(it);
+    if (r.bar) {
+      if (it.totalBytes > 0) {
+        r.bar.style.width = Math.min(100, Math.round(it.bytesReceived / it.totalBytes * 100)) + "%";
+        r.prog.classList.remove("indeterminate");
+      } else {
+        r.bar.style.width = "";
+        r.prog.classList.add("indeterminate");
+      }
+      r.prog.classList.toggle("paused", it.state === "paused");
+    }
+  }
+  function buildDownloadRow(it) {
+    var row = el("div", "row" + (isLive(it) ? " live" : ""));
+    var iconCls = it.state === "completed" ? " ok" : (it.state === "cancelled" || (it.state === "interrupted" && !it.canResume)) ? " fail" : " live";
+    var ic = el("div", "icon" + iconCls);
+    ic.appendChild(svgIcon(downloadIcon(it)));
+    row.appendChild(ic);
+
+    var clickable = it.state === "completed";
+    var main = el("button", "main" + (clickable ? "" : " static"));
+    main.type = "button";
+    if (!clickable) main.tabIndex = -1;
+    var title = el("div", "title", it.fileName || "download.bin");
+    if (it.fileName) title.title = it.fileName;
+    var meta = el("div", "meta", statusLine(it));
+    main.appendChild(title);
+    main.appendChild(meta);
+    var prog = null, bar = null;
+    if (it.state === "active" || it.state === "paused") {
+      prog = el("div", "prog" + (it.totalBytes > 0 ? "" : " indeterminate") + (it.state === "paused" ? " paused" : ""));
+      bar = el("span");
+      prog.appendChild(bar);
+      main.appendChild(prog);
+    }
+    if (clickable) {
+      main.title = "Открыть файл";
+      main.addEventListener("click", function () { post({ type: "internalAction", action: "download", op: "open", id: it.id }); });
+    } else {
+      main.addEventListener("click", function (e) { e.preventDefault(); });
+    }
+    row.appendChild(main);
+
+    var actions = el("div", "actions");
+    if (it.state === "active") {
+      actions.appendChild(iconBtn("M9 4.5v9M15 4.5v9", "Пауза", "", function () { post({ type: "internalAction", action: "download", op: "pause", id: it.id }); }));
+      actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Отменить загрузку", "danger", function () { post({ type: "internalAction", action: "download", op: "cancel", id: it.id }); }));
+    } else if (it.state === "paused" || (it.state === "interrupted" && it.canResume)) {
+      actions.appendChild(iconBtn("M8 5.5v13l10-6.5z", "Продолжить", "", function () { post({ type: "internalAction", action: "download", op: "resume", id: it.id }); }));
+      actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", it.state === "paused" ? "Отменить загрузку" : "Убрать из списка", "danger", function () { post({ type: "internalAction", action: "download", op: it.state === "paused" ? "cancel" : "remove", id: it.id }); }));
+    } else {
+      if (it.state === "completed") actions.appendChild(iconBtn("M4.5 7.5h6l1.8 2h7.2v8.5h-15zM4.5 7.5v-2h5l1.8 2", "Показать в папке", "", function () { post({ type: "internalAction", action: "download", op: "show", id: it.id }); }));
+      actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Удалить из списка", "danger", function () { post({ type: "internalAction", action: "download", op: "remove", id: it.id }); }));
+    }
+    row.appendChild(actions);
+
+    var refs = { meta: meta, prog: prog, bar: bar };
+    updateDownloadRow(refs, it);
+    dlView.rows[it.id] = refs;
+    return row;
+  }
+  function renderDownloads(items, q) {
+    var activeN = 0, pausedN = 0;
+    state.items.forEach(function (it) { if (it.state === "active") activeN++; else if (it.state === "paused") pausedN++; });
+    if (q) {
+      countEl.textContent = items.length + " из " + state.items.length;
+    } else if (state.items.length) {
+      var extra = [];
+      if (activeN) extra.push("загружается: " + activeN);
+      if (pausedN) extra.push("на паузе: " + pausedN);
+      countEl.textContent = state.items.length + " " + plural(state.items.length, "файл", "файла", "файлов") + (extra.length ? " · " + extra.join(" · ") : "");
+    } else {
+      countEl.textContent = "";
+    }
+    if (!items.length) {
+      dlView.sig = ""; dlView.rows = {};
+      if (!state.items.length) showEmpty(META.emptyTitle, META.emptySub);
+      else showEmpty("Ничего не найдено", "Попробуйте изменить запрос.");
+      return;
+    }
+    var live = items.filter(isLive), hist = items.filter(function (it) { return !isLive(it); });
+    var showHeads = live.length > 0 && hist.length > 0;
+    var sig = downloadSig(items);
+    if (sig === dlView.sig) {
+      // Состав и состояния строк не изменились — обновляем только прогресс, скорость и ETA.
+      for (var i = 0; i < items.length; i++) {
+        var r = dlView.rows[items[i].id];
+        if (r) updateDownloadRow(r, items[i]);
+      }
+      return;
+    }
+    dlView.sig = sig; dlView.rows = {};
+    listEl.textContent = "";
+    var wrap = el("div", "list");
+    if (live.length) {
+      if (showHeads) wrap.appendChild(el("div", "group-label", "Активные"));
+      live.forEach(function (it) { wrap.appendChild(buildDownloadRow(it)); });
+    }
+    if (hist.length) {
+      if (showHeads) wrap.appendChild(el("div", "group-label", "История"));
+      hist.forEach(function (it) { wrap.appendChild(buildDownloadRow(it)); });
+    }
+    listEl.appendChild(wrap);
+  }
+
+  // ── История, закладки, список для чтения ──
+  function renderGeneric(items, q) {
+    listEl.textContent = "";
+    var noun = VIEW === "bookmarks" ? "закладок" : VIEW === "reading" ? "страниц" : "записей";
+    var raw = q ? items.length + (state.items.length ? " из " + state.items.length : "") + " совпадений" : (state.items.length ? state.items.length + " " + noun : "");
     countEl.textContent = raw;
     if (!items.length) {
-      var em = el("div", "empty");
-      em.appendChild(el("b", "", state.items.length ? "Ничего не найдено" : META.emptyTitle));
-      em.appendChild(document.createTextNode(state.items.length ? "Попробуйте изменить запрос." : META.emptySub));
-      listEl.appendChild(em);
+      showEmpty(state.items.length ? "Ничего не найдено" : META.emptyTitle, state.items.length ? "Попробуйте изменить запрос." : META.emptySub);
       return;
     }
     var wrap = el("div", "list");
     items.forEach(function (it) {
       var row = el("div", "row" + (VIEW === "reading" && it.readAt ? " read" : ""));
       var ic = el("div", "icon");
-      if (VIEW === "downloads") ic.appendChild(svgIcon("M12 3.5v11.5m0 0 4.2-4.2M12 15l-4.2-4.2M4.5 19.5h15"));
-      else if (VIEW === "bookmarks") ic.appendChild(svgIcon("M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-3.8-6 3.8V4.8a1 1 0 0 1 1-1z"));
-      else if (VIEW === "reading") ic.appendChild(svgIcon("M4.5 5.5c2.5-.8 5-.5 7.5 1 2.5-1.5 5-1.8 7.5-1v12c-2.5-.8-5-.5-7.5 1-2.5-1.5-5-1.8-7.5-1zM12 6.5v12"));
-      else ic.appendChild(svgIcon("M12 7.2v5l3.1 1.9M3.8 12a8.2 8.2 0 1 0 16.4 0 8.2 8.2 0 0 0-16.4 0z"));
-
+      ic.appendChild(svgIcon(VIEW === "bookmarks" ? ICON.bookmark : VIEW === "reading" ? ICON.reading : ICON.history));
       var main = el("button", "main"); main.type = "button";
-      var titleText = VIEW === "downloads" ? it.fileName : (it.title || hostOf(it.url));
-      main.appendChild(el("div", "title", titleText));
-      var metaText = VIEW === "downloads" ? statusLine(it)
-        : VIEW === "bookmarks" ? it.url + (it.addedAt ? " · " + fmtTime(it.addedAt) : "")
+      main.appendChild(el("div", "title", it.title || hostOf(it.url)));
+      var metaText = VIEW === "bookmarks" ? it.url + (it.addedAt ? " · " + fmtTime(it.addedAt) : "")
         : VIEW === "reading" ? it.url + (it.addedAt ? " · " + fmtTime(it.addedAt) : "") + (it.readAt ? " · прочитано" : "")
         : it.url + " · " + fmtTime(it.visitedAt);
       main.appendChild(el("div", "meta", metaText));
-      if (VIEW === "downloads" && (it.state === "active" || it.state === "paused")) {
-        var prog = el("div", "prog" + (it.totalBytes > 0 ? "" : " indeterminate") + (it.state === "paused" ? " paused" : ""));
-        var bar = el("span");
-        if (it.totalBytes > 0) bar.style.width = Math.min(100, Math.round(it.bytesReceived / it.totalBytes * 100)) + "%";
-        prog.appendChild(bar); main.appendChild(prog);
-      }
-      var openMain = function () {
-        if (VIEW === "downloads") { post({ type: "internalAction", action: "download", op: "open", id: it.id }); }
-        else if (VIEW === "reading") { post({ type: "internalAction", action: "reading", op: "open", id: it.id }); }
-        else { post({ type: "internalAction", action: "navigate", url: it.url }); }
-      };
-      main.addEventListener("click", openMain);
+      main.addEventListener("click", function () {
+        if (VIEW === "reading") post({ type: "internalAction", action: "reading", op: "open", id: it.id });
+        else post({ type: "internalAction", action: "navigate", url: it.url });
+      });
       row.appendChild(ic); row.appendChild(main);
       var actions = el("div", "actions");
-      if (VIEW === "downloads") {
-        if (it.state === "active") {
-          actions.appendChild(iconBtn("M9 4.5v9M15 4.5v9", "Пауза", "", function () { post({ type: "internalAction", action: "download", op: "pause", id: it.id }); }));
-          actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Отменить загрузку", "danger", function () { post({ type: "internalAction", action: "download", op: "cancel", id: it.id }); }));
-        } else if (it.state === "paused" || (it.state === "interrupted" && it.canResume)) {
-          actions.appendChild(iconBtn("M8 5.5v13l10-6.5z", "Продолжить", "", function () { post({ type: "internalAction", action: "download", op: "resume", id: it.id }); }));
-          actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", it.state === "paused" ? "Отменить загрузку" : "Убрать из списка", "danger", function () { post({ type: "internalAction", action: "download", op: it.state === "paused" ? "cancel" : "remove", id: it.id }); }));
-        } else {
-          if (it.state === "completed") actions.appendChild(iconBtn("M4.5 7.5h6l1.8 2h7.2v8.5h-15zM4.5 7.5v-2h5l1.8 2", "Показать в папке", "", function () { post({ type: "internalAction", action: "download", op: "show", id: it.id }); }));
-          actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Удалить из списка", "danger", function () { post({ type: "internalAction", action: "download", op: "remove", id: it.id }); }));
-        }
-      } else if (VIEW === "bookmarks") {
+      if (VIEW === "bookmarks") {
         actions.appendChild(iconBtn("M6 6l12 12M18 6 6 18", "Удалить закладку", "danger", function () { post({ type: "internalAction", action: "removeBookmark", id: it.id }); }));
       } else if (VIEW === "reading") {
         actions.appendChild(iconBtn(it.readAt ? "M4 12a8 8 0 1 0 2.4-5.7M4 4.5V9h4.5" : "M5 12.5l4.5 4.5L19 7.5", it.readAt ? "Вернуть в непрочитанные" : "Отметить прочитанным", "", function () { post({ type: "internalAction", action: "reading", op: "toggle", id: it.id }); }));
@@ -264,6 +427,18 @@
     listEl.appendChild(wrap);
   }
 
+  function render() {
+    updateClearButton();
+    var q = state.q.trim().toLowerCase();
+    var items = state.items.filter(function (it) {
+      if (!q) return true;
+      var hay = VIEW === "downloads" ? ((it.fileName || "") + " " + (it.url || "")) : ((it.title || "") + " " + (it.url || ""));
+      return hay.toLowerCase().indexOf(q) >= 0;
+    });
+    if (VIEW === "downloads") renderDownloads(items, q);
+    else renderGeneric(items, q);
+  }
+
   window.__astraInternal = function (payload) {
     if (!payload) return;
     if (Array.isArray(payload.items)) state.items = payload.items;
@@ -272,6 +447,7 @@
   };
   qEl.addEventListener("input", function () { state.q = qEl.value; render(); });
   clearBtn.addEventListener("click", function () {
+    if (clearBtn.disabled) return;
     if (VIEW === "history") post({ type: "internalAction", action: "clearHistory" });
     else if (VIEW === "downloads") post({ type: "internalAction", action: "clearDownloads" });
   });

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
@@ -18,6 +19,29 @@ public sealed class DownloadItem
     public bool CanResume { get; set; }
     public long StartedAt { get; set; }
     public long? FinishedAt { get; set; }
+
+    // Скорость и время считаются только в памяти и не попадают в downloads.json.
+    [JsonIgnore] public double SpeedBps { get; set; }
+    [JsonIgnore] public long SampleTick { get; set; }
+    [JsonIgnore] public long SampleBytes { get; set; }
+    [JsonIgnore] public long LastProgressTick { get; set; }
+}
+
+/// <summary>Снимок загрузки для страницы «Загрузки»: постоянные поля + живая скорость и ETA.</summary>
+public sealed class DownloadView
+{
+    public string Id { get; set; } = "";
+    public string Url { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string FilePath { get; set; } = "";
+    public long TotalBytes { get; set; }
+    public long BytesReceived { get; set; }
+    public string State { get; set; } = "";
+    public bool CanResume { get; set; }
+    public long StartedAt { get; set; }
+    public long? FinishedAt { get; set; }
+    public double SpeedBps { get; set; }
+    public double? EtaSeconds { get; set; }
 }
 
 /// <summary>Загрузки ASTRA: перехват DownloadStarting, прогресс, отмена, история в downloads.json.</summary>
@@ -29,19 +53,31 @@ public sealed class DownloadManager
         WriteIndented = true
     };
 
+    private const int MaxHistory = 300;
+    private const int SaveDelayMs = 1500;
+
     private readonly List<DownloadItem> _items = new();
     private readonly Dictionary<string, CoreWebView2DownloadOperation> _ops = new();
     private readonly HashSet<string> _cancelRequested = new();
+    private readonly HashSet<string> _reservedPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _saveTimer;
     private readonly Action _onChanged;
+    private bool _dirty;
     private string FilePath => Path.Combine(SettingsStore.DataDir, "downloads.json");
+
+    /// <summary>Файл докачан успешно (событие приходит на UI-потоке).</summary>
+    public event Action<DownloadItem>? Completed;
 
     public static string DownloadDir
     {
         get
         {
             var over = Environment.GetEnvironmentVariable("ASTRA_DOWNLOAD_DIR");
-            if (!string.IsNullOrWhiteSpace(over)) return over;
+            if (!string.IsNullOrWhiteSpace(over))
+            {
+                try { return Path.GetFullPath(over); } catch { return over; }
+            }
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         }
     }
@@ -52,32 +88,75 @@ public sealed class DownloadManager
     {
         _dispatcher = System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
         _onChanged = onChanged;
-        Load();
+        _saveTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMilliseconds(SaveDelayMs) };
+        _saveTimer.Tick += (_, _) => SaveNow();
+        if (Load()) Save();
     }
 
-    private void Load()
+    private bool Load()
     {
+        var changed = false;
         try
         {
-            if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak")) return;
+            if (!File.Exists(FilePath) && !File.Exists(FilePath + ".bak")) return false;
             var loaded = AtomicFile.ReadJson(FilePath, text => JsonSerializer.Deserialize<List<DownloadItem>>(text, JsonOpts));
-            if (loaded == null) return;
+            if (loaded == null) return false;
             foreach (var it in loaded)
             {
+                if (it == null) continue;
+                it.Id = string.IsNullOrWhiteSpace(it.Id) ? Guid.NewGuid().ToString("N") : it.Id;
+                it.Url ??= "";
+                it.FileName ??= "";
+                it.FilePath ??= "";
+                it.SpeedBps = 0;
+                it.SampleTick = 0;
+                it.SampleBytes = 0;
+                it.LastProgressTick = 0;
                 if (it.State == "active" || it.State == "paused")
                 {
                     it.State = "interrupted";
                     it.CanResume = false;
                     it.FinishedAt ??= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    changed = true;
                 }
-                else if (it.State == "interrupted") it.CanResume = false;
+                else if (it.State == "interrupted")
+                {
+                    it.CanResume = false;
+                }
+                else if (it.State != "completed" && it.State != "cancelled")
+                {
+                    it.State = "interrupted";
+                    it.CanResume = false;
+                    changed = true;
+                }
                 _items.Add(it);
             }
+            TrimHistory();
         }
-        catch
+        catch (Exception ex)
         {
-            // повреждённая история загрузок не критична
+            App.Log("DOWNLOADS LOAD: " + ex.Message);
         }
+        return changed;
+    }
+
+    /// <summary>Сериализует историю и сбрасывает отложенную запись (при закрытии окна).</summary>
+    public void Flush()
+    {
+        if (_dirty) SaveNow();
+    }
+
+    private void ScheduleSave()
+    {
+        _dirty = true;
+        if (!_saveTimer.IsEnabled) _saveTimer.Start();
+    }
+
+    private void SaveNow()
+    {
+        _dirty = false;
+        if (_saveTimer.IsEnabled) _saveTimer.Stop();
+        Save();
     }
 
     private void Save()
@@ -85,10 +164,25 @@ public sealed class DownloadManager
         try
         {
             Directory.CreateDirectory(SettingsStore.DataDir);
-            if (_items.Count > 300) _items.RemoveRange(300, _items.Count - 300);
+            TrimHistory();
             AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(_items, JsonOpts));
         }
-        catch { /* ignore */ }
+        catch (Exception ex)
+        {
+            App.Log("DOWNLOADS SAVE: " + ex.Message);
+        }
+    }
+
+    /// <summary>Ограничивает только историю; активные, приостановленные и возобновляемые загрузки не удаляются.</summary>
+    private void TrimHistory()
+    {
+        if (_items.Count <= MaxHistory) return;
+        for (var i = _items.Count - 1; i >= 0 && _items.Count > MaxHistory; i--)
+        {
+            var st = _items[i].State;
+            if (st == "active" || st == "paused" || (st == "interrupted" && _items[i].CanResume)) continue;
+            _items.RemoveAt(i);
+        }
     }
 
     private void Notify()
@@ -98,7 +192,10 @@ public sealed class DownloadManager
             if (_dispatcher.CheckAccess()) _onChanged();
             else _dispatcher.BeginInvoke(_onChanged);
         }
-        catch { /* ignore */ }
+        catch (Exception ex)
+        {
+            App.Log("DOWNLOADS NOTIFY: " + ex.Message);
+        }
     }
 
     public void Attach(CoreWebView2 core)
@@ -108,15 +205,12 @@ public sealed class DownloadManager
 
     private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
     {
+        string? reserved = null;
+        DownloadItem? item = null;
         try
         {
             var op = e.DownloadOperation;
             if (op == null) return;
-            if (AdblockEngine.ShouldBlockUrl(op.Uri))
-            {
-                e.Cancel = true;
-                return;
-            }
 
             var suggested = !string.IsNullOrWhiteSpace(e.ResultFilePath)
                 ? e.ResultFilePath
@@ -130,32 +224,47 @@ public sealed class DownloadManager
             name = SanitizeFileName(name);
             var dir = DownloadDir;
             Directory.CreateDirectory(dir);
-            var full = UniquePath(dir, name);
+            var full = ReservePath(dir, name);
+            full = Path.GetFullPath(full);
+            reserved = full;
 
-            e.Handled = true;
-            e.Cancel = false;
-            e.ResultFilePath = full;
-
-            var item = new DownloadItem
+            var now = Stopwatch.GetTimestamp();
+            item = new DownloadItem
             {
-                Url = op.Uri,
+                Url = op.Uri ?? "",
                 FileName = Path.GetFileName(full),
                 FilePath = full,
-                TotalBytes = (long)(op.TotalBytesToReceive ?? 0),
+                TotalBytes = (op.TotalBytesToReceive ?? 0) > 0 ? (long)(op.TotalBytesToReceive ?? 0) : -1,
                 BytesReceived = op.BytesReceived,
                 State = "active",
-                StartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                StartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                SampleTick = now,
+                SampleBytes = op.BytesReceived
             };
             _items.Insert(0, item);
+            TrimHistory();
             _ops[item.Id] = op;
-            op.BytesReceivedChanged += (_, _) => UpdateFromOp(item.Id, op);
-            op.StateChanged += (_, _) => UpdateFromOp(item.Id, op);
-            Save();
+            var id = item.Id;
+            op.BytesReceivedChanged += (_, _) => UpdateFromOp(id, op);
+            op.StateChanged += (_, _) => UpdateFromOp(id, op);
+
+            // Путь и перехват выставляем последними: если что-то выше не удалось,
+            // загрузка просто уйдёт в стандартный обработчик WebView2 без «зависшей» записи.
+            e.ResultFilePath = full;
+            e.Handled = true;
+            e.Cancel = false;
+            SaveNow();
             Notify();
         }
-        catch
+        catch (Exception ex)
         {
-            // при сбое обработчика отдаём загрузку браузеру по умолчанию
+            if (reserved != null) _reservedPaths.Remove(reserved);
+            if (item != null)
+            {
+                _items.Remove(item);
+                _ops.Remove(item.Id);
+            }
+            App.Log("DOWNLOAD START: " + ex.Message);
         }
     }
 
@@ -179,10 +288,14 @@ public sealed class DownloadManager
                 FinishedAt = now
             };
             _items.Insert(0, item);
-            Save();
+            TrimHistory();
+            SaveNow();
             Notify();
         }
-        catch { /* ignore */ }
+        catch (Exception ex)
+        {
+            App.Log("DOWNLOAD ADD LOCAL: " + ex.Message);
+        }
     }
 
     /// <summary>Уникальный путь в папке загрузок для файла с заданным именем.</summary>
@@ -190,85 +303,303 @@ public sealed class DownloadManager
     {
         var dir = DownloadDir;
         Directory.CreateDirectory(dir);
-        return UniquePath(dir, SanitizeFileName(fileName));
+        return UniquePath(dir, SanitizeFileName(fileName), null);
     }
 
     private static string SanitizeFileName(string? name)
     {
         name = (name ?? "").Trim().Trim('"');
         foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-        if (string.IsNullOrWhiteSpace(name) || name == "." || name == "..") name = "download.bin";
+        name = name.Trim().TrimEnd('.', ' ').Trim();
+        if (name.Length == 0 || name == "." || name == "..") name = "download.bin";
+        // Зарезервированные имена устройств Windows (CON, NUL, COM1…): без префикса
+        // запись в такой файл уходит в устройство или падает с ошибкой.
+        if (IsReservedDeviceName(Path.GetFileNameWithoutExtension(name))) name = "_" + name;
         if (name.Length > 140)
         {
             var ext = Path.GetExtension(name);
             if (ext.Length > 16) ext = "";
-            name = name[..(140 - ext.Length)] + ext;
+            var maxBase = Math.Max(1, 140 - ext.Length);
+            name = name[..maxBase] + ext;
         }
-        return name;
+        name = name.Trim().TrimEnd('.', ' ');
+        return name.Length == 0 || name == "." || name == ".." ? "download.bin" : name;
     }
 
-    private static string UniquePath(string dir, string name)
+    private static bool IsReservedDeviceName(string stem)
+    {
+        stem = stem.TrimEnd(' ', '.');
+        if (stem.Equals("CON", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("PRN", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("AUX", StringComparison.OrdinalIgnoreCase) ||
+            stem.Equals("NUL", StringComparison.OrdinalIgnoreCase)) return true;
+        if (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) &&
+            stem[3] >= '1' && stem[3] <= '9') return true;
+        return false;
+    }
+
+    private static string UniquePath(string dir, string name, HashSet<string>? reserved)
     {
         var full = Path.Combine(dir, name);
-        if (!File.Exists(full)) return full;
+        if (!File.Exists(full) && (reserved == null || !reserved.Contains(full)))
+        {
+            reserved?.Add(full);
+            return full;
+        }
         var stem = Path.GetFileNameWithoutExtension(name);
         var ext = Path.GetExtension(name);
         for (var i = 1; i < 10000; i++)
         {
             var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate)) return candidate;
+            if (!File.Exists(candidate) && (reserved == null || !reserved.Contains(candidate)))
+            {
+                reserved?.Add(candidate);
+                return candidate;
+            }
         }
         return Path.Combine(dir, $"{stem} ({Guid.NewGuid():N}){ext}");
+    }
+
+    /// <summary>Резервирует уникальное имя в памяти, чтобы параллельные загрузки с одинаковым именем не перезаписали друг друга.</summary>
+    private string ReservePath(string dir, string name)
+    {
+        var full = Path.Combine(dir, name);
+        if (!File.Exists(full) && !_reservedPaths.Contains(full))
+        {
+            _reservedPaths.Add(full);
+            return full;
+        }
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var ext = Path.GetExtension(name);
+        for (var i = 1; i < 10000; i++)
+        {
+            var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
+            if (!File.Exists(candidate) && !_reservedPaths.Contains(candidate))
+            {
+                _reservedPaths.Add(candidate);
+                return candidate;
+            }
+        }
+        var fallback = Path.Combine(dir, $"{stem} ({Guid.NewGuid():N}){ext}");
+        _reservedPaths.Add(fallback);
+        return fallback;
+    }
+
+    /// <summary>Обновляет сглаженную скорость по приросту байтов между событиями прогресса.</summary>
+    private static void TrackProgress(DownloadItem item, long bytes, long tick)
+    {
+        item.BytesReceived = bytes;
+        if (bytes > item.SampleBytes && tick > item.SampleTick)
+        {
+            var dt = Stopwatch.GetElapsedTime(item.SampleTick, tick).TotalSeconds;
+            if (dt >= 0.25)
+            {
+                var instant = (bytes - item.SampleBytes) / dt;
+                var weight = Math.Clamp(dt / 0.6, 0.25, 0.85);
+                item.SpeedBps = item.SpeedBps > 0 && double.IsFinite(item.SpeedBps)
+                    ? item.SpeedBps * (1 - weight) + instant * weight
+                    : instant;
+                item.SampleBytes = bytes;
+                item.SampleTick = tick;
+                item.LastProgressTick = tick;
+            }
+        }
+        else if (bytes < item.SampleBytes)
+        {
+            item.SampleBytes = bytes;
+            item.SampleTick = tick;
+            item.SpeedBps = 0;
+        }
+    }
+
+    private static void ResetProgressSample(DownloadItem item, long bytes)
+    {
+        item.SampleTick = Stopwatch.GetTimestamp();
+        item.SampleBytes = bytes;
+        item.SpeedBps = 0;
+        item.LastProgressTick = 0;
+    }
+
+    private static double EffectiveSpeed(DownloadItem item, long nowTick)
+    {
+        if (item.State != "active") return 0;
+        if (item.TotalBytes > 0 && item.BytesReceived >= item.TotalBytes) return 0;
+        if (item.SpeedBps <= 0 || item.LastProgressTick <= 0) return 0;
+        if (Stopwatch.GetElapsedTime(item.LastProgressTick, nowTick).TotalSeconds > 3.0) return 0;
+        return item.SpeedBps;
+    }
+
+    private void CleanupOperation(string id, CoreWebView2DownloadOperation op)
+    {
+        _ops.Remove(id);
+        _cancelRequested.Remove(id);
+        try
+        {
+            if (!string.IsNullOrEmpty(op.ResultFilePath)) _reservedPaths.Remove(op.ResultFilePath);
+        }
+        catch { /* операция могла быть уже освобождена */ }
+        var it = _items.FirstOrDefault(x => x.Id == id);
+        if (it != null && !string.IsNullOrWhiteSpace(it.FilePath)) _reservedPaths.Remove(it.FilePath);
+    }
+
+    /// <summary>
+    /// WebView2 после сетевого сбоя может сам повторить загрузку нового URL-адреса, создав
+    /// вторую операцию. Первая при этом иногда навсегда остаётся «active» с 0 байт.
+    /// Когда повторная загрузка того же URL завершилась, такие зависшие нулевые попытки
+    /// помечаем прерванными, чтобы в списке не висел вечный 0%.
+    /// </summary>
+    private void MarkStaleSiblings(DownloadItem completed, long nowMs)
+    {
+        foreach (var old in _items)
+        {
+            if (ReferenceEquals(old, completed) || old.State != "active" || old.BytesReceived != 0 || old.Url != completed.Url) continue;
+            if (completed.StartedAt - old.StartedAt > 15000 || old.StartedAt > completed.StartedAt) continue;
+            if (_ops.TryGetValue(old.Id, out var oldOp)) CleanupOperation(old.Id, oldOp);
+            old.State = "interrupted";
+            old.CanResume = false;
+            old.SpeedBps = 0;
+            old.LastProgressTick = 0;
+            old.FinishedAt ??= nowMs;
+            _reservedPaths.Remove(old.FilePath);
+        }
+    }
+
+    private void RaiseCompleted(DownloadItem item)
+    {
+        try { Completed?.Invoke(item); }
+        catch (Exception ex) { App.Log("DOWNLOAD COMPLETED EVENT: " + ex.Message); }
     }
 
     private void UpdateFromOp(string id, CoreWebView2DownloadOperation op)
     {
         try
         {
+            var state = op.State;
             var item = _items.FirstOrDefault(x => x.Id == id);
-            if (item == null) return;
-            item.BytesReceived = op.BytesReceived;
-            if (op.TotalBytesToReceive > 0) item.TotalBytes = (long)(op.TotalBytesToReceive ?? 0);
-            if (!string.IsNullOrWhiteSpace(op.ResultFilePath)) item.FilePath = op.ResultFilePath;
-            switch (op.State)
+            if (item == null)
+            {
+                // Запись убрали из списка, пока операция ещё была жива: освобождаем ресурсы,
+                // когда WebView2 сообщил о её завершении.
+                if (state != CoreWebView2DownloadState.InProgress) CleanupOperation(id, op);
+                return;
+            }
+            // Completed/cancelled — терминальные состояния. WebView2 после отмены может
+            // прислать ещё одно событие Interrupted с нулевыми байтами; не даём ему
+            // перезаписать «отменено» на «прервано» и обнулить прогресс.
+            if (item.State == "completed" || item.State == "cancelled")
+            {
+                if (state != CoreWebView2DownloadState.InProgress) CleanupOperation(id, op);
+                return;
+            }
+            // «Прервано» без возможности продолжения — уже мёртвая операция; запоздавшие
+            // события от неё не должны возвращать строку в active.
+            if (item.State == "interrupted" && !item.CanResume && !_ops.ContainsKey(id)) return;
+
+            var nowTick = Stopwatch.GetTimestamp();
+            var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var oldState = item.State;
+            var oldResume = item.CanResume;
+            var oldTotal = item.TotalBytes;
+            var oldBytes = item.BytesReceived;
+
+            var newState = oldState;
+            var newResume = oldResume;
+            var keepOp = false;
+            var finalNow = false;
+            var completedNow = false;
+
+            switch (state)
             {
                 case CoreWebView2DownloadState.Completed:
-                    item.State = "completed";
-                    item.CanResume = false;
-                    item.FinishedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    if (item.TotalBytes > 0) item.BytesReceived = item.TotalBytes;
-                    _ops.Remove(id);
+                    newState = "completed";
+                    newResume = false;
+                    finalNow = true;
+                    completedNow = oldState != "completed";
                     break;
                 case CoreWebView2DownloadState.Interrupted:
                     if (op.InterruptReason == CoreWebView2DownloadInterruptReason.UserPaused)
                     {
-                        // Поставлена на паузу: операция остаётся живой, её можно продолжить.
-                        item.State = "paused";
-                        item.CanResume = op.CanResume;
+                        // Пауза: операция остаётся живой, её можно продолжить.
+                        newState = "paused";
+                        newResume = true;
+                        keepOp = true;
                     }
                     else if (op.CanResume && !_cancelRequested.Contains(id))
                     {
                         // Сетевой сбой с возможностью возобновления — держим операцию для «Продолжить».
-                        item.State = "interrupted";
-                        item.CanResume = true;
+                        newState = "interrupted";
+                        newResume = true;
+                        keepOp = true;
+                    }
+                    else
+            {
+                newState = _cancelRequested.Contains(id) ? "cancelled" : "interrupted";
+                newResume = false;
+                finalNow = true;
+                App.Log($"DOWNLOAD STOPPED name={item.FileName} state={newState} reason={op.InterruptReason} path={item.FilePath} bytes={op.BytesReceived}/{op.TotalBytesToReceive ?? 0}");
+            }
+                    break;
+                default: // InProgress
+                    if (oldState == "paused")
+                    {
+                        // Запоздавшее событие прогресса после паузы не должно возвращать «активна».
+                        keepOp = true;
                     }
                     else
                     {
-                        item.State = _cancelRequested.Contains(id) ? "cancelled" : "interrupted";
-                        item.CanResume = false;
-                        item.FinishedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                        _ops.Remove(id);
+                        newState = "active";
+                        newResume = false;
+                        keepOp = true;
                     }
                     break;
-                default:
-                    item.State = "active";
-                    item.CanResume = false;
-                    break;
             }
-            Save();
+
+            if ((op.TotalBytesToReceive ?? 0) > 0) item.TotalBytes = (long)(op.TotalBytesToReceive ?? 0);
+            if (!string.IsNullOrWhiteSpace(op.ResultFilePath)) item.FilePath = op.ResultFilePath;
+
+            if (newState == "active" && !(state != CoreWebView2DownloadState.InProgress && oldState == "paused"))
+            {
+                TrackProgress(item, op.BytesReceived, nowTick);
+            }
+            else
+            {
+                // После отмены/обрыва WebView2 может вернуть BytesReceived = 0 —
+                // сохраняем уже полученный объём, чтобы прогресс не «прыгал» назад.
+                item.BytesReceived = Math.Max(oldBytes, op.BytesReceived);
+                item.SpeedBps = 0;
+                item.LastProgressTick = 0;
+            }
+
+            item.State = newState;
+            item.CanResume = newResume;
+
+            if (newState == "completed")
+            {
+                if (item.TotalBytes > 0) item.BytesReceived = item.TotalBytes;
+                item.FinishedAt = nowMs;
+                item.SpeedBps = 0;
+                item.LastProgressTick = 0;
+            }
+            else if (newState == "cancelled" || (newState == "interrupted" && !newResume))
+            {
+                item.FinishedAt ??= nowMs;
+            }
+
+            if (!keepOp && finalNow) CleanupOperation(id, op);
+            if (completedNow) MarkStaleSiblings(item, nowMs);
+
+            var structureChanged = oldState != item.State || oldResume != item.CanResume || oldTotal != item.TotalBytes;
+            var progressOnly = !structureChanged && newState == "active" && oldBytes != item.BytesReceived;
+            if (structureChanged || !progressOnly) SaveNow();
+            else ScheduleSave();
+
             Notify();
+            if (completedNow) RaiseCompleted(item);
         }
-        catch { /* ignore */ }
+        catch (Exception ex)
+        {
+            App.Log("DOWNLOAD UPDATE: " + ex.Message);
+        }
     }
 
     public void Pause(string id)
@@ -281,10 +612,12 @@ public sealed class DownloadManager
             op.Pause();
             item.State = "paused";
             item.CanResume = true;
-            Save();
+            item.SpeedBps = 0;
+            item.LastProgressTick = 0;
+            SaveNow();
             Notify();
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD PAUSE: " + ex.Message); }
     }
 
     public void Resume(string id)
@@ -295,38 +628,57 @@ public sealed class DownloadManager
             var item = _items.FirstOrDefault(x => x.Id == id);
             if (item == null || (item.State != "paused" && item.State != "interrupted")) return;
             if (!op.CanResume) return;
-            op.Resume();
+            var oldState = item.State;
+            var oldResume = item.CanResume;
             item.State = "active";
             item.CanResume = false;
-            Save();
+            ResetProgressSample(item, op.BytesReceived);
+            try
+            {
+                op.Resume();
+            }
+            catch
+            {
+                item.State = oldState;
+                item.CanResume = oldResume;
+                throw;
+            }
+            SaveNow();
             Notify();
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD RESUME: " + ex.Message); }
     }
 
     public void Cancel(string id)
     {
         try
         {
+            var item = _items.FirstOrDefault(x => x.Id == id);
+            if (item == null)
+            {
+                if (_ops.TryGetValue(id, out var dangling)) CleanupOperation(id, dangling);
+                return;
+            }
+            if (item.State != "active" && item.State != "paused") return;
             if (_ops.TryGetValue(id, out var op))
             {
                 _cancelRequested.Add(id);
-                op.Cancel();
+                try { op.Cancel(); }
+                catch (Exception ex) { App.Log("DOWNLOAD CANCEL OP: " + ex.Message); }
+                // Не ждём StateChanged: WebView2 может не прислать его для уже «зависшей»
+                // операции, а пользователь должен увидеть отмену сразу.
+                CleanupOperation(id, op);
             }
-            else
-            {
-                var item = _items.FirstOrDefault(x => x.Id == id);
-                if (item != null && (item.State == "active" || item.State == "paused"))
-                {
-                    item.State = "cancelled";
-                    item.CanResume = false;
-                    item.FinishedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    Save();
-                    Notify();
-                }
-            }
+            item.State = "cancelled";
+            item.CanResume = false;
+            item.SpeedBps = 0;
+            item.LastProgressTick = 0;
+            item.FinishedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            _reservedPaths.Remove(item.FilePath);
+            SaveNow();
+            Notify();
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD CANCEL: " + ex.Message); }
     }
 
     public void Remove(string id)
@@ -335,25 +687,76 @@ public sealed class DownloadManager
         {
             var item = _items.FirstOrDefault(x => x.Id == id);
             if (item == null) return;
-            if (item.State == "active" || item.State == "paused") Cancel(id);
+            if (_ops.TryGetValue(id, out var op))
+            {
+                _cancelRequested.Add(id);
+                try { op.Cancel(); }
+                catch (Exception ex) { App.Log("DOWNLOAD REMOVE CANCEL: " + ex.Message); }
+                CleanupOperation(id, op);
+            }
             _items.Remove(item);
             _cancelRequested.Remove(id);
-            _ops.Remove(id);
-            Save();
+            _reservedPaths.Remove(item.FilePath);
+            SaveNow();
             Notify();
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD REMOVE: " + ex.Message); }
+    }
+
+    /// <summary>Есть ли завершённые/отменённые записи, которые можно очистить, не трогая активные загрузки.</summary>
+    public bool HasClearableHistory()
+    {
+        foreach (var it in _items)
+        {
+            if (it.State == "active" || it.State == "paused") continue;
+            if (it.State == "interrupted" && it.CanResume && _ops.ContainsKey(it.Id)) continue;
+            return true;
+        }
+        return false;
     }
 
     public void ClearHistory()
     {
         try
         {
-            _items.RemoveAll(x => x.State != "active" && x.State != "paused");
-            Save();
+            var removed = _items.Where(x => x.State != "active" && x.State != "paused" &&
+                !(x.State == "interrupted" && x.CanResume && _ops.ContainsKey(x.Id))).ToList();
+            if (removed.Count == 0) return;
+            foreach (var it in removed) _items.Remove(it);
+            SaveNow();
             Notify();
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD CLEAR: " + ex.Message); }
+    }
+
+    /// <summary>Снимок списка для внутренней страницы: с актуальной скоростью и ETA.</summary>
+    public IReadOnlyList<DownloadView> Snapshot()
+    {
+        var nowTick = Stopwatch.GetTimestamp();
+        var list = new List<DownloadView>(_items.Count);
+        foreach (var it in _items)
+        {
+            var speed = EffectiveSpeed(it, nowTick);
+            double? eta = null;
+            if (speed > 1 && it.TotalBytes > it.BytesReceived)
+                eta = (it.TotalBytes - it.BytesReceived) / speed;
+            list.Add(new DownloadView
+            {
+                Id = it.Id,
+                Url = it.Url,
+                FileName = it.FileName,
+                FilePath = it.FilePath,
+                TotalBytes = it.TotalBytes,
+                BytesReceived = it.BytesReceived,
+                State = it.State,
+                CanResume = it.CanResume,
+                StartedAt = it.StartedAt,
+                FinishedAt = it.FinishedAt,
+                SpeedBps = Math.Round(speed),
+                EtaSeconds = eta
+            });
+        }
+        return list;
     }
 
     private static readonly HashSet<string> RiskyDownloadExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -367,7 +770,7 @@ public sealed class DownloadManager
         try
         {
             var item = _items.FirstOrDefault(x => x.Id == id);
-            if (item == null || string.IsNullOrWhiteSpace(item.FilePath) || !File.Exists(item.FilePath)) return;
+            if (item == null || item.State != "completed" || string.IsNullOrWhiteSpace(item.FilePath) || !File.Exists(item.FilePath)) return;
             var ext = Path.GetExtension(item.FilePath);
             if (!string.IsNullOrEmpty(ext) && RiskyDownloadExtensions.Contains(ext))
             {
@@ -383,7 +786,7 @@ public sealed class DownloadManager
             }
             Process.Start(new ProcessStartInfo(item.FilePath) { UseShellExecute = true });
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD OPEN: " + ex.Message); }
     }
 
     public void ShowInFolder(string id)
@@ -401,6 +804,6 @@ public sealed class DownloadManager
                     Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
             }
         }
-        catch { /* ignore */ }
+        catch (Exception ex) { App.Log("DOWNLOAD SHOW: " + ex.Message); }
     }
 }

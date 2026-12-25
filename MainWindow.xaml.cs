@@ -145,13 +145,14 @@ public partial class MainWindow : Window
         _settings = SettingsStore.Load();
         try { BookmarksStore.EnsureDefaults(); } catch { }
         _downloads = new DownloadManager(OnDownloadsChanged);
+        _downloads.Completed += OnDownloadCompleted;
 
         _memTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
         _memTimer.Tick += (_, _) => { if (ResourcesPopup.IsOpen) RefreshResources(); };
         // Таймер ресурсов запускается только при открытом попапе (UpdateBackgroundTimers),
         // чтобы в простое окно не просыпалось каждые 1,8 с.
 
-        _downloadsPushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
+        _downloadsPushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _downloadsPushTimer.Tick += (_, _) =>
         {
             _downloadsPushTimer.Stop();
@@ -489,6 +490,7 @@ public partial class MainWindow : Window
         _isClosing = true;
         _closeCleanupDone = true;
         SaveNotesNow();
+        try { _downloads.Flush(); _downloadsPushTimer.Stop(); } catch { }
         try { _gxTimer?.Stop(); _memTimer.Stop(); } catch { }
         PersistSession();
         foreach (var tab in _tabs.ToList())
@@ -1915,11 +1917,6 @@ public partial class MainWindow : Window
             var v = SettingsStore.NormalizeEyeGlyphSet(nbg.GetString());
             if (_settings.NewTabEyeGlyphSet != v) { _settings.NewTabEyeGlyphSet = v; changed = true; }
         }
-        if (root.TryGetProperty("newTabEyeStyle", out var nbst) && nbst.ValueKind == JsonValueKind.String)
-        {
-            var v = SettingsStore.NormalizeEyeStyle(nbst.GetString());
-            if (_settings.NewTabEyeStyle != v) { _settings.NewTabEyeStyle = v; changed = true; }
-        }
         if (root.TryGetProperty("newTabEyeFps", out var nbf) && nbf.ValueKind == JsonValueKind.Number && nbf.TryGetInt32(out var eyeFps))
         {
             eyeFps = SettingsStore.NormalizeEyeFps(eyeFps);
@@ -2346,7 +2343,7 @@ public partial class MainWindow : Window
             }
             object payload;
             if (tab.Url.Contains("view=downloads", StringComparison.OrdinalIgnoreCase))
-                payload = new { view = "downloads", items = _downloads.Items.ToList() };
+                payload = new { view = "downloads", items = _downloads.Snapshot() };
             else if (tab.Url.Contains("view=bookmarks", StringComparison.OrdinalIgnoreCase))
                 payload = new { view = "bookmarks", items = BookmarksStore.All() };
             else if (tab.Url.Contains("view=reading", StringComparison.OrdinalIgnoreCase))
@@ -2446,13 +2443,25 @@ public partial class MainWindow : Window
         {
             UpdateDownloadsUi();
             if (DownloadsPopup.IsOpen) RenderDownloadsPopup();
-            _downloadsPushTimer.Stop();
-            _downloadsPushTimer.Start();
+            // Троттлинг, а не debounce: при непрерывном прогрессе страница «Загрузки»
+            // всё равно получает обновления несколько раз в секунду.
+            if (!_downloadsPushTimer.IsEnabled) _downloadsPushTimer.Start();
         }
         catch (Exception ex)
         {
             App.Log("DOWNLOADS UI: " + ex.Message);
         }
+    }
+
+    private void OnDownloadCompleted(DownloadItem item)
+    {
+        try
+        {
+            var t = _activeTab;
+            if (t == null || t.IsClosed || !t.CoreReady || t.IsInternal || t.IsNewTab) return;
+            ShowPageToast(t, "Загрузка завершена: " + item.FileName);
+        }
+        catch { /* уведомление не должно влиять на загрузку */ }
     }
 
     private List<DownloadItem> ActiveDownloads() => _downloads.Items.Where(x => x.State == "active" || x.State == "paused").ToList();
@@ -2475,12 +2484,14 @@ public partial class MainWindow : Window
         {
             var frac = Math.Clamp((double)primary.BytesReceived / primary.TotalBytes, 0.02, 1);
             DownloadRing.StrokeDashArray = new DoubleCollection { frac * totalUnits, totalUnits };
-            DownloadsBtn.ToolTip = $"{label}: {primary.FileName} · {frac * 100:0}%";
+            var speed = !paused ? FormatSpeed(primary.SpeedBps) : "";
+            DownloadsBtn.ToolTip = $"{label}: {primary.FileName} · {frac * 100:0}%" + (speed.Length > 0 ? " · " + speed : "");
         }
         else
         {
             DownloadRing.StrokeDashArray = new DoubleCollection { 8, totalUnits };
-            DownloadsBtn.ToolTip = $"{label}: {primary.FileName}";
+            var speed = !paused ? FormatSpeed(primary.SpeedBps) : "";
+            DownloadsBtn.ToolTip = $"{label}: {primary.FileName}" + (speed.Length > 0 ? " · " + speed : "");
         }
         if (active.Count > 1) DownloadsBtn.ToolTip += $" (+ ещё {active.Count - 1})";
     }
@@ -2495,17 +2506,47 @@ public partial class MainWindow : Window
         return v.ToString(v >= 100 ? "0" : v >= 10 ? "0.0" : "0.00").Replace('.', ',') + " " + units[i];
     }
 
+    private static string FormatSpeed(double bytesPerSecond)
+    {
+        if (double.IsNaN(bytesPerSecond) || double.IsInfinity(bytesPerSecond) || bytesPerSecond < 1) return "";
+        return FormatBytes((long)Math.Round(bytesPerSecond)) + "/с";
+    }
+
+    private static string FormatEta(double? seconds)
+    {
+        if (!seconds.HasValue || double.IsNaN(seconds.Value) || double.IsInfinity(seconds.Value) || seconds.Value <= 0) return "";
+        var s = (long)Math.Ceiling(seconds.Value);
+        if (s < 60) return s + " с";
+        if (s < 3600) return $"{s / 60}:{s % 60:00}";
+        return $"{s / 3600}:{(s % 3600) / 60:00}:{s % 60:00}";
+    }
+
     private static string DownloadStateText(DownloadItem it)
     {
         switch (it.State)
         {
             case "active":
+            {
+                var parts = new List<string>();
                 if (it.TotalBytes > 0)
                 {
                     var pct = Math.Min(100, (int)Math.Round((double)it.BytesReceived / it.TotalBytes * 100));
-                    return $"{pct}% · {FormatBytes(it.BytesReceived)} из {FormatBytes(it.TotalBytes)}";
+                    parts.Add(pct + "%");
+                    parts.Add(FormatBytes(it.BytesReceived) + " из " + FormatBytes(it.TotalBytes));
                 }
-                return FormatBytes(it.BytesReceived);
+                else
+                {
+                    parts.Add(FormatBytes(it.BytesReceived));
+                }
+                var speed = FormatSpeed(it.SpeedBps);
+                if (speed.Length > 0)
+                {
+                    parts.Add(speed);
+                    var eta = FormatEta(it.TotalBytes > it.BytesReceived ? (it.TotalBytes - it.BytesReceived) / it.SpeedBps : null);
+                    if (eta.Length > 0) parts.Add("осталось " + eta);
+                }
+                return string.Join(" · ", parts);
+            }
             case "paused":
                 if (it.TotalBytes > 0)
                 {
@@ -2547,112 +2588,162 @@ public partial class MainWindow : Window
         return btn;
     }
 
+    private sealed class DownloadRowRefs
+    {
+        public TextBlock Meta = null!;
+        public Border? Prog;
+        public Border? Fill;
+    }
+
+    private readonly Dictionary<string, DownloadRowRefs> _downloadRows = new();
+    private string _downloadRowsSig = "";
+
     private void RenderDownloadsPopup()
     {
-        DownloadsList.Children.Clear();
         var all = _downloads.Items.ToList();
         var active = all.Count(x => x.State == "active");
         var paused = all.Count(x => x.State == "paused");
         DownloadsHeaderCount.Text = active > 0 || paused > 0
             ? (active > 0 ? $"активных: {active}" : "") + (paused > 0 ? (active > 0 ? " · " : "") + $"на паузе: {paused}" : "")
             : (all.Count > 0 ? $"последних: {Math.Min(all.Count, 6)}" : "");
-        ClearDownloadsBtn.IsEnabled = all.Any(x => x.State != "active" && x.State != "paused");
+        ClearDownloadsBtn.IsEnabled = _downloads.HasClearableHistory();
 
         if (all.Count == 0)
         {
-            DownloadsList.Children.Add(new TextBlock
+            if (_downloadRowsSig.Length > 0 || DownloadsList.Children.Count == 0)
             {
-                Text = "Пока нет загрузок",
-                FontSize = 12.5,
-                Foreground = (Brush)FindResource("MutedBrush"),
-                Margin = new Thickness(12, 14, 12, 16)
-            });
+                _downloadRowsSig = "";
+                _downloadRows.Clear();
+                DownloadsList.Children.Clear();
+                DownloadsList.Children.Add(new TextBlock
+                {
+                    Text = "Пока нет загрузок",
+                    FontSize = 12.5,
+                    Foreground = (Brush)FindResource("MutedBrush"),
+                    Margin = new Thickness(12, 14, 12, 16)
+                });
+            }
             return;
         }
 
-        foreach (var it in all.Take(6))
+        var top = all.Take(6).ToList();
+        // Полная перестройка — только когда меняется состав/состояния строк. Прогресс и
+        // скорость обновляют уже созданные элементы, поэтому клики не «промахиваются»
+        // и список не мигает во время активной загрузки.
+        var sig = string.Join("|", top.Select(x => x.Id + ":" + x.State + ":" + (x.CanResume ? 1 : 0) + ":" + (x.TotalBytes > 0 ? 1 : 0) + ":" + x.FileName));
+        if (sig != _downloadRowsSig)
         {
-            var row = new Border
-            {
-                BorderThickness = new Thickness(0, 0, 0, 1),
-                Padding = new Thickness(8, 7, 6, 7)
-            };
-            row.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _downloadRowsSig = sig;
+            _downloadRows.Clear();
+            DownloadsList.Children.Clear();
+            foreach (var it in top) BuildDownloadRow(it);
+            return;
+        }
 
-            var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var name = new TextBlock
-            {
-                Text = it.FileName,
-                FontSize = 12.5,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 262,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                Cursor = it.State == "completed" ? Cursors.Hand : Cursors.Arrow
-            };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        foreach (var it in top)
+        {
+            if (!_downloadRows.TryGetValue(it.Id, out var refs)) continue;
+            refs.Meta.Text = DownloadStateText(it);
+            UpdateDownloadRowProgress(refs, it);
+        }
+    }
+
+    private void BuildDownloadRow(DownloadItem it)
+    {
+        var row = new Border
+        {
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(8, 7, 6, 7)
+        };
+        row.SetResourceReference(Border.BorderBrushProperty, "ChromeBorder");
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock
+        {
+            Text = it.FileName,
+            FontSize = 12.5,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 262,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Cursor = it.State == "completed" ? Cursors.Hand : Cursors.Arrow
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        if (it.State == "completed")
+        {
+            name.ToolTip = "Открыть файл";
+            var openId = it.Id;
+            name.MouseLeftButtonUp += (_, e) => { e.Handled = true; _downloads.Open(openId, this); };
+        }
+        left.Children.Add(name);
+        var meta = new TextBlock
+        {
+            Text = DownloadStateText(it),
+            FontSize = 11,
+            Margin = new Thickness(0, 1, 0, 0),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 262
+        };
+        meta.SetResourceReference(TextBlock.ForegroundProperty, it.State == "active" || it.State == "paused" ? "AccentInkBrush" : "MutedBrush");
+        left.Children.Add(meta);
+        var refs = new DownloadRowRefs { Meta = meta };
+        if (it.State == "active" || it.State == "paused")
+        {
+            var prog = new Border { Height = 2, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0), CornerRadius = new CornerRadius(1) };
+            prog.SetResourceReference(Border.BackgroundProperty, "ChromeBorder");
+            var fill = new Border { Height = 2, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left };
+            fill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+            prog.Child = fill;
+            left.Children.Add(prog);
+            refs.Prog = prog;
+            refs.Fill = fill;
+            UpdateDownloadRowProgress(refs, it);
+        }
+        _downloadRows[it.Id] = refs;
+        Grid.SetColumn(left, 0);
+        grid.Children.Add(left);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+        if (it.State == "active")
+        {
+            var id = it.Id;
+            actions.Children.Add(MakeMiniIconButton("M3.4,2.4 V9.6 M8.6,2.4 V9.6", "Пауза", () => _downloads.Pause(id)));
+            actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", "Отменить загрузку", () => _downloads.Cancel(id), true));
+        }
+        else if (it.State == "paused" || (it.State == "interrupted" && it.CanResume))
+        {
+            var id = it.Id;
+            var paused = it.State == "paused";
+            actions.Children.Add(MakeMiniIconButton("M3.4,2.2 L10,6 L3.4,9.8 Z", "Продолжить", () => _downloads.Resume(id)));
+            actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", paused ? "Отменить загрузку" : "Убрать из списка", () => { if (paused) _downloads.Cancel(id); else _downloads.Remove(id); }, true));
+        }
+        else
+        {
             if (it.State == "completed")
             {
-                name.ToolTip = "Открыть файл";
-                name.MouseLeftButtonUp += (_, e) => { e.Handled = true; _downloads.Open(it.Id, this); };
-            }
-            left.Children.Add(name);
-            var meta = new TextBlock
-            {
-                Text = DownloadStateText(it),
-                FontSize = 11,
-                Margin = new Thickness(0, 1, 0, 0),
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 262
-            };
-            meta.SetResourceReference(TextBlock.ForegroundProperty, it.State == "active" || it.State == "paused" ? "AccentInkBrush" : "MutedBrush");
-            left.Children.Add(meta);
-            if (it.State == "active" || it.State == "paused")
-            {
-                var prog = new Border { Height = 2, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0), CornerRadius = new CornerRadius(1) };
-                prog.SetResourceReference(Border.BackgroundProperty, "ChromeBorder");
-                var fill = new Border { Height = 2, CornerRadius = new CornerRadius(1), HorizontalAlignment = HorizontalAlignment.Left };
-                fill.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
-                if (it.State == "paused") fill.Opacity = .5;
-                if (it.TotalBytes > 0) fill.Width = Math.Max(2, 240 * Math.Clamp((double)it.BytesReceived / it.TotalBytes, 0, 1));
-                else fill.Width = 64;
-                prog.Child = fill;
-                left.Children.Add(prog);
-            }
-            Grid.SetColumn(left, 0);
-            grid.Children.Add(left);
-
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
-            if (it.State == "active")
-            {
                 var id = it.Id;
-                actions.Children.Add(MakeMiniIconButton("M3.4,2.4 V9.6 M8.6,2.4 V9.6", "Пауза", () => _downloads.Pause(id)));
-                actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", "Отменить загрузку", () => _downloads.Cancel(id), true));
+                actions.Children.Add(MakeMiniIconButton("M1.5,3.8 H5 L6.2,5.1 H10.5 V10.2 H1.5 Z M1.5,3.8 V2 H4.8 L6,3.8", "Показать в папке", () => _downloads.ShowInFolder(id)));
             }
-            else if (it.State == "paused" || (it.State == "interrupted" && it.CanResume))
-            {
-                var id = it.Id;
-                actions.Children.Add(MakeMiniIconButton("M3.4,2.2 L10,6 L3.4,9.8 Z", "Продолжить", () => _downloads.Resume(id)));
-                actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", it.State == "paused" ? "Отменить загрузку" : "Убрать из списка", () => { if (it.State == "paused") _downloads.Cancel(id); else _downloads.Remove(id); }, true));
-            }
-            else
-            {
-                if (it.State == "completed")
-                {
-                    var id = it.Id;
-                    actions.Children.Add(MakeMiniIconButton("M1.5,3.8 H5 L6.2,5.1 H10.5 V10.2 H1.5 Z M1.5,3.8 V2 H4.8 L6,3.8", "Показать в папке", () => _downloads.ShowInFolder(id)));
-                }
-                var rid = it.Id;
-                actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", "Удалить из списка", () => _downloads.Remove(rid), true));
-            }
-            Grid.SetColumn(actions, 1);
-            grid.Children.Add(actions);
-
-            row.Child = grid;
-            DownloadsList.Children.Add(row);
+            var rid = it.Id;
+            actions.Children.Add(MakeMiniIconButton("M2,2 L10,10 M10,2 L2,10", "Удалить из списка", () => _downloads.Remove(rid), true));
         }
+        Grid.SetColumn(actions, 1);
+        grid.Children.Add(actions);
+
+        row.Child = grid;
+        DownloadsList.Children.Add(row);
+    }
+
+    private static void UpdateDownloadRowProgress(DownloadRowRefs refs, DownloadItem it)
+    {
+        if (refs.Fill == null) return;
+        if (it.TotalBytes > 0)
+            refs.Fill.Width = Math.Max(2, 240 * Math.Clamp((double)it.BytesReceived / it.TotalBytes, 0, 1));
+        else
+            refs.Fill.Width = 64;
+        refs.Fill.Opacity = it.State == "paused" ? .5 : 1;
     }
 
     private void DownloadsBtn_Click(object sender, RoutedEventArgs e)
