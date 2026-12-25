@@ -292,8 +292,8 @@ public partial class MainWindow
             }
             var rawName = (it.Name ?? "").Trim().ToLowerInvariant();
             // Дубли собственных действий ASTRA не показываем.
-            if (hasOwnLink && rawName == "copylinklocation") continue;
-            if (hasOwnImage && rawName == "copyimagelocation") continue;
+            if (hasOwnLink && (rawName == "copylinklocation" || rawName == "savelinkas")) continue;
+            if (hasOwnImage && (rawName == "copyimagelocation" || rawName == "saveimageas")) continue;
             var mapped = MapBuiltInContextItem(it.Name, it.Label);
             entries.Add(new PageContextEntry
             {
@@ -335,6 +335,16 @@ public partial class MainWindow
             });
             entries.Add(new PageContextEntry
             {
+                Glyph = "⤓", AccentGlyph = true, Text = "Скачать",
+                Action = () => _ = StartContextDownloadAsync(tab, url, saveAs: false)
+            });
+            entries.Add(new PageContextEntry
+            {
+                Glyph = "⤓", AccentGlyph = true, Text = "Скачать как…",
+                Action = () => _ = StartContextDownloadAsync(tab, url, saveAs: true)
+            });
+            entries.Add(new PageContextEntry
+            {
                 Glyph = "⧉", AccentGlyph = true, Text = "Копировать ссылку",
                 Action = () => CopyTextToClipboard(url, tab, null)
             });
@@ -358,12 +368,22 @@ public partial class MainWindow
                 AddPageCtxSeparator(entries);
                 entries.Add(new PageContextEntry
                 {
+                    Glyph = "⤓", AccentGlyph = true, Text = "Скачать",
+                    Action = () => _ = StartContextDownloadAsync(tab, src, saveAs: false)
+                });
+                entries.Add(new PageContextEntry
+                {
+                    Glyph = "⤓", AccentGlyph = true, Text = "Скачать как…",
+                    Action = () => _ = StartContextDownloadAsync(tab, src, saveAs: true)
+                });
+                entries.Add(new PageContextEntry
+                {
                     Glyph = "▣", AccentGlyph = true, Text = "Открыть изображение в новой вкладке",
                     Action = () => OpenTabFrom(tab, src)
                 });
                 entries.Add(new PageContextEntry
                 {
-                    Glyph = "⧉", AccentGlyph = true, Text = "Копировать адрес изображения",
+                    Glyph = "⧉", AccentGlyph = true, Text = "Копировать ссылку",
                     Action = () => CopyTextToClipboard(src, tab, null)
                 });
             }

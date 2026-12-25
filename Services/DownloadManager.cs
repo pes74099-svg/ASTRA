@@ -19,6 +19,14 @@ public sealed class DownloadItem
     public bool CanResume { get; set; }
     public long StartedAt { get; set; }
     public long? FinishedAt { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string Engine { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Threads { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string Error { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string SourceUrl { get; set; } = "";
 
     // Скорость и время считаются только в памяти и не попадают в downloads.json.
     [JsonIgnore] public double SpeedBps { get; set; }
@@ -42,10 +50,15 @@ public sealed class DownloadView
     public long? FinishedAt { get; set; }
     public double SpeedBps { get; set; }
     public double? EtaSeconds { get; set; }
+    public string Engine { get; set; } = "";
+    public int Threads { get; set; }
+    public string Error { get; set; } = "";
+    public string SourceUrl { get; set; } = "";
+    public string DragUrl { get; set; } = "";
 }
 
 /// <summary>Загрузки ASTRA: перехват DownloadStarting, прогресс, отмена, история в downloads.json.</summary>
-public sealed class DownloadManager
+public sealed partial class DownloadManager
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -112,6 +125,38 @@ public sealed class DownloadManager
                 it.SampleTick = 0;
                 it.SampleBytes = 0;
                 it.LastProgressTick = 0;
+                if (it.Engine == "range")
+                {
+                    // Новый движок: активная/приостановленная/в очереди загрузка после перезапуска
+                    // остаётся возобновляемой, если сохранено состояние и .part на диске.
+                    if (it.State == "completed" || it.State == "cancelled")
+                    {
+                        it.CanResume = false;
+                    }
+                    else if (it.State == "active" || it.State == "paused" || it.State == "queued")
+                    {
+                        it.State = "interrupted";
+                        it.CanResume = RangeResumable(it);
+                        it.FinishedAt = null;
+                        changed = true;
+                    }
+                    else if (it.State == "interrupted")
+                    {
+                        it.CanResume = RangeResumable(it);
+                        it.FinishedAt = null;
+                    }
+                    else
+                    {
+                        it.State = "interrupted";
+                        it.CanResume = RangeResumable(it);
+                        it.FinishedAt = null;
+                        changed = true;
+                    }
+                    if (!string.IsNullOrWhiteSpace(it.FilePath) && (it.State == "interrupted" || it.CanResume))
+                        try { _reservedPaths.Add(Path.GetFullPath(it.FilePath)); } catch { }
+                    _items.Add(it);
+                    continue;
+                }
                 if (it.State == "active" || it.State == "paused")
                 {
                     it.State = "interrupted";
@@ -143,6 +188,7 @@ public sealed class DownloadManager
     /// <summary>Сериализует историю и сбрасывает отложенную запись (при закрытии окна).</summary>
     public void Flush()
     {
+        try { PersistActiveRangeStates(); } catch { }
         if (_dirty) SaveNow();
     }
 
@@ -180,7 +226,7 @@ public sealed class DownloadManager
         for (var i = _items.Count - 1; i >= 0 && _items.Count > MaxHistory; i--)
         {
             var st = _items[i].State;
-            if (st == "active" || st == "paused" || (st == "interrupted" && _items[i].CanResume)) continue;
+            if (st == "active" || st == "paused" || st == "queued" || (st == "interrupted" && _items[i].CanResume)) continue;
             _items.RemoveAt(i);
         }
     }
@@ -198,20 +244,50 @@ public sealed class DownloadManager
         }
     }
 
-    public void Attach(CoreWebView2 core)
+    public void Attach(CoreWebView2 core, Func<string?>? refererProvider = null)
     {
-        core.DownloadStarting += OnDownloadStarting;
+        core.DownloadStarting += (_, e) => OnDownloadStarting(core, e, refererProvider);
     }
 
-    private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
+    private void OnDownloadStarting(CoreWebView2 core, CoreWebView2DownloadStartingEventArgs e, Func<string?>? refererProvider)
+    {
+        var op = e.DownloadOperation;
+        if (op == null) return;
+        string sourceUrl = "";
+        try
+        {
+            var candidate = refererProvider?.Invoke() ?? "";
+            if (RangeDownloadEngine.IsHttpUrl(candidate)) sourceUrl = candidate;
+        }
+        catch { }
+        var total = op.TotalBytesToReceive ?? 0;
+        // Размер на старте может быть ещё неизвестен — тогда сначала уточняем его
+        // дешёвым Range-запросом, а на обычную загрузку WebView2 откатываемся, если
+        // файл меньше 20 МБ или сервер Range не поддерживает.
+        if (MultiPartDownloadsEnabled && RangeDownloadEngine.IsHttpUrl(op.Uri) && (total <= 0 || total >= RangeThresholdBytes))
+        {
+            CoreWebView2Deferral? deferral = null;
+            try
+            {
+                deferral = e.GetDeferral();
+                _ = HandleRangeDownloadStartingAsync(core, op, e, deferral, sourceUrl);
+                return;
+            }
+            catch (Exception ex)
+            {
+                App.Log("DOWNLOAD RANGE START: " + ex.Message);
+                try { deferral?.Complete(); } catch { }
+            }
+        }
+        StartWebViewDownload(op, e, sourceUrl);
+    }
+
+    private void StartWebViewDownload(CoreWebView2DownloadOperation op, CoreWebView2DownloadStartingEventArgs e, string sourceUrl = "")
     {
         string? reserved = null;
         DownloadItem? item = null;
         try
         {
-            var op = e.DownloadOperation;
-            if (op == null) return;
-
             var suggested = !string.IsNullOrWhiteSpace(e.ResultFilePath)
                 ? e.ResultFilePath
                 : !string.IsNullOrWhiteSpace(op.ResultFilePath) ? op.ResultFilePath : "";
@@ -232,6 +308,7 @@ public sealed class DownloadManager
             item = new DownloadItem
             {
                 Url = op.Uri ?? "",
+                SourceUrl = string.IsNullOrWhiteSpace(sourceUrl) ? "" : sourceUrl,
                 FileName = Path.GetFileName(full),
                 FilePath = full,
                 TotalBytes = (op.TotalBytesToReceive ?? 0) > 0 ? (long)(op.TotalBytesToReceive ?? 0) : -1,
@@ -341,7 +418,7 @@ public sealed class DownloadManager
     private static string UniquePath(string dir, string name, HashSet<string>? reserved)
     {
         var full = Path.Combine(dir, name);
-        if (!File.Exists(full) && (reserved == null || !reserved.Contains(full)))
+        if (!File.Exists(full) && !File.Exists(full + ".part") && (reserved == null || !reserved.Contains(full)))
         {
             reserved?.Add(full);
             return full;
@@ -351,7 +428,7 @@ public sealed class DownloadManager
         for (var i = 1; i < 10000; i++)
         {
             var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate) && (reserved == null || !reserved.Contains(candidate)))
+            if (!File.Exists(candidate) && !File.Exists(candidate + ".part") && (reserved == null || !reserved.Contains(candidate)))
             {
                 reserved?.Add(candidate);
                 return candidate;
@@ -364,7 +441,7 @@ public sealed class DownloadManager
     private string ReservePath(string dir, string name)
     {
         var full = Path.Combine(dir, name);
-        if (!File.Exists(full) && !_reservedPaths.Contains(full))
+        if (!File.Exists(full) && !File.Exists(full + ".part") && !_reservedPaths.Contains(full))
         {
             _reservedPaths.Add(full);
             return full;
@@ -374,7 +451,7 @@ public sealed class DownloadManager
         for (var i = 1; i < 10000; i++)
         {
             var candidate = Path.Combine(dir, $"{stem} ({i}){ext}");
-            if (!File.Exists(candidate) && !_reservedPaths.Contains(candidate))
+            if (!File.Exists(candidate) && !File.Exists(candidate + ".part") && !_reservedPaths.Contains(candidate))
             {
                 _reservedPaths.Add(candidate);
                 return candidate;
@@ -606,6 +683,8 @@ public sealed class DownloadManager
     {
         try
         {
+            var rangeItem = _items.FirstOrDefault(x => x.Id == id);
+            if (rangeItem != null && rangeItem.Engine == "range") { PauseRange(rangeItem); return; }
             if (!_ops.TryGetValue(id, out var op)) return;
             var item = _items.FirstOrDefault(x => x.Id == id);
             if (item == null || item.State != "active") return;
@@ -624,6 +703,8 @@ public sealed class DownloadManager
     {
         try
         {
+            var rangeItem = _items.FirstOrDefault(x => x.Id == id);
+            if (rangeItem != null && rangeItem.Engine == "range") { ResumeRange(rangeItem); return; }
             if (!_ops.TryGetValue(id, out var op)) return;
             var item = _items.FirstOrDefault(x => x.Id == id);
             if (item == null || (item.State != "paused" && item.State != "interrupted")) return;
@@ -659,6 +740,7 @@ public sealed class DownloadManager
                 if (_ops.TryGetValue(id, out var dangling)) CleanupOperation(id, dangling);
                 return;
             }
+            if (item.Engine == "range") { CancelRange(item); return; }
             if (item.State != "active" && item.State != "paused") return;
             if (_ops.TryGetValue(id, out var op))
             {
@@ -687,6 +769,7 @@ public sealed class DownloadManager
         {
             var item = _items.FirstOrDefault(x => x.Id == id);
             if (item == null) return;
+            if (item.Engine == "range") { RemoveRange(item); return; }
             if (_ops.TryGetValue(id, out var op))
             {
                 _cancelRequested.Add(id);
@@ -708,8 +791,8 @@ public sealed class DownloadManager
     {
         foreach (var it in _items)
         {
-            if (it.State == "active" || it.State == "paused") continue;
-            if (it.State == "interrupted" && it.CanResume && _ops.ContainsKey(it.Id)) continue;
+            if (it.State == "active" || it.State == "paused" || it.State == "queued") continue;
+            if (it.State == "interrupted" && it.CanResume) continue;
             return true;
         }
         return false;
@@ -719,8 +802,8 @@ public sealed class DownloadManager
     {
         try
         {
-            var removed = _items.Where(x => x.State != "active" && x.State != "paused" &&
-                !(x.State == "interrupted" && x.CanResume && _ops.ContainsKey(x.Id))).ToList();
+            var removed = _items.Where(x => x.State != "active" && x.State != "paused" && x.State != "queued" &&
+                !(x.State == "interrupted" && x.CanResume)).ToList();
             if (removed.Count == 0) return;
             foreach (var it in removed) _items.Remove(it);
             SaveNow();
@@ -753,7 +836,14 @@ public sealed class DownloadManager
                 StartedAt = it.StartedAt,
                 FinishedAt = it.FinishedAt,
                 SpeedBps = Math.Round(speed),
-                EtaSeconds = eta
+                EtaSeconds = eta,
+                Engine = it.Engine,
+                Threads = it.Threads,
+                Error = it.Error ?? "",
+                SourceUrl = it.SourceUrl ?? "",
+                DragUrl = it.State == "completed" && !string.IsNullOrWhiteSpace(it.FilePath) && File.Exists(it.FilePath)
+                    ? "https://astra.newtab/__astra-drag-file/" + Uri.EscapeDataString(it.Id)
+                    : ""
             });
         }
         return list;

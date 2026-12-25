@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         try { BookmarksStore.EnsureDefaults(); } catch { }
         _downloads = new DownloadManager(OnDownloadsChanged);
         _downloads.Completed += OnDownloadCompleted;
+        InitDownloadsUpgrade();
 
         _memTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
         _memTimer.Tick += (_, _) => { if (ResourcesPopup.IsOpen) RefreshResources(); };
@@ -768,7 +769,7 @@ public partial class MainWindow : Window
         core.ProcessFailed += (_, e) => SafeWebViewEvent(tab, "ProcessFailed", () => OnCoreProcessFailed(tab, e));
         try { core.LaunchingExternalUriScheme += (_, e) => SafeWebViewEvent(tab, "LaunchingExternalUriScheme", () => OnLaunchingExternalUriScheme(tab, e)); } catch { }
 
-        _downloads.Attach(core);
+        _downloads.Attach(core, () => (!tab.IsClosed && !tab.IsNewTab && !tab.IsInternal ? tab.Url : ""));
         core.ContextMenuRequested += (_, e) => SafeWebViewEvent(tab, "ContextMenuRequested", () => OnPageContextMenuRequested(tab, e));
         try { tab.IsMuted = core.IsMuted; } catch { }
         core.IsMutedChanged += (_, _) => SafeWebViewEvent(tab, "IsMutedChanged", () => OnTabMutedChanged(tab));
@@ -2465,10 +2466,17 @@ public partial class MainWindow : Window
                     case "resume": _downloads.Resume(id); break;
                     case "cancel": _downloads.Cancel(id); break;
                     case "remove": _downloads.Remove(id); break;
+                    case "retry": _downloads.Retry(id); break;
+                    case "copyUrl": CopyDownloadUrl(id); break;
+                    case "copyFile": CopyDownloadFile(id); break;
+                    case "rename": HandleDownloadRenameAction(id, Str("name")); break;
+                    case "openSource": OpenDownloadSourceById(id); break;
+                    case "deleteFile": HandleDownloadDeleteFileAction(id); break;
+                    case "drag": StartDownloadDragById(id); break;
                 }
-                // Действие пользователя (пауза/продолжить/отмена/удалить) отражаем на странице
-                // «Загрузки» сразу, не дожидаясь debounce-таймера прогресса.
-                if (Str("op") is "pause" or "resume" or "cancel" or "remove")
+                // Действие пользователя (пауза/продолжить/отмена/удалить/повторить) отражаем
+                // на странице «Загрузки» сразу, не дожидаясь debounce-таймера прогресса.
+                if (Str("op") is "pause" or "resume" or "cancel" or "remove" or "retry" or "rename" or "deleteFile")
                     _ = SyncInternalViewsAsync("downloads");
                 break;
         }
@@ -2494,16 +2502,12 @@ public partial class MainWindow : Window
 
     private void OnDownloadCompleted(DownloadItem item)
     {
-        try
-        {
-            var t = _activeTab;
-            if (t == null || t.IsClosed || !t.CoreReady || t.IsInternal || t.IsNewTab) return;
-            ShowPageToast(t, "Загрузка завершена: " + item.FileName);
-        }
+        try { App.Log("DOWNLOAD FINISHED: " + item.FileName); } catch { }
+        try { OnDownloadCompletedUi(item); }
         catch { /* уведомление не должно влиять на загрузку */ }
     }
 
-    private List<DownloadItem> ActiveDownloads() => _downloads.Items.Where(x => x.State == "active" || x.State == "paused").ToList();
+    private List<DownloadItem> ActiveDownloads() => _downloads.Items.Where(x => x.State == "active" || x.State == "paused" || x.State == "queued").ToList();
 
     private void UpdateDownloadsUi()
     {
@@ -2514,9 +2518,10 @@ public partial class MainWindow : Window
             DownloadsBtn.ToolTip = "Загрузки (Ctrl+J)";
             return;
         }
-        var primary = active[0];
+        var primary = active.FirstOrDefault(x => x.State == "active") ?? active[0];
         var paused = primary.State == "paused";
-        var label = paused ? "На паузе" : "Загрузка";
+        var queued = primary.State == "queued";
+        var label = paused ? "На паузе" : queued ? "В очереди" : "Загрузка";
         DownloadRing.Visibility = Visibility.Visible;
         const double totalUnits = 49.09; // длина окружности кольца (25px) в единицах толщины штриха
         if (primary.TotalBytes > 0)
@@ -2529,7 +2534,7 @@ public partial class MainWindow : Window
         else
         {
             DownloadRing.StrokeDashArray = new DoubleCollection { 8, totalUnits };
-            var speed = !paused ? FormatSpeed(primary.SpeedBps) : "";
+            var speed = !paused && !queued ? FormatSpeed(primary.SpeedBps) : "";
             DownloadsBtn.ToolTip = $"{label}: {primary.FileName}" + (speed.Length > 0 ? " · " + speed : "");
         }
         if (active.Count > 1) DownloadsBtn.ToolTip += $" (+ ещё {active.Count - 1})";
@@ -2584,8 +2589,10 @@ public partial class MainWindow : Window
                     var eta = FormatEta(it.TotalBytes > it.BytesReceived ? (it.TotalBytes - it.BytesReceived) / it.SpeedBps : null);
                     if (eta.Length > 0) parts.Add("осталось " + eta);
                 }
+                if (it.Engine == "range" && it.Threads > 1) parts.Add("потоков: " + it.Threads);
                 return string.Join(" · ", parts);
             }
+            case "queued": return "в очереди";
             case "paused":
                 if (it.TotalBytes > 0)
                 {
@@ -2595,7 +2602,9 @@ public partial class MainWindow : Window
                 return "пауза";
             case "completed": return $"{FormatBytes(it.TotalBytes > 0 ? it.TotalBytes : it.BytesReceived)} · загружено";
             case "cancelled": return "отменено";
-            case "interrupted": return it.CanResume ? "прервано · можно продолжить" : "прервано";
+            case "interrupted":
+                if (!string.IsNullOrWhiteSpace(it.Error)) return (it.CanResume ? "прервано · можно продолжить · " : "прервано · ") + it.Error;
+                return it.CanResume ? "прервано · можно продолжить" : "прервано";
             default: return it.State;
         }
     }
@@ -2642,8 +2651,13 @@ public partial class MainWindow : Window
         var all = _downloads.Items.ToList();
         var active = all.Count(x => x.State == "active");
         var paused = all.Count(x => x.State == "paused");
-        DownloadsHeaderCount.Text = active > 0 || paused > 0
-            ? (active > 0 ? $"активных: {active}" : "") + (paused > 0 ? (active > 0 ? " · " : "") + $"на паузе: {paused}" : "")
+        var queued = all.Count(x => x.State == "queued");
+        var headParts = new List<string>();
+        if (active > 0) headParts.Add($"активных: {active}");
+        if (queued > 0) headParts.Add($"в очереди: {queued}");
+        if (paused > 0) headParts.Add($"на паузе: {paused}");
+        DownloadsHeaderCount.Text = headParts.Count > 0
+            ? string.Join(" · ", headParts)
             : (all.Count > 0 ? $"последних: {Math.Min(all.Count, 6)}" : "");
         ClearDownloadsBtn.IsEnabled = _downloads.HasClearableHistory();
 
@@ -2665,11 +2679,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        var top = all.Take(6).ToList();
+        // Сначала живые (активные/в очереди/на паузе), затем свежая история.
+        var ordered = all.Where(x => x.State is "active" or "queued" or "paused").Concat(all.Where(x => x.State is not ("active" or "queued" or "paused"))).ToList();
+        var top = ordered.Take(6).ToList();
         // Полная перестройка — только когда меняется состав/состояния строк. Прогресс и
         // скорость обновляют уже созданные элементы, поэтому клики не «промахиваются»
         // и список не мигает во время активной загрузки.
-        var sig = string.Join("|", top.Select(x => x.Id + ":" + x.State + ":" + (x.CanResume ? 1 : 0) + ":" + (x.TotalBytes > 0 ? 1 : 0) + ":" + x.FileName));
+        var sig = string.Join("|", top.Select(x => x.Id + ":" + x.State + ":" + (x.CanResume ? 1 : 0) + ":" + (x.TotalBytes > 0 ? 1 : 0) + ":" + x.FileName + ":" + x.Error));
         if (sig != _downloadRowsSig)
         {
             _downloadRowsSig = sig;
@@ -2725,10 +2741,10 @@ public partial class MainWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxWidth = 262
         };
-        meta.SetResourceReference(TextBlock.ForegroundProperty, it.State == "active" || it.State == "paused" ? "AccentInkBrush" : "MutedBrush");
+        meta.SetResourceReference(TextBlock.ForegroundProperty, it.State == "active" || it.State == "paused" || it.State == "queued" ? "AccentInkBrush" : "MutedBrush");
         left.Children.Add(meta);
         var refs = new DownloadRowRefs { Meta = meta };
-        if (it.State == "active" || it.State == "paused")
+        if (it.State == "active" || it.State == "paused" || it.State == "queued")
         {
             var prog = new Border { Height = 2, Width = 240, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 5, 0, 0), CornerRadius = new CornerRadius(1) };
             prog.SetResourceReference(Border.BackgroundProperty, "ChromeBorder");
@@ -2745,7 +2761,7 @@ public partial class MainWindow : Window
         grid.Children.Add(left);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
-        if (it.State == "active")
+        if (it.State == "active" || it.State == "queued")
         {
             var id = it.Id;
             actions.Children.Add(MakeMiniIconButton("M3.4,2.4 V9.6 M8.6,2.4 V9.6", "Пауза", () => _downloads.Pause(id)));
@@ -2772,17 +2788,20 @@ public partial class MainWindow : Window
         grid.Children.Add(actions);
 
         row.Child = grid;
+        AttachDownloadRowInteractions(row, it);
         DownloadsList.Children.Add(row);
     }
 
     private static void UpdateDownloadRowProgress(DownloadRowRefs refs, DownloadItem it)
     {
         if (refs.Fill == null) return;
-        if (it.TotalBytes > 0)
+        if (it.State == "queued")
+            refs.Fill.Width = 24;
+        else if (it.TotalBytes > 0)
             refs.Fill.Width = Math.Max(2, 240 * Math.Clamp((double)it.BytesReceived / it.TotalBytes, 0, 1));
         else
             refs.Fill.Width = 64;
-        refs.Fill.Opacity = it.State == "paused" ? .5 : 1;
+        refs.Fill.Opacity = it.State == "paused" || it.State == "queued" ? .5 : 1;
     }
 
     private void DownloadsBtn_Click(object sender, RoutedEventArgs e)

@@ -79,6 +79,7 @@ public partial class MainWindow
             App.Log("FEATURES INIT FLAGS: " + ex.Message);
             _featureFlags = new FeatureFlags();
         }
+        _downloads.MultiPartDownloadsEnabled = _featureFlags.MultiPartDownloads;
         TryFeatureInit("Orbit", InitOrbitFeature);
         TryFeatureInit("Comet", InitCometFeature);
         TryFeatureInit("BlackHole", InitBlackHoleFeature);
@@ -423,6 +424,7 @@ public partial class MainWindow
 
     private void ApplyFeatureFlagsChange(FeatureFlags old)
     {
+        _downloads.MultiPartDownloadsEnabled = _featureFlags.MultiPartDownloads;
         ApplyFeatureFlagsUi();
         _ = PushFeatureFlagsToNewTabsAsync();
         var pageTurnedOn = (_featureFlags.Orbit && !old.Orbit) || (_featureFlags.Comet && !old.Comet) ||
