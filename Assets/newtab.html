@@ -3744,67 +3744,91 @@
       sx.globalAlpha = 1;
     }
 
-    // ── снег: мягкие частицы, реагируют на курсор ──
-    let snow = [], NW = 1, NH = 1, ND = 1;
-    let snowEnabled = state.snow !== false;
-    let snowFade = 0;
-    let snowDriftFade = 0;
-    let snowIntensityApplied = state.snowIntensity;
-    const snowPtr = { x: -9999, y: -9999, active: false };
-    const snowMix = function (a, b, t) { t = Math.max(0, Math.min(1, t)); return a + (b - a) * t; };
-    const snowSmooth = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-    function snowFactor() {
-      return state.snowIntensity === "light" ? .55 : state.snowIntensity === "heavy" ? 1.55 : 1;
-    }
-    function snowResize() {
-      NW = Math.max(1, innerWidth); NH = Math.max(1, innerHeight);
-      ND = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
-      nc.width = Math.round(NW * ND); nc.height = Math.round(NH * ND);
-      nx.setTransform(ND, 0, 0, ND, 0, 0);
-      const baseCount = Math.max(38, Math.min(112, Math.round(NW * NH / 25500)));
-      const count = Math.max(14, Math.min(190, Math.round(baseCount * snowFactor())));
-      snow = [];
-      // Детерминированный снег: одинаковый набор частиц во всех вкладках «Новая вкладка».
-      let snowSeed = 20261219;
-      const srnd = function () {
-        snowSeed = (Math.imul(snowSeed, 1664525) + 1013904223) >>> 0;
-        return snowSeed / 4294967296;
+    // ── снег: один canvas на видимую область, спрайты, до 120 частиц и отдельный цикл 30 fps ──
+    const SNOW_MAX = 120;
+    const SNOW_INTERVAL = 1000 / 30;
+    const SNOW_NO_PLOW = -1e9;
+    // Частицы создаются один раз. При resize и смене интенсивности меняется только
+    // активное количество и координаты уже существующих объектов.
+    const snow = [];
+    (function initSnowParticles() {
+      let seed = 20261219;
+      const rnd = function () {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
       };
-      for (let i = 0; i < count; i++) {
-        const z = .22 + srnd() * .78;
+      for (let i = 0; i < SNOW_MAX; i++) {
+        const z = .22 + rnd() * .78;
         snow.push({
-          x: srnd() * NW,
-          y: srnd() * NH,
-          z: z,
+          u: rnd(), v: rnd(), z: z, x: 0, y: 0,
           r: .55 + z * 1.55,
           a: .10 + z * .40,
           vy: 8 + z * 20,
           amp: 3 + z * 11,
-          freq: .22 + srnd() * .75,
-          ph: srnd() * 6.283,
-          ac: srnd() < .055,
-          star: z > .80 && srnd() < .42
+          freq: .22 + rnd() * .75,
+          ph: rnd() * 6.283,
+          ac: rnd() < .055,
+          star: z > .80 && rnd() < .42
         });
       }
-      snowFade = 0;
+    })();
+    let snowCount = 0, NW = 1, NH = 1, ND = 1;
+    let snowEnabled = state.snow !== false;
+    let snowFade = 0;
+    let snowDriftFade = 0;
+    let snowIntensityApplied = state.snowIntensity;
+    let snowDriftLevel = 0, snowPlowX = SNOW_NO_PLOW;
+    let snowRaf = 0, snowNextTS = 0, snowLastPaintTS = 0, snowDrawCount = 0;
+    let snowResizeRaf = 0, snowDisposed = false;
+    const snowPtr = { x: -9999, y: -9999, active: false };
+    const snowSmooth = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+    function snowFactor() {
+      return state.snowIntensity === "light" ? .55 : state.snowIntensity === "heavy" ? 1.5 : 1;
+    }
+    function snowPaintOn() { return snowEnabled && state.snow !== false; }
+    function clearSnowCanvas() { if (snowDisposed) return; try { nx.clearRect(0, 0, NW, NH); } catch (e) {} }
+    function snowResize() {
+      if (snowDisposed) return;
+      NW = Math.max(1, innerWidth || 1); NH = Math.max(1, innerHeight || 1);
+      // Учитываем HiDPI с потолком 1.5×: на 4K canvas не раздувается до десятков мегабайт.
+      ND = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
+      const pw = Math.max(1, Math.round(NW * ND)), ph = Math.max(1, Math.round(NH * ND));
+      if (nc.width !== pw) nc.width = pw;
+      if (nc.height !== ph) nc.height = ph;
+      nx.setTransform(ND, 0, 0, ND, 0, 0);
+      const baseCount = Math.max(36, Math.min(96, Math.round(NW * NH / 26000)));
+      snowCount = Math.max(18, Math.min(SNOW_MAX, Math.round(baseCount * snowFactor())));
+      for (let i = 0; i < SNOW_MAX; i++) {
+        const f = snow[i];
+        f.x = f.u * NW;
+        f.y = f.v * NH;
+      }
     }
     // Высота сугроба от общего времени: детерминированно и плавно.
-    function snowDriftState(tsec, reduced, plowOn) {
-      if (state.snowDrifts === false) return { level: 0, plowX: null };
-      if (reduced) return { level: .5, plowX: null };
+    // Результат пишется в скаляры, чтобы не создавать объект на каждом кадре.
+    function updateSnowDrift(tsec, reduced, plowOn) {
+      if (state.snowDrifts === false) { snowDriftLevel = 0; snowPlowX = SNOW_NO_PLOW; return; }
+      if (reduced) { snowDriftLevel = .5; snowPlowX = SNOW_NO_PLOW; return; }
       if (plowOn) {
         const cycle = 190, growEnd = 150, plowDur = 11;
         const ph = ((tsec % cycle) + cycle) % cycle;
-        if (ph < growEnd) return { level: .92 * (0.5 - 0.5 * Math.cos(Math.PI * ph / growEnd)), plowX: null };
-        if (ph < growEnd + plowDur) {
+        if (ph < growEnd) {
+          snowDriftLevel = .92 * (0.5 - 0.5 * Math.cos(Math.PI * ph / growEnd));
+          snowPlowX = SNOW_NO_PLOW;
+        } else if (ph < growEnd + plowDur) {
           const p = (ph - growEnd) / plowDur;
-          return { level: .92 * (1 - snowSmooth(p)), plowX: -86 + p * (NW + 172) };
+          snowDriftLevel = .92 * (1 - snowSmooth(p));
+          snowPlowX = -86 + p * (NW + 172);
+        } else {
+          snowDriftLevel = 0;
+          snowPlowX = SNOW_NO_PLOW;
         }
-        return { level: 0, plowX: null };
+        return;
       }
       const cycle = 600;
       const ph = ((tsec % cycle) + cycle) % cycle;
-      return { level: .92 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph / cycle)), plowX: null };
+      snowDriftLevel = .92 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph / cycle));
+      snowPlowX = SNOW_NO_PLOW;
     }
     function snowDriftTop(x, base, layer) {
       const k = layer === 0 ? 1 : .68;
@@ -3916,9 +3940,10 @@
     }
     // Аналитическое положение снежинки от общего времени (wall clock): две вкладки
     // с одинаковым размером окна рисуют одинаковый снег в один и тот же момент.
+    // В кадре нет новых объектов: только скаляры и переиспользуемые спрайты.
     function drawSnow(dt, tsec, fade) {
       nx.clearRect(0, 0, NW, NH);
-      if (!snowEnabled || fade <= .001) return;
+      if (!snowEnabled || fade <= .001 || snowCount <= 0) return;
       const reduced = reducedNow;
       const t = reduced ? 0 : tsec;
       const mx = snowPtr.active && !reduced ? snowPtr.x : -9999;
@@ -3928,13 +3953,15 @@
       const fadeStep = Math.min(1, (dt > 0 ? dt : .016) * 2.6);
       snowDriftFade += (driftTarget - snowDriftFade) * fadeStep;
       if (Math.abs(driftTarget - snowDriftFade) < .003) snowDriftFade = driftTarget;
-      const drift = snowDriftState(tsec, reduced, state.snowPlow === true);
-      const driftLevel = drift.level * snowDriftFade;
+      updateSnowDrift(tsec, reduced, state.snowPlow === true);
+      const driftLevel = snowDriftLevel * snowDriftFade;
       drawSnowDrifts(driftLevel, tsec, reduced, fade);
       const spanY = NH + 28, spanX = NW + 28;
       const driftFloor = NH - (driftLevel * 18);
-      for (let i = 0; i < snow.length; i++) {
+      for (let i = 0; i < snowCount; i++) {
         const f = snow[i];
+        const sprite = f.star ? (f.ac ? snowStarSpriteB : snowStarSpriteA) : (f.ac ? snowSpriteB : snowSpriteA);
+        if (!sprite) continue;
         let x = f.x + Math.sin(t * f.freq + f.ph) * (f.amp / Math.max(.3, f.freq));
         let y = f.y + t * f.vy;
         x = ((x % spanX) + spanX) % spanX - 14;
@@ -3949,10 +3976,11 @@
           }
         }
         if (x < -20 || x > NW + 20 || y < -20 || y > NH + 20) continue;
+        const sz = f.star ? (f.r * 2.4 * (48 / 19) + 1.5) : (f.r * 2.78);
         if (y > driftFloor && driftLevel > .05) {
           nx.globalAlpha = f.a * fade * .35;
-          nx.fillStyle = snowColCss;
-          nx.beginPath(); nx.arc(x, driftFloor + 1.5, f.r * .55, 0, 6.2832); nx.fill();
+          const half = sz * .275;
+          nx.drawImage(sprite, x - half, driftFloor + 1.5 - half, sz * .55, sz * .55);
           continue;
         }
         let a = f.a * fade * (f.z < .4 ? .8 : 1);
@@ -3961,44 +3989,122 @@
           if (hd < R) a = Math.min(.9, a + (1 - hd / R) * .16);
         }
         nx.globalAlpha = a;
-        const sprite = f.star ? (f.ac ? snowStarSpriteB : snowStarSpriteA) : (f.ac ? snowSpriteB : snowSpriteA);
-        if (sprite) {
-          const sz = f.star ? (f.r * 2.4 * (48 / 19) + 1.5) : (f.r * 2.78);
-          nx.drawImage(sprite, x - sz * .5, y - sz * .5, sz, sz);
-        } else if (f.star) {
-          nx.strokeStyle = f.ac ? snowAccentCss : snowColCss;
-          nx.lineWidth = .75;
-          const len = f.r * 2.4;
-          nx.beginPath();
-          for (let k = 0; k < 3; k++) {
-            const ang = k * Math.PI / 3;
-            nx.moveTo(x - Math.cos(ang) * len, y - Math.sin(ang) * len);
-            nx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-          }
-          nx.stroke();
-        } else {
-          nx.fillStyle = f.ac ? snowAccentCss : snowColCss;
-          nx.beginPath(); nx.arc(x, y, f.r, 0, 6.2832); nx.fill();
-        }
+        nx.drawImage(sprite, x - sz * .5, y - sz * .5, sz, sz);
       }
-      if (drift.plowX !== null && snowDriftFade > .02) drawSnowPlow(drift.plowX, tsec, reduced, snowDriftFade);
+      if (snowPlowX !== SNOW_NO_PLOW && snowDriftFade > .02) drawSnowPlow(snowPlowX, tsec, reduced, snowDriftFade);
       nx.globalAlpha = 1;
     }
+
+    // Статичный кадр для режима «уменьшить движение» и включённого энергосбережения.
+    function drawStaticSnow() {
+      if (snowDisposed) return;
+      if (!snowPaintOn()) { clearSnowCanvas(); return; }
+      snowFade = 1;
+      snowDriftFade = state.snowDrifts !== false ? 1 : 0;
+      drawSnow(0, 0, 1);
+    }
+
+    // ── отдельный цикл снега: до 30 fps, полная остановка без лишних кадров ──
+    function snowAllowed() {
+      return !snowDisposed && snowPaintOn() && !paused && !reducedNow && !document.hidden;
+    }
+    function snowStop() {
+      if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
+      snowNextTS = 0;
+      snowLastPaintTS = 0;
+    }
+    function snowTick(ts) {
+      snowRaf = 0;
+      if (!snowAllowed()) { snowNextTS = 0; snowLastPaintTS = 0; return; }
+      if (!snowNextTS) snowNextTS = ts;
+      if (ts >= snowNextTS - 1) {
+        const dt = snowLastPaintTS ? Math.min(.1, Math.max(.001, (ts - snowLastPaintTS) / 1000)) : .001;
+        snowLastPaintTS = ts;
+        snowFade = Math.min(1, snowFade + dt * .9);
+        drawSnow(dt, (performance.timeOrigin + ts) / 1000, snowFade);
+        snowDrawCount++;
+        snowNextTS += SNOW_INTERVAL;
+        if (snowNextTS <= ts) snowNextTS = ts + SNOW_INTERVAL;
+      }
+      snowRaf = requestAnimationFrame(snowTick);
+    }
+    function syncSnow() {
+      if (snowDisposed) return;
+      if (!snowPaintOn()) { snowStop(); clearSnowCanvas(); return; }
+      if (reducedNow) { snowStop(); drawStaticSnow(); return; }
+      if (!snowAllowed()) { snowStop(); return; }
+      if (!snowRaf) {
+        snowNextTS = 0;
+        snowLastPaintTS = 0;
+        snowRaf = requestAnimationFrame(snowTick);
+      }
+    }
+    function onSnowVisibility() {
+      syncSnow();
+    }
+    function onSnowResize() {
+      if (snowDisposed || snowResizeRaf) return;
+      snowResizeRaf = requestAnimationFrame(function () {
+        snowResizeRaf = 0;
+        if (snowDisposed) return;
+        snowResize();
+        syncSnow();
+      });
+    }
+    function disposeSnow() {
+      if (snowDisposed) return;
+      snowDisposed = true;
+      if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
+      if (snowResizeRaf) { cancelAnimationFrame(snowResizeRaf); snowResizeRaf = 0; }
+      snowNextTS = 0;
+      snowLastPaintTS = 0;
+      document.removeEventListener("visibilitychange", onSnowVisibility);
+      window.removeEventListener("resize", onSnowResize);
+      window.removeEventListener("pagehide", disposeSnow);
+      window.removeEventListener("unload", disposeSnow);
+      snowPtr.active = false;
+      try { nx.clearRect(0, 0, NW, NH); } catch (e) {}
+      try {
+        if (nc && nc.parentNode) nc.parentNode.removeChild(nc);
+        if (nc) { nc.width = 0; nc.height = 0; }
+      } catch (e) {}
+    }
+    document.addEventListener("visibilitychange", onSnowVisibility);
+    window.addEventListener("resize", onSnowResize, { passive: true });
+    window.addEventListener("pagehide", disposeSnow);
+    window.addEventListener("unload", disposeSnow);
+
     window.__astraSetSnow = function (on) {
       const next = on !== false;
       const turned = next !== snowEnabled;
       snowEnabled = next;
+      if (snowDisposed) return;
       if (snowIntensityApplied !== state.snowIntensity) {
         snowIntensityApplied = state.snowIntensity;
         snowResize();
         staticDirty = true;
-      } else if (turned) {
-        snowFade = 0; lastSnowTS = 0;
+      }
+      if (turned) {
+        snowFade = 0;
+        snowDriftFade = 0;
         if (!next) clearSnowCanvas();
         staticDirty = true;
       }
-      syncRun();
+      syncSnow();
     };
+    // Диагностика снега для QA: состояние цикла, число частиц, счётчик отрисовок.
+    window.__astraSnowDiag = function () {
+      return {
+        enabled: snowPaintOn(), running: snowRaf !== 0, paused: paused, reduced: reducedNow,
+        mqMatches: !!(mq && mq.matches), mqHits: mqHits,
+        hidden: !!document.hidden, disposed: snowDisposed, count: snowCount, max: SNOW_MAX,
+        fpsCap: 30, draws: snowDrawCount, fade: +snowFade.toFixed(3),
+        width: NW, height: NH, dpr: ND, canvasW: nc ? nc.width : 0, canvasH: nc ? nc.height : 0,
+        canvasInDom: !!(nc && nc.parentNode), canvasId: nc ? nc.id : "",
+        sprites: !!(snowSpriteA && snowSpriteB && snowStarSpriteA && snowStarSpriteB)
+      };
+    };
+
     window.__astraSetEye = function (on) {
       const next = on !== false;
       if (next === eyeEnabled) return;
@@ -4797,20 +4903,19 @@
         Math.abs(gvx) + Math.abs(gvy) > 14 || blinkRaw < .999;
     }
 
-    // ── общий планировщик ──
+    // ── общий планировщик (звёзды и глаз) ──
     // Один rAF-цикл; каждый слой рисуется со своей частотой, а не всё 60 раз в секунду:
-    // звёзды ≈30 fps, снег ≈25 fps. Глаз при слежении идёт с выбранной частотой
-    // (60 fps по умолчанию — каждый кадр на 60-Гц экране; 45 или 30 fps — по выбору),
-    // на доводке/моргании/саккаде — 24 fps, в спокойном режиме — 4–12 fps (медленное
-    // «дыхание» зрачка). У каждого характера глаза свои тайминги и частоты покоя.
-    // Это даёт плавность там, где она видна, и не жжёт CPU в простое.
-    let raf = 0, lastTS = 0, elapsedMs = 0, lastStarTS = 0, lastSnowTS = 0, lastEyeTS = 0, reducedNow = isReduced();
+    // звёзды ≈30 fps; снег живёт в отдельном цикле до 30 fps и полностью
+    // останавливается, когда выключен, вкладка скрыта или окно свёрнуто. Глаз при
+    // слежении идёт с выбранной частотой (60 fps по умолчанию — каждый кадр на
+    // 60-Гц экране; 45 или 30 fps — по выбору), на доводке/моргании/саккаде — 24 fps,
+    // в спокойном режиме — 4–12 fps (медленное «дыхание» зрачка).
+    // У каждого характера глаза свои тайминги и частоты покоя.
+    let raf = 0, lastTS = 0, elapsedMs = 0, lastStarTS = 0, lastEyeTS = 0, reducedNow = isReduced(), mqHits = 0;
     let avgFrameMs = 16.7, staticDirty = true, lastSaccadeK = -1;
-    const STAR_MS = 1000 / 30, SNOW_MS = 1000 / 25;
+    const STAR_MS = 1000 / 30;
     function wallNowMs() { return performance.timeOrigin + performance.now(); }
-    function snowPaintOn() { return snowEnabled && state.snow !== false; }
     function canRun() { return !paused && !reducedNow && !document.hidden; }
-    function clearSnowCanvas() { try { nx.clearRect(0, 0, NW, NH); } catch (e) {} }
     function clearEyeCanvas() { try { ex.clearRect(0, 0, EW, EH); } catch (e) {} }
     function loop(ts) {
       raf = 0;
@@ -4831,14 +4936,6 @@
         if (ts - lastStarTS >= STAR_MS - 0.5) {
           drawStars(wallSec, Math.min(1, elapsedMs / 1200));
           lastStarTS = ts;
-        }
-        if (snowPaintOn()) snowFade = Math.min(1, snowFade + dt * .9);
-        if (ts - lastSnowTS >= SNOW_MS - 0.5) {
-          if (snowPaintOn()) {
-            const dtSnow = lastSnowTS ? Math.max(.001, (ts - lastSnowTS) / 1000) : dt;
-            drawSnow(dtSnow, wallSec, snowFade);
-          }
-          lastSnowTS = ts;
         }
         if (eyeEnabled) {
           refreshEyeMode();
@@ -4889,13 +4986,7 @@
       try {
         ptr.sx = 0; ptr.sy = 0;
         drawStars(0, 1);
-        if (snowPaintOn()) {
-          snowFade = 1;
-          snowDriftFade = state.snowDrifts !== false ? 1 : 0;
-          drawSnow(0, 0, 1);
-        } else {
-          clearSnowCanvas();
-        }
+        drawStaticSnow();
         if (eyeEnabled) drawEye(wallNowMs(), 0); else clearEyeCanvas();
       } catch (err) { }
       staticDirty = false;
@@ -4910,20 +5001,23 @@
       if (r) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         if (staticDirty) drawStatic();
+        syncSnow();
         return;
       }
       if (!canRun()) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        syncSnow();
         return;
       }
       if (!raf) {
-        lastTS = 0; lastStarTS = 0; lastSnowTS = 0; lastEyeTS = 0;
+        lastTS = 0; lastStarTS = 0; lastEyeTS = 0;
         snapGaze = true;
         gvx = 0; gvy = 0; lastEyeBusy = true;
         const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-        if (Math.abs(w - SW) > 0.5 || Math.abs(h - SH) > 0.5) { starResize(); snowResize(); eyeResize(); }
+        if (Math.abs(w - SW) > 0.5 || Math.abs(h - SH) > 0.5) { starResize(); eyeResize(); }
         raf = requestAnimationFrame(loop);
       }
+      syncSnow();
     }
 
     addEventListener("pointermove", function (e) {
@@ -4957,7 +5051,6 @@
     function resizeAll() {
       resizePending = false;
       starResize();
-      snowResize();
       eyeResize();
       staticDirty = true;
       if (reducedNow) drawStatic();
@@ -4970,7 +5063,7 @@
     }, { passive: true });
     document.addEventListener("visibilitychange", syncRun);
     if (mq) {
-      const onMq = function () { syncRun(); };
+      const onMq = function () { mqHits++; syncRun(); };
       if (mq.addEventListener) mq.addEventListener("change", onMq);
       else if (mq.addListener) mq.addListener(onMq);
     }
@@ -5056,6 +5149,7 @@
       if (reducedNow) drawStatic();
     };
 
+    snowResize();
     resizeAll();
   })();
 })();
