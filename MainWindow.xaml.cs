@@ -1910,6 +1910,11 @@ public partial class MainWindow : Window
             eyeSize = SettingsStore.NormalizeEyeSize(eyeSize);
             if (_settings.NewTabEyeSize != eyeSize) { _settings.NewTabEyeSize = eyeSize; changed = true; }
         }
+        if (root.TryGetProperty("newTabEyeGlyphSet", out var nbg) && nbg.ValueKind == JsonValueKind.String)
+        {
+            var v = SettingsStore.NormalizeEyeGlyphSet(nbg.GetString());
+            if (_settings.NewTabEyeGlyphSet != v) { _settings.NewTabEyeGlyphSet = v; changed = true; }
+        }
         if (root.TryGetProperty("appIcon", out var aic) && aic.ValueKind == JsonValueKind.String)
         {
             var v = SettingsStore.NormalizeAppIcon(aic.GetString());
