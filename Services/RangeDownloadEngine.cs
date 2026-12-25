@@ -48,8 +48,9 @@ public sealed class RangeDownloadEngine
 
     private static readonly SocketsHttpHandler Handler = new()
     {
-        AllowAutoRedirect = true,
-        MaxAutomaticRedirections = 10,
+        // Редиректы обрабатываются вручную (SendGetAsync), чтобы не отправлять
+        // cookie и Referer исходного сайта на чужой хост после 30x.
+        AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.None,
         ConnectTimeout = TimeSpan.FromSeconds(15),
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
@@ -76,7 +77,9 @@ public sealed class RangeDownloadEngine
     public RangeDownloadEngine(DownloadJobState state, string? cookie, string? userAgent, Action<long> onProgress)
     {
         _state = state;
-        _cookie = cookie ?? "";
+        // Cookie исходного URL нельзя нести на другой origin после редиректа.
+        var original = string.IsNullOrWhiteSpace(state.OriginalUrl) ? state.Url : state.OriginalUrl;
+        _cookie = SameOrigin(original, state.Url) ? (cookie ?? "") : "";
         _userAgent = userAgent ?? "";
         _onProgress = onProgress;
         _downloaded = state.Segments.Sum(s => Math.Clamp(s.Pos - s.Start, 0, Math.Max(0, s.End - s.Start + 1)));
@@ -84,6 +87,75 @@ public sealed class RangeDownloadEngine
 
     public static bool IsHttpUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps);
+
+    /// <summary>Совпадают ли схема, хост и порт (для переноса cookie/Referer только на свой origin).</summary>
+    public static bool SameOrigin(string? a, string? b)
+    {
+        if (!Uri.TryCreate(a, UriKind.Absolute, out var ua) || !Uri.TryCreate(b, UriKind.Absolute, out var ub)) return false;
+        return ua.Scheme == ub.Scheme &&
+               string.Equals(ua.Host, ub.Host, StringComparison.OrdinalIgnoreCase) &&
+               ua.Port == ub.Port;
+    }
+
+    private sealed class SendResult : IDisposable
+    {
+        public HttpResponseMessage Response { get; init; } = null!;
+        public string FinalUrl { get; init; } = "";
+        public void Dispose() => Response.Dispose();
+    }
+
+    /// <summary>
+    /// GET с ручной обработкой редиректов (до 10 переходов). Cookie и Referer передаются
+    /// только на исходный origin; при переходе на другой хост они сбрасываются.
+    /// </summary>
+    private static async Task<SendResult> SendGetAsync(string url, string cookie, string referer, string userAgent,
+        long? rangeStart, long? rangeEnd, string? ifRange, CancellationToken ct)
+    {
+        var current = url;
+        var cookieNow = cookie;
+        var refererNow = referer;
+        for (var hop = 0; hop <= 10; hop++)
+        {
+            var req = CreateRequest(current, cookieNow, refererNow, userAgent, rangeStart, rangeEnd, ifRange);
+            HttpResponseMessage resp;
+            try
+            {
+                resp = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                try { req.Dispose(); } catch { }
+                throw;
+            }
+            var status = (int)resp.StatusCode;
+            if ((status == 301 || status == 302 || status == 303 || status == 307 || status == 308) && hop < 10)
+            {
+                Uri? next = null;
+                try
+                {
+                    var loc = resp.Headers.Location;
+                    if (loc != null) next = loc.IsAbsoluteUri ? loc : new Uri(new Uri(current), loc);
+                }
+                catch { }
+                if (next != null && (next.Scheme == Uri.UriSchemeHttp || next.Scheme == Uri.UriSchemeHttps))
+                {
+                    var nextUrl = next.AbsoluteUri;
+                    if (!SameOrigin(current, nextUrl))
+                    {
+                        cookieNow = "";
+                        refererNow = "";
+                    }
+                    current = nextUrl;
+                    try { resp.Dispose(); } catch { }
+                    try { req.Dispose(); } catch { }
+                    continue;
+                }
+            }
+            try { req.Dispose(); } catch { }
+            return new SendResult { Response = resp, FinalUrl = current };
+        }
+        throw new IOException("Слишком много перенаправлений");
+    }
 
     public static string BuildCookieHeader(IEnumerable<CoreWebView2Cookie> cookies)
     {
@@ -132,9 +204,9 @@ public sealed class RangeDownloadEngine
                 probe.Error = "Неподдерживаемая ссылка";
                 return probe;
             }
-            using var req = CreateRequest(url, cookie ?? "", referer ?? "", userAgent ?? "", rangeStart: 0, rangeEnd: 0);
-            using var resp = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            probe.FinalUrl = resp.RequestMessage?.RequestUri?.AbsoluteUri ?? url;
+            using var send = await SendGetAsync(url, cookie ?? "", referer ?? "", userAgent ?? "", 0, 0, null, ct).ConfigureAwait(false);
+            using var resp = send.Response;
+            probe.FinalUrl = send.FinalUrl;
             var status = (int)resp.StatusCode;
             if (status < 200 || status >= 300)
             {
@@ -272,6 +344,7 @@ public sealed class RangeDownloadEngine
                 Url = _state.Url,
                 OriginalUrl = _state.OriginalUrl,
                 Referer = _state.Referer,
+                ContainerId = _state.ContainerId,
                 FilePath = _state.FilePath,
                 PartPath = _state.PartPath,
                 TotalBytes = _state.TotalBytes,
@@ -321,8 +394,8 @@ public sealed class RangeDownloadEngine
                     FileOptions.Asynchronous);
                 try
                 {
-                    using var req = CreateRequest(_state.Url, _cookie, _state.Referer, _userAgent);
-                    using var resp = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                    using var send = await SendGetAsync(_state.Url, _cookie, _state.Referer, _userAgent, null, null, null, ct).ConfigureAwait(false);
+                    using var resp = send.Response;
                     if (!resp.IsSuccessStatusCode)
                         throw new IOException("HTTP " + (int)resp.StatusCode);
                     await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -465,6 +538,10 @@ public sealed class RangeDownloadEngine
             _state.UseRange = false;
             _state.Threads = 1;
             _state.Segments = new List<DownloadSegment>();
+            // Фиксируем отказ от Range на диске: если процесс аварийно завершится
+            // во время однопоточной загрузки, старое состояние с сегментами Range
+            // не должно использоваться для докачки уже перезаписанного .part.
+            SaveState();
             return await RunSingleStreamAsync(ct).ConfigureAwait(false);
         }
         if (_firstError != null)
@@ -523,8 +600,8 @@ public sealed class RangeDownloadEngine
             try
             {
                 var ifRange = !string.IsNullOrWhiteSpace(_state.ETag) ? _state.ETag : _state.LastModified;
-                using var req = CreateRequest(_state.Url, _cookie, _state.Referer, _userAgent, pos, seg.End, ifRange);
-                using var resp = await Client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                using var send = await SendGetAsync(_state.Url, _cookie, _state.Referer, _userAgent, pos, seg.End, ifRange, ct).ConfigureAwait(false);
+                using var resp = send.Response;
                 if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && seg.Done) return;
                 if (resp.StatusCode == HttpStatusCode.OK)
                     throw new RangeUnsupportedException("Файл на сервере изменился или сервер не поддерживает Range");
@@ -532,12 +609,14 @@ public sealed class RangeDownloadEngine
                     throw new IOException(resp.StatusCode == HttpStatusCode.Forbidden || resp.StatusCode == HttpStatusCode.Unauthorized
                         ? "Доступ запрещён (HTTP " + (int)resp.StatusCode + ")"
                         : "HTTP " + (int)resp.StatusCode);
+                long? rangeTo = null;
                 if (resp.Content.Headers.ContentRange is { } cr)
                 {
                     if (cr.From.HasValue && cr.From.Value != pos)
                         throw new IOException("Сервер вернул неверный диапазон");
                     if (cr.Length.HasValue && _state.TotalBytes > 0 && cr.Length.Value != _state.TotalBytes)
                         throw new RangeUnsupportedException("Файл на сервере изменился — повторите загрузку");
+                    rangeTo = cr.To;
                 }
                 await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 var buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
@@ -555,7 +634,18 @@ public sealed class RangeDownloadEngine
                     }
                 }
                 finally { ArrayPool<byte>.Shared.Return(buffer); }
-                if (!seg.Done) throw new IOException("Соединение закрыто раньше времени");
+                if (!seg.Done)
+                {
+                    // Некоторые серверы (CDN) честно отдают 206 укороченным диапазоном
+                    // (Content-Range: bytes pos-To/Total, To < запрошенного конца).
+                    // Это не обрыв: просто продолжаем со следующей позиции.
+                    if (rangeTo.HasValue && rangeTo.Value < seg.End && pos == rangeTo.Value + 1)
+                    {
+                        failures = 0;
+                        continue;
+                    }
+                    throw new IOException("Соединение закрыто раньше времени");
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

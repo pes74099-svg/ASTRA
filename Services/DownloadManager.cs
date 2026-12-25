@@ -152,6 +152,13 @@ public sealed partial class DownloadManager
                         it.FinishedAt = null;
                         changed = true;
                     }
+                    if (!it.CanResume && !string.IsNullOrWhiteSpace(it.FilePath))
+                    {
+                        // Без возможности докачки (нет Range/состояния/.part) не оставляем
+                        // осиротевший .part и файл состояния после аварийного закрытия.
+                        try { if (File.Exists(it.FilePath + ".part")) File.Delete(it.FilePath + ".part"); } catch { }
+                        DownloadJobStore.Delete(it.Id);
+                    }
                     if (!string.IsNullOrWhiteSpace(it.FilePath) && (it.State == "interrupted" || it.CanResume))
                         try { _reservedPaths.Add(Path.GetFullPath(it.FilePath)); } catch { }
                     _items.Add(it);
@@ -244,33 +251,40 @@ public sealed partial class DownloadManager
         }
     }
 
-    public void Attach(CoreWebView2 core, Func<string?>? refererProvider = null)
+    public void Attach(CoreWebView2 core, Func<string?>? refererProvider = null, Func<string>? containerProvider = null, Func<bool>? privateProvider = null)
     {
-        core.DownloadStarting += (_, e) => OnDownloadStarting(core, e, refererProvider);
+        core.DownloadStarting += (_, e) => OnDownloadStarting(core, e, refererProvider, containerProvider, privateProvider);
     }
 
-    private void OnDownloadStarting(CoreWebView2 core, CoreWebView2DownloadStartingEventArgs e, Func<string?>? refererProvider)
+    private void OnDownloadStarting(CoreWebView2 core, CoreWebView2DownloadStartingEventArgs e,
+        Func<string?>? refererProvider, Func<string>? containerProvider, Func<bool>? privateProvider)
     {
         var op = e.DownloadOperation;
         if (op == null) return;
         string sourceUrl = "";
+        string containerId = "";
+        bool isPrivate = false;
         try
         {
-            var candidate = refererProvider?.Invoke() ?? "";
+            isPrivate = privateProvider?.Invoke() ?? false;
+            if (!isPrivate) containerId = containerProvider?.Invoke() ?? "";
+            var candidate = isPrivate ? "" : (refererProvider?.Invoke() ?? "");
             if (RangeDownloadEngine.IsHttpUrl(candidate)) sourceUrl = candidate;
         }
         catch { }
         var total = op.TotalBytesToReceive ?? 0;
+        // Приватные вкладки не сохраняют страницу-источник и не пишут состояние докачки:
+        // для них остаётся прежний путь WebView2.
         // Размер на старте может быть ещё неизвестен — тогда сначала уточняем его
         // дешёвым Range-запросом, а на обычную загрузку WebView2 откатываемся, если
         // файл меньше 20 МБ или сервер Range не поддерживает.
-        if (MultiPartDownloadsEnabled && RangeDownloadEngine.IsHttpUrl(op.Uri) && (total <= 0 || total >= RangeThresholdBytes))
+        if (!isPrivate && MultiPartDownloadsEnabled && RangeDownloadEngine.IsHttpUrl(op.Uri) && (total <= 0 || total >= RangeThresholdBytes))
         {
             CoreWebView2Deferral? deferral = null;
             try
             {
                 deferral = e.GetDeferral();
-                _ = HandleRangeDownloadStartingAsync(core, op, e, deferral, sourceUrl);
+                _ = HandleRangeDownloadStartingAsync(core, op, e, deferral, sourceUrl, containerId);
                 return;
             }
             catch (Exception ex)

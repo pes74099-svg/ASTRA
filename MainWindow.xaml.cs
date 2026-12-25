@@ -769,7 +769,10 @@ public partial class MainWindow : Window
         core.ProcessFailed += (_, e) => SafeWebViewEvent(tab, "ProcessFailed", () => OnCoreProcessFailed(tab, e));
         try { core.LaunchingExternalUriScheme += (_, e) => SafeWebViewEvent(tab, "LaunchingExternalUriScheme", () => OnLaunchingExternalUriScheme(tab, e)); } catch { }
 
-        _downloads.Attach(core, () => (!tab.IsClosed && !tab.IsNewTab && !tab.IsInternal ? tab.Url : ""));
+        _downloads.Attach(core,
+            () => (!tab.IsClosed && !tab.IsNewTab && !tab.IsInternal && !tab.IsPrivate && !IsEphemeralFeatureTab(tab) ? tab.Url : ""),
+            () => tab.IsPrivate || IsEphemeralFeatureTab(tab) ? "" : tab.ContainerId,
+            () => tab.IsPrivate || IsEphemeralFeatureTab(tab));
         core.ContextMenuRequested += (_, e) => SafeWebViewEvent(tab, "ContextMenuRequested", () => OnPageContextMenuRequested(tab, e));
         try { tab.IsMuted = core.IsMuted; } catch { }
         core.IsMutedChanged += (_, _) => SafeWebViewEvent(tab, "IsMutedChanged", () => OnTabMutedChanged(tab));

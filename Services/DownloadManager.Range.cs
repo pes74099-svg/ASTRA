@@ -14,8 +14,8 @@ public sealed partial class DownloadManager
     /// <summary>Выключатель «Многопоточные загрузки» из настроек функций.</summary>
     public bool MultiPartDownloadsEnabled { get; set; } = true;
 
-    /// <summary>Поставщик cookie текущего профиля для докачки/прямых загрузок (задаёт MainWindow).</summary>
-    public Func<string, Task<string>>? CookieHeaderProvider { get; set; }
+    /// <summary>Поставщик cookie нужного профиля (URL, ContainerId) для докачки/прямых загрузок (задаёт MainWindow).</summary>
+    public Func<string, string, Task<string>>? CookieHeaderProvider { get; set; }
 
     private sealed class RangeInfo
     {
@@ -37,6 +37,8 @@ public sealed partial class DownloadManager
 
     private readonly Dictionary<string, RangeJob> _rangeJobs = new();
     private readonly Dictionary<string, RangeInfo> _pendingRange = new();
+    private readonly HashSet<string> _retryingIds = new();
+    private readonly HashSet<string> _retryAborted = new();
 
     private static int ChooseThreads(long total) =>
         total >= 256L * 1024 * 1024 ? 8 : total >= 64L * 1024 * 1024 ? 6 : 4;
@@ -61,17 +63,20 @@ public sealed partial class DownloadManager
     }
 
     private static DownloadJobState CreateRangeState(DownloadItem item, string url, DownloadProbe? probe,
-        string finalUrl, string referer, string userAgent, int requestedThreads)
+        string finalUrl, string referer, string userAgent, int requestedThreads, string? containerId = "")
     {
         var total = probe != null && probe.TotalBytes > 0 ? probe.TotalBytes : item.TotalBytes;
         var useRange = probe != null && probe.SupportsRange && total > 0;
         var threads = useRange ? requestedThreads : 1;
+        var final = string.IsNullOrWhiteSpace(finalUrl) ? url : finalUrl;
+        var sameOrigin = RangeDownloadEngine.SameOrigin(url, final);
         var state = new DownloadJobState
         {
             Id = item.Id,
-            Url = string.IsNullOrWhiteSpace(finalUrl) ? url : finalUrl,
+            Url = final,
             OriginalUrl = url,
-            Referer = referer ?? "",
+            Referer = sameOrigin ? (referer ?? "") : "",
+            ContainerId = containerId ?? "",
             UserAgent = userAgent ?? "",
             FilePath = item.FilePath,
             PartPath = item.FilePath + ".part",
@@ -95,7 +100,7 @@ public sealed partial class DownloadManager
 
     private async Task HandleRangeDownloadStartingAsync(CoreWebView2 core,
         CoreWebView2DownloadOperation op, CoreWebView2DownloadStartingEventArgs e, CoreWebView2Deferral deferral,
-        string referer)
+        string referer, string containerId)
     {
         var completed = false;
         try
@@ -104,6 +109,11 @@ public sealed partial class DownloadManager
             string cookie = "";
             try { cookie = RangeDownloadEngine.BuildCookieHeader(await core.CookieManager.GetCookiesAsync(url)); } catch { }
             if (!RangeDownloadEngine.IsHttpUrl(referer)) referer = "";
+            var sourcePage = referer;
+            // Referer на сетевой запрос — только на тот же origin, что и URL загрузки;
+            // на чужой хост (например, после 30x на CDN) не отправляем. Для карточки
+            // «Открыть страницу-источник» исходный адрес страницы сохраняем отдельно.
+            if (!RangeDownloadEngine.SameOrigin(sourcePage, url)) referer = "";
             string ua = "";
             try { ua = core.Settings.UserAgent ?? ""; } catch { }
 
@@ -125,7 +135,7 @@ public sealed partial class DownloadManager
                 var item = new DownloadItem
                 {
                     Url = url,
-                    SourceUrl = referer,
+                    SourceUrl = sourcePage,
                     FileName = Path.GetFileName(full),
                     FilePath = full,
                     Engine = "range",
@@ -137,7 +147,7 @@ public sealed partial class DownloadManager
                     SampleBytes = 0
                 };
                 int threads = probe.TotalBytes >= RangeThresholdBytes && MultiPartDownloadsEnabled ? ChooseThreads(probe.TotalBytes) : 1;
-                var state = CreateRangeState(item, url, probe, probe.FinalUrl, referer, ua, threads);
+                var state = CreateRangeState(item, url, probe, probe.FinalUrl, referer, ua, threads, containerId);
                 _items.Insert(0, item);
                 TrimHistory();
                 // Отменяем нативную загрузку WebView2 и ведём файл своим движком.
@@ -187,7 +197,9 @@ public sealed partial class DownloadManager
             item.SpeedBps = 0;
             item.LastProgressTick = 0;
             _pendingRange[item.Id] = info;
-            DownloadJobStore.SaveAsync(state);
+            // Синхронно: состояние ожидающей загрузки маленькое, а его отсутствие
+            // при немедленном старте из очереди/отмене не должно быть гонкой с Task.Run.
+            DownloadJobStore.Save(state);
             SaveNow();
             Notify();
             return;
@@ -199,6 +211,7 @@ public sealed partial class DownloadManager
 
     private void StartRangeJob(DownloadItem item, DownloadJobState state, RangeInfo info)
     {
+        _pendingRange.Remove(item.Id);
         item.State = "active";
         item.CanResume = false;
         item.Error = "";
@@ -339,8 +352,30 @@ public sealed partial class DownloadManager
 
     private void PauseRange(DownloadItem item)
     {
+        if (_retryingIds.Contains(item.Id) && !_rangeJobs.ContainsKey(item.Id))
+        {
+            // Проба перед повтором ещё не превратилась в загрузку — паузе нечего останавливать.
+            _retryAborted.Add(item.Id);
+            return;
+        }
         if (item.State == "queued")
         {
+            DownloadJobState? qs = null;
+            try { qs = DownloadJobStore.Load(item.Id); } catch { }
+            if (qs != null && !qs.UseRange)
+            {
+                // Однопоточная загрузка (сервер без Range) докачке не подлежит —
+                // не обещаем «Продолжить», а останавливаем как прерванную.
+                _pendingRange.Remove(item.Id);
+                item.State = "interrupted";
+                item.CanResume = false;
+                item.SpeedBps = 0;
+                item.LastProgressTick = 0;
+                item.Error = "Загрузка остановлена — докачка недоступна";
+                SaveNow();
+                Notify();
+                return;
+            }
             item.State = "paused";
             item.CanResume = true;
             item.SpeedBps = 0;
@@ -350,6 +385,20 @@ public sealed partial class DownloadManager
             return;
         }
         if (item.State != "active") return;
+        if (_rangeJobs.TryGetValue(item.Id, out var runningJob) && !runningJob.State.UseRange)
+        {
+            // Сервер не поддерживает Range (идёт однопоточная загрузка): пауза
+            // невозможна без потери прогресса, поэтому помечаем как прерванную
+            // с возможностью «Повторить», а не «Продолжить».
+            item.State = "interrupted";
+            item.CanResume = false;
+            item.SpeedBps = 0;
+            item.LastProgressTick = 0;
+            try { runningJob.Cts?.Cancel(); } catch { }
+            SaveNow();
+            Notify();
+            return;
+        }
         item.State = "paused";
         item.CanResume = true;
         item.SpeedBps = 0;
@@ -367,6 +416,8 @@ public sealed partial class DownloadManager
 
     private void CancelRange(DownloadItem item)
     {
+        if (_retryingIds.Contains(item.Id) && !_rangeJobs.ContainsKey(item.Id)) _retryAborted.Add(item.Id);
+        if (item.State != "active" && item.State != "paused" && item.State != "queued") return;
         var wasQueued = item.State == "queued";
         item.State = "cancelled";
         item.CanResume = false;
@@ -402,6 +453,7 @@ public sealed partial class DownloadManager
 
     private void RemoveRange(DownloadItem item)
     {
+        if (_retryingIds.Contains(item.Id)) _retryAborted.Add(item.Id);
         var completed = item.State == "completed";
         _pendingRange.Remove(item.Id);
         _items.Remove(item);
@@ -474,7 +526,7 @@ public sealed partial class DownloadManager
             if (old != null) info = old.Info;
             else
             {
-                var cookie = await GetCookieHeaderAsync(item.Url).ConfigureAwait(true);
+                var cookie = await GetCookieHeaderAsync(item.Url, state.ContainerId).ConfigureAwait(true);
                 info = new RangeInfo { Cookie = cookie, Referer = state.Referer, UserAgent = state.UserAgent };
             }
             if (item.State != "active" || !_items.Contains(item)) return;
@@ -558,13 +610,13 @@ public sealed partial class DownloadManager
 
     // ───────────────────────────── прямое скачивание по URL ─────────────────────────────
 
-    public async Task<string> GetCookieHeaderAsync(string url)
+    public async Task<string> GetCookieHeaderAsync(string url, string? containerId = null)
     {
         try
         {
             if (CookieHeaderProvider != null)
             {
-                var cookie = await CookieHeaderProvider(url).ConfigureAwait(true);
+                var cookie = await CookieHeaderProvider(url, containerId ?? "").ConfigureAwait(true);
                 if (!string.IsNullOrEmpty(cookie)) return cookie;
             }
         }
@@ -593,7 +645,7 @@ public sealed partial class DownloadManager
 
     /// <summary>Запускает прямое скачивание по результату ProbeUrlAsync (меню ссылок/картинок).</summary>
     public DownloadItem? StartDirectDownload(DownloadProbe probe, string originalUrl, string? referer,
-        string cookie, string userAgent, string? explicitPath, string? suggestedName)
+        string cookie, string userAgent, string? explicitPath, string? suggestedName, string? containerId = "")
     {
         try
         {
@@ -603,13 +655,11 @@ public sealed partial class DownloadManager
             string full;
             if (!string.IsNullOrWhiteSpace(explicitPath))
             {
+                // Существующий файл не удаляем заранее: он будет перезаписан только
+                // после успешного завершения (File.Move overwrite), а при ошибке/отмене останется цел.
                 full = Path.GetFullPath(explicitPath!);
                 var d = Path.GetDirectoryName(full);
                 if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d);
-                if (File.Exists(full))
-                {
-                    try { File.Delete(full); } catch { }
-                }
                 _reservedPaths.Add(full);
             }
             else
@@ -635,7 +685,7 @@ public sealed partial class DownloadManager
             };
             int threads = probe.SupportsRange && probe.TotalBytes >= RangeThresholdBytes && MultiPartDownloadsEnabled
                 ? ChooseThreads(probe.TotalBytes) : 1;
-            var state = CreateRangeState(item, originalUrl, probe, probe.FinalUrl, referer ?? "", userAgent ?? "", threads);
+            var state = CreateRangeState(item, originalUrl, probe, probe.FinalUrl, referer ?? "", userAgent ?? "", threads, containerId);
             _items.Insert(0, item);
             TrimHistory();
             EnqueueRange(item, state, new RangeInfo { Cookie = cookie ?? "", Referer = referer ?? "", UserAgent = userAgent ?? "" });
@@ -656,15 +706,15 @@ public sealed partial class DownloadManager
             var item = _items.FirstOrDefault(x => x.Id == id);
             if (item == null) return;
             if (item.State == "active" || item.State == "paused" || item.State == "queued" || item.State == "completed") return;
-            if (item.Engine != "range")
-            {
-                _ = RetryLegacyAsync(item);
-                return;
-            }
-            _ = RetryRangeAsync(item);
+            if (!_retryingIds.Add(item.Id)) return;
+            _retryAborted.Remove(item.Id);
+            if (item.Engine != "range") _ = RetryLegacyAsync(item);
+            else _ = RetryRangeAsync(item);
         }
         catch (Exception ex) { App.Log("DOWNLOAD RETRY: " + ex.Message); }
     }
+
+    private bool IsRetryAborted(DownloadItem item) => _retryAborted.Contains(item.Id) || !_items.Contains(item);
 
     private async Task RetryLegacyAsync(DownloadItem item)
     {
@@ -672,12 +722,15 @@ public sealed partial class DownloadManager
         {
             if (!RangeDownloadEngine.IsHttpUrl(item.Url)) return;
             var cookie = await GetCookieHeaderAsync(item.Url).ConfigureAwait(true);
+            if (IsRetryAborted(item)) return;
             var referer = item.SourceUrl ?? "";
             var probe = await ProbeUrlAsync(item.Url, referer, cookie, "").ConfigureAwait(true);
+            if (IsRetryAborted(item)) return;
             if (!probe.Success) return;
             StartDirectDownload(probe, item.Url, referer, cookie, "", null, item.FileName);
         }
         catch (Exception ex) { App.Log("DOWNLOAD RETRY LEGACY: " + ex.Message); }
+        finally { _retryingIds.Remove(item.Id); _retryAborted.Remove(item.Id); }
     }
 
     private async Task RetryRangeAsync(DownloadItem item)
@@ -695,13 +748,15 @@ public sealed partial class DownloadManager
                 if (_rangeJobs.TryGetValue(item.Id, out var cur) && ReferenceEquals(cur, running))
                     _rangeJobs.Remove(item.Id);
             }
-            if (!_items.Contains(item)) return;
+            if (IsRetryAborted(item)) return;
             var oldState = DownloadJobStore.Load(item.Id);
             var referer = !string.IsNullOrWhiteSpace(oldState?.Referer) ? oldState!.Referer : (item.SourceUrl ?? "");
             var ua = oldState?.UserAgent ?? "";
-            var cookie = await GetCookieHeaderAsync(item.Url).ConfigureAwait(true);
+            var containerId = oldState?.ContainerId ?? "";
+            var cookie = await GetCookieHeaderAsync(item.Url, containerId).ConfigureAwait(true);
+            if (IsRetryAborted(item)) return;
             var probe = await ProbeUrlAsync(item.Url, referer, cookie, ua).ConfigureAwait(true);
-            if (!_items.Contains(item)) return;
+            if (IsRetryAborted(item)) return;
             if (!probe.Success)
             {
                 item.State = "interrupted";
@@ -736,7 +791,7 @@ public sealed partial class DownloadManager
             item.LastProgressTick = 0;
             int threads = probe.SupportsRange && probe.TotalBytes >= RangeThresholdBytes && MultiPartDownloadsEnabled
                 ? ChooseThreads(probe.TotalBytes) : 1;
-            var state = CreateRangeState(item, item.Url, probe, probe.FinalUrl, referer, ua, threads);
+            var state = CreateRangeState(item, item.Url, probe, probe.FinalUrl, referer, ua, threads, containerId);
             item.BytesReceived = 0;
             EnqueueRange(item, state, new RangeInfo { Cookie = cookie, Referer = referer, UserAgent = ua });
         }
@@ -744,5 +799,6 @@ public sealed partial class DownloadManager
         {
             App.Log("DOWNLOAD RETRY RANGE: " + ex.Message);
         }
+        finally { _retryingIds.Remove(item.Id); _retryAborted.Remove(item.Id); }
     }
 }

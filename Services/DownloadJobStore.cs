@@ -19,6 +19,7 @@ public sealed class DownloadJobState
     public string Url { get; set; } = "";        // окончательный URL после редиректов
     public string OriginalUrl { get; set; } = "";
     public string Referer { get; set; } = "";
+    public string ContainerId { get; set; } = ""; // профиль/контейнер, из которого начата загрузка
     public string FilePath { get; set; } = "";   // итоговый путь
     public string PartPath { get; set; } = "";   // временный .part
     public long TotalBytes { get; set; } = -1;

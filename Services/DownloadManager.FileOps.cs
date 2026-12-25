@@ -18,6 +18,13 @@ public sealed partial class DownloadManager
                 error = "Нельзя переименовать активную загрузку";
                 return false;
             }
+            // Если отменённый движок ещё дописывает состояние/файл, переименование
+            // подождёт его завершения, иначе старые пути могли бы затереть новые.
+            if (_rangeJobs.TryGetValue(item.Id, out var draining) && draining.Task != null && !draining.Task.IsCompleted)
+            {
+                error = "Дождитесь остановки загрузки";
+                return false;
+            }
             var raw = (newName ?? "").Trim();
             try { raw = Path.GetFileName(raw); } catch { }
             var safe = SanitizeFileName(raw);
@@ -53,7 +60,7 @@ public sealed partial class DownloadManager
                 Notify();
                 return true;
             }
-            if (File.Exists(target) || File.Exists(target + ".part"))
+            if (File.Exists(target) || File.Exists(target + ".part") || _reservedPaths.Contains(target))
             {
                 error = "Файл с таким именем уже существует";
                 return false;

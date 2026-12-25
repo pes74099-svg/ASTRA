@@ -60,13 +60,16 @@ public partial class MainWindow
         catch (Exception ex) { App.Log("DOWNLOAD UI INIT: " + ex.Message); }
     }
 
-    private async Task<string> CookieHeaderForDownloadUrlAsync(string url)
+    private async Task<string> CookieHeaderForDownloadUrlAsync(string url, string containerId)
     {
         try
         {
+            // Cookie берём только из того же профиля/контейнера, где начата загрузка,
+            // и никогда из приватной вкладки или чужого контейнера.
+            var want = SanitizeContainerId(containerId);
             var tab = _activeTab;
-            if (tab == null || tab.IsClosed || !tab.CoreReady)
-                tab = _tabs.FirstOrDefault(t => !t.IsClosed && t.CoreReady);
+            if (tab == null || tab.IsClosed || !tab.CoreReady || tab.IsPrivate || SanitizeContainerId(tab.ContainerId) != want)
+                tab = _tabs.FirstOrDefault(t => !t.IsClosed && t.CoreReady && !t.IsPrivate && SanitizeContainerId(t.ContainerId) == want);
             if (tab == null) return "";
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return "";
             return await GetCookieHeaderAsync(tab, uri).ConfigureAwait(true);
@@ -96,7 +99,7 @@ public partial class MainWindow
             catch { }
             try
             {
-                if (!tab.IsClosed && !tab.IsNewTab && !tab.IsInternal && RangeDownloadEngine.IsHttpUrl(tab.Url))
+                if (!tab.IsClosed && !tab.IsPrivate && !IsEphemeralFeatureTab(tab) && !tab.IsNewTab && !tab.IsInternal && RangeDownloadEngine.IsHttpUrl(tab.Url))
                     referer = tab.Url;
             }
             catch { }
@@ -127,7 +130,8 @@ public partial class MainWindow
                 if (dlg.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dlg.FileName)) return;
                 explicitPath = dlg.FileName;
             }
-            var item = _downloads.StartDirectDownload(probe, url, referer, cookie, ua, explicitPath, probe.FileName);
+            var item = _downloads.StartDirectDownload(probe, url, referer, cookie, ua, explicitPath, probe.FileName,
+                tab.IsPrivate || IsEphemeralFeatureTab(tab) ? "" : tab.ContainerId);
             if (item == null)
             {
                 ShowDownloadNotice("Не удалось скачать", "Не удалось начать загрузку.");
@@ -412,16 +416,17 @@ public partial class MainWindow
 
     // ───────────────────────────── контекстное меню строки ─────────────────────────────
 
+    private void AddDownloadMenuSeparator()
+    {
+        if (_downloadCtxPanel == null) return;
+        var sep = new Border { Height = 1, Margin = new Thickness(8, 4, 8, 4) };
+        sep.SetResourceReference(Border.BackgroundProperty, "ChromeBorder");
+        _downloadCtxPanel.Children.Add(sep);
+    }
+
     private void AddDownloadMenuButton(string glyph, string text, Action? action, bool enabled = true, bool danger = false)
     {
         if (_downloadCtxPanel == null) return;
-        if (action == null)
-        {
-            var sep = new Border { Height = 1, Margin = new Thickness(8, 4, 8, 4) };
-            sep.SetResourceReference(Border.BackgroundProperty, "ChromeBorder");
-            _downloadCtxPanel.Children.Add(sep);
-            return;
-        }
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -438,20 +443,25 @@ public partial class MainWindow
         {
             Style = (Style)FindResource("MenuItemStyle"),
             Height = 32,
-            IsEnabled = enabled,
+            // Недоступный пункт остаётся в меню серым (как на странице «Загрузки»),
+            // а не превращается в разделитель.
+            IsEnabled = enabled && action != null,
             Content = grid
         };
         var captured = action;
-        btn.Click += (_, e) =>
+        if (captured != null)
         {
-            e.Handled = true;
-            try { _downloadCtxPopup!.IsOpen = false; } catch { }
-            Dispatcher.BeginInvoke(new Action(() =>
+            btn.Click += (_, e) =>
             {
-                try { captured(); }
-                catch (Exception ex) { App.Log("DOWNLOAD MENU ACTION: " + ex.Message); }
-            }), DispatcherPriority.Input);
-        };
+                e.Handled = true;
+                try { _downloadCtxPopup!.IsOpen = false; } catch { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { captured(); }
+                    catch (Exception ex) { App.Log("DOWNLOAD MENU ACTION: " + ex.Message); }
+                }), DispatcherPriority.Input);
+            };
+        }
         _downloadCtxPanel.Children.Add(btn);
     }
 
@@ -473,7 +483,7 @@ public partial class MainWindow
             _downloadCtxPanel.Children.Clear();
             AddDownloadMenuButton("↗", "Открыть", fileReady ? () => _downloads.Open(id, this) : null, fileReady);
             AddDownloadMenuButton("▣", "Показать в папке", hasPath ? () => { _downloads.ShowInFolder(id); AfterDownloadMenuAction(); } : null, hasPath);
-            AddDownloadMenuButton("", "", null);
+            AddDownloadMenuSeparator();
             if (canPause)
                 AddDownloadMenuButton("M", "Пауза", () => { _downloads.Pause(id); AfterDownloadMenuAction(); });
             else if (canResume)
@@ -483,12 +493,12 @@ public partial class MainWindow
             AddDownloadMenuButton("↻", "Повторить", canRetry ? () => { _downloads.Retry(id); AfterDownloadMenuAction(); } : null, canRetry);
             if (isLive && it.State != "queued")
                 AddDownloadMenuButton("×", "Отменить загрузку", () => { _downloads.Cancel(id); AfterDownloadMenuAction(); }, true, true);
-            AddDownloadMenuButton("", "", null);
+            AddDownloadMenuSeparator();
             AddDownloadMenuButton("⧉", "Копировать ссылку", !string.IsNullOrWhiteSpace(it.Url) ? () => CopyDownloadUrl(id) : null, !string.IsNullOrWhiteSpace(it.Url));
             AddDownloadMenuButton("❐", "Копировать файл", fileReady ? () => CopyDownloadFile(id) : null, fileReady);
             AddDownloadMenuButton("✎", "Переименовать", canRename ? () => HandleDownloadRenameAction(id, "") : null, canRename);
             AddDownloadMenuButton("↗", "Открыть страницу-источник", RangeDownloadEngine.IsHttpUrl(it.SourceUrl) ? () => OpenDownloadSourceById(id) : null, RangeDownloadEngine.IsHttpUrl(it.SourceUrl));
-            AddDownloadMenuButton("", "", null);
+            AddDownloadMenuSeparator();
             AddDownloadMenuButton("×", "Убрать из списка", () => { _downloads.Remove(id); AfterDownloadMenuAction(); });
             AddDownloadMenuButton("×", "Удалить файл", () =>
             {
