@@ -119,7 +119,7 @@
       </Style.Triggers>
     </Style>
 
-    <!-- Кнопка-иконка 32×32: плавная подложка при наведении и лёгкое сжатие при нажатии -->
+    <!-- Кнопка-иконка 32×32 -->
     <Style x:Key="IconButtonStyle" TargetType="Button">
       <Setter Property="Width" Value="{DynamicResource DensityIconSize}"/>
       <Setter Property="Height" Value="{DynamicResource DensityIconSize}"/>
@@ -132,69 +132,19 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform>
-                <ScaleTransform x:Name="pressScale" ScaleX="1" ScaleY="1"/>
-              </Grid.RenderTransform>
-              <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="7"/>
-              <Border x:Name="hover" Background="{DynamicResource HoverBrush}" CornerRadius="7" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="{DynamicResource PressBrush}" CornerRadius="7" Opacity="0" IsHitTestVisible="False"/>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="7">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Grid>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.07"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.92" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.92" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.26">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.26">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="root" Property="Opacity" Value="0.32"/>
+                <Setter Property="Opacity" Value="0.3"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -243,7 +193,7 @@
       </Style.Triggers>
     </Style>
 
-    <!-- Компактная кнопка-пилюля (индикатор защиты, рабочее пространство) -->
+    <!-- Компактная кнопка-пилюля (индикатор защиты) -->
     <Style x:Key="PillButtonStyle" TargetType="Button">
       <Setter Property="Height" Value="30"/>
       <Setter Property="Padding" Value="9,0,9,0"/>
@@ -255,66 +205,16 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform>
-                <ScaleTransform x:Name="pressScale" ScaleX="1" ScaleY="1"/>
-              </Grid.RenderTransform>
-              <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"/>
-              <Border x:Name="hover" Background="{DynamicResource HoverBrush}" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="{DynamicResource PressBrush}" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
-              <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-            </Grid>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.20">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.07"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.26">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.26">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -336,68 +236,18 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform>
-                <ScaleTransform x:Name="pressScale" ScaleX="1" ScaleY="1"/>
-              </Grid.RenderTransform>
-              <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8"/>
-              <Border x:Name="hover" Background="#14000000" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="#26000000" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
-              <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-            </Grid>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8" Opacity="1">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Opacity" Value="0.90"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.07"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.26">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.26">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Opacity" Value="0.78"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="root" Property="Opacity" Value="0.38"/>
+                <Setter TargetName="bd" Property="Opacity" Value="0.38"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -416,66 +266,16 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform>
-                <ScaleTransform x:Name="pressScale" ScaleX="1" ScaleY="1"/>
-              </Grid.RenderTransform>
-              <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="5"/>
-              <Border x:Name="hover" Background="{DynamicResource HoverBrush}" CornerRadius="5" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="{DynamicResource PressBrush}" CornerRadius="5" Opacity="0" IsHitTestVisible="False"/>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="5">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Grid>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
                 <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.13">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.88" Duration="0:0:0.09">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.88" Duration="0:0:0.09">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.24">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.14"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.24">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.14"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -483,7 +283,7 @@
       </Setter>
     </Style>
 
-    <!-- Пункт меню: мягкая подсветка без резкой смены цвета -->
+    <!-- Пункт меню -->
     <Style x:Key="MenuItemStyle" TargetType="Button">
       <Setter Property="Height" Value="{DynamicResource DensityMenuItemHeight}"/>
       <Setter Property="Background" Value="Transparent"/>
@@ -495,53 +295,18 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent">
-              <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="7"/>
-              <Border x:Name="hover" Background="{DynamicResource HoverBrush}" CornerRadius="7" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="{DynamicResource PressBrush}" CornerRadius="7" Opacity="0" IsHitTestVisible="False"/>
-              <ContentPresenter Margin="10,0" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
-            </Grid>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="10,0">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"/>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="root" Property="Opacity" Value="0.38"/>
+                <Setter Property="Opacity" Value="0.38"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -564,66 +329,16 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform>
-                <ScaleTransform x:Name="pressScale" ScaleX="1" ScaleY="1"/>
-              </Grid.RenderTransform>
-              <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
-              <Border x:Name="hover" Background="{DynamicResource HoverBrush}" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="{DynamicResource PressBrush}" CornerRadius="8" Opacity="0" IsHitTestVisible="False"/>
-              <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Grid>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.10">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.24">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.24">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.10"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -665,68 +380,18 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid x:Name="root" Background="Transparent" RenderTransformOrigin="0.5,0.5">
-              <Grid.RenderTransform>
-                <ScaleTransform x:Name="pressScale" ScaleX="1" ScaleY="1"/>
-              </Grid.RenderTransform>
-              <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6"/>
-              <Border x:Name="hover" Background="{DynamicResource HoverBrush}" CornerRadius="6" Opacity="0" IsHitTestVisible="False"/>
-              <Border x:Name="press" Background="{DynamicResource PressBrush}" CornerRadius="6" Opacity="0" IsHitTestVisible="False"/>
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Grid>
+            </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.13">
-                        <DoubleAnimation.EasingFunction><QuinticEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Trigger.EnterActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.06"/>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.92" Duration="0:0:0.09">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.92" Duration="0:0:0.09">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.EnterActions>
-                <Trigger.ExitActions>
-                  <BeginStoryboard>
-                    <Storyboard>
-                      <DoubleAnimation Storyboard.TargetName="press" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.14">
-                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.24">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.12"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                      <DoubleAnimation Storyboard.TargetName="root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.24">
-                        <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.12"/></DoubleAnimation.EasingFunction>
-                      </DoubleAnimation>
-                    </Storyboard>
-                  </BeginStoryboard>
-                </Trigger.ExitActions>
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="root" Property="Opacity" Value="0.32"/>
+                <Setter Property="Opacity" Value="0.35"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -1105,7 +770,7 @@
 
         <!-- Боковая панель Firefox: закладки / история / список для чтения -->
         <Border x:Name="FirefoxSidebar" Grid.Column="0" Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,1,0" Visibility="Collapsed" ClipToBounds="True">
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,1,0" Visibility="Collapsed">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="40"/>
@@ -1165,7 +830,7 @@
 
         <!-- Боковая панель заметок «Мой поток» -->
         <Border Grid.Column="3" x:Name="NotesPanel" Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1,0,0,0" Visibility="Collapsed" ClipToBounds="True">
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1,0,0,0" Visibility="Collapsed">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="40"/>

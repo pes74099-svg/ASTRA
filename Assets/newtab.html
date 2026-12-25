@@ -130,7 +130,9 @@
     line-height: 1;
     pointer-events: none;
   }
-  .brand-star { width: 11px; height: 11px; color: var(--accent-ink); flex: none; }
+  .brand-mark { width: 14px; height: 14px; flex: none; overflow: visible; }
+  .brand-mark .mk-a { color: var(--text); }
+  .brand-mark .mk-b { color: var(--brand-accent, var(--accent-ink)); }
   .brand-line { width: 26px; height: 1px; background: var(--line-strong); flex: none; transition: background-color var(--slow) var(--ease); }
   .wordmark {
     font-size: 12px;
@@ -143,7 +145,7 @@
 
   #eyeWrap {
     position: relative;
-    width: min(500px, 84vw, 49vh);
+    width: calc(min(500px, 84vw, 49vh) * var(--eye-scale, 1));
     aspect-ratio: 440 / 216;
     margin-top: 2px;
     top: -7px;
@@ -293,8 +295,8 @@
   }
   .engine-menu button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
   .engine-menu button[aria-checked="true"] { color: var(--text); }
-  .engine-menu .tick { width: 13px; height: 13px; flex: none; color: var(--accent-ink); opacity: 0; transform: scale(.6); transition: opacity var(--fast) var(--ease), transform 320ms var(--ease-spring); }
-  .engine-menu button[aria-checked="true"] .tick { opacity: 1; transform: scale(1); }
+  .engine-menu .tick { width: 13px; height: 13px; flex: none; color: var(--accent-ink); opacity: 0; }
+  .engine-menu button[aria-checked="true"] .tick { opacity: 1; }
 
   /* ───────────── ярлыки ───────────── */
   .tiles {
@@ -568,18 +570,42 @@
     will-change: transform;
   }
   .drawer.open { transform: translateX(0); visibility: visible; transition: transform 380ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
-  .drawer.open .drawer-head { animation: astraDrawerIn 420ms var(--ease) backwards; }
-  .drawer.open .drawer-search { animation: astraDrawerIn 420ms var(--ease) 45ms backwards; }
-  .drawer.open .drawer-body > .set-group { animation: astraDrawerIn 460ms var(--ease) backwards; }
-  .drawer.open .drawer-body > .set-group:nth-child(1) { animation-delay: 70ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(2) { animation-delay: 95ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(3) { animation-delay: 120ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(4) { animation-delay: 145ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(5) { animation-delay: 170ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(6) { animation-delay: 195ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(7) { animation-delay: 220ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(8) { animation-delay: 245ms; }
-  .drawer.open .drawer-body > .set-group:nth-child(n+9) { animation-delay: 260ms; }
+  .mark-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; margin-top: 9px; }
+  .mark-pick {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 4px 7px;
+    border: 1px solid var(--control-border);
+    border-radius: 10px;
+    background: var(--panel-2);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 10.5px;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform 260ms var(--ease-spring), box-shadow var(--fast) var(--ease);
+  }
+  .mark-tile {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, #242a34, #111318);
+    border: 1px solid color-mix(in srgb, var(--ic, var(--accent-ink)) 46%, #33363d);
+    box-shadow: inset 0 0 14px color-mix(in srgb, var(--ic, var(--accent-ink)) 22%, transparent), 0 2px 8px rgba(0, 0, 0, .28);
+  }
+  .mark-tile svg { width: 24px; height: 24px; overflow: visible; }
+  .mark-tile .mk-a { color: #fbf7ee; }
+  .mark-tile .mk-b { color: var(--ic, var(--accent-ink)); }
+  .mark-pick:hover { color: var(--text); border-color: var(--control-border-hover); }
+  .mark-pick:active { transform: scale(.97); transition-duration: 120ms; }
+  .mark-pick.active { border-color: var(--ic, var(--accent-ink)); background: color-mix(in srgb, var(--ic, var(--accent-ink)) 12%, transparent); color: var(--text); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ic, var(--accent-ink)) 28%, transparent); }
+  .mark-pick:focus-visible { outline: 2px solid var(--ic, var(--accent-ink)); outline-offset: 1px; }
   .drawer-content { flex: 1; min-height: 0; display: flex; }
   .drawer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .drawer-search { position: relative; padding: 12px 22px 10px; border-bottom: 1px solid var(--line); flex: none; }
@@ -601,8 +627,8 @@
   .check-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 12px; text-align: left; transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform 260ms var(--ease); }
   .check-chip:hover { color: var(--text); border-color: var(--control-border-hover); }
   .check-chip:active { transform: scale(.98); transition-duration: 120ms; }
-  .check-chip .chip-box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; color: transparent; font-size: 10px; line-height: 1; transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), transform 320ms var(--ease-spring); }
-  .check-chip:not(.off) .chip-box { background: var(--accent-ink); border-color: var(--accent-ink); color: #1f1810; transform: scale(1.06); }
+  .check-chip .chip-box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; flex: none; color: transparent; font-size: 10px; line-height: 1; }
+  .check-chip:not(.off) .chip-box { background: var(--accent-ink); border-color: var(--accent-ink); color: #1f1810; }
   .check-chip.off { opacity: .72; }
   .check-chip:focus-visible, .engine-row .eng-act:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
   .engine-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
@@ -656,7 +682,7 @@
   .icon-btn svg { width: 14px; height: 14px; }
   .icon-btn:hover { color: var(--text); background: var(--surface-2); border-color: var(--control-border-hover); }
   .icon-btn:active { transform: scale(.92); transition-duration: 120ms; }
-  .drawer-body { flex: 1; overflow-y: auto; padding: 4px 22px 20px; }
+  .drawer-body { position: relative; flex: 1; overflow-y: auto; padding: 4px 22px 20px; }
   .drawer-body::-webkit-scrollbar { width: 8px; }
   .drawer-body::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 2px solid var(--panel); }
   .drawer-body::-webkit-scrollbar-track { background: transparent; }
@@ -680,6 +706,8 @@
   .opt-head .opt-label { margin-bottom: 0; }
   .opt-value { font-size: 11px; color: var(--muted); white-space: nowrap; }
   .opt small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); line-height: 1.42; }
+  .opt .seg + small { margin-top: 8px; }
+  #eyeModeSeg button { height: 28px; padding: 0 6px; font-size: 11px; }
   .opt small code {
     font-family: "Cascadia Mono", Consolas, monospace;
     font-size: 10.5px;
@@ -826,17 +854,17 @@
   .btn-primary:hover { filter: brightness(1.06); }
 
   /* ───────────── появление блоков новой вкладки (плавный каскад) ───────────── */
-  body.ntp-enter .wrap > * { animation: astraRise 480ms var(--ease) both; }
-  body.ntp-enter .wrap > *:nth-child(1) { animation-delay: 0ms; animation-name: astraFade; animation-duration: 380ms; }
-  body.ntp-enter .wrap > *:nth-child(2) { animation-delay: 30ms; animation-name: astraFade; animation-duration: 560ms; }
-  body.ntp-enter .wrap > *:nth-child(3) { animation-delay: 60ms; }
-  body.ntp-enter .wrap > *:nth-child(4) { animation-delay: 95ms; }
-  body.ntp-enter .wrap > *:nth-child(5) { animation-delay: 125ms; }
-  body.ntp-enter .wrap > *:nth-child(6) { animation-delay: 155ms; }
-  body.ntp-enter .wrap > *:nth-child(7) { animation-delay: 185ms; }
-  body.ntp-enter .wrap > *:nth-child(8) { animation-delay: 205ms; }
-  body.ntp-enter .hint { animation: astraRise 480ms var(--ease) 170ms both; }
-  body.ntp-enter .bottom-bar { animation: astraFade 420ms var(--ease) 140ms both; }
+  body.ntp-enter .wrap > * { animation: astraRise 300ms var(--ease) both; }
+  body.ntp-enter .wrap > *:nth-child(1) { animation-delay: 0ms; animation-name: astraFade; animation-duration: 260ms; }
+  body.ntp-enter .wrap > *:nth-child(2) { animation-delay: 15ms; animation-name: astraFade; animation-duration: 340ms; }
+  body.ntp-enter .wrap > *:nth-child(3) { animation-delay: 25ms; }
+  body.ntp-enter .wrap > *:nth-child(4) { animation-delay: 35ms; }
+  body.ntp-enter .wrap > *:nth-child(5) { animation-delay: 45ms; }
+  body.ntp-enter .wrap > *:nth-child(6) { animation-delay: 55ms; }
+  body.ntp-enter .wrap > *:nth-child(7) { animation-delay: 65ms; }
+  body.ntp-enter .wrap > *:nth-child(8) { animation-delay: 75ms; }
+  body.ntp-enter .hint { animation: astraRise 300ms var(--ease) 60ms both; }
+  body.ntp-enter .bottom-bar { animation: astraFade 280ms var(--ease) 45ms both; }
   @keyframes astraRise {
     from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
@@ -848,10 +876,6 @@
   @keyframes astraPop {
     from { opacity: 0; transform: translateY(-5px) scale(.97); }
     to { opacity: 1; transform: translateY(0) scale(1); }
-  }
-  @keyframes astraDrawerIn {
-    from { opacity: 0; transform: translateY(12px); }
-    to { opacity: 1; transform: translateY(0); }
   }
 
   /* ───────────── адаптивность ───────────── */
@@ -869,7 +893,7 @@
     .wrap { padding: 22px 24px 82px; }
     .hint { display: none; }
     .countdown { display: none; }
-    #eyeWrap { width: min(390px, 78vw, 42vh); margin-top: 4px; }
+    #eyeWrap { width: calc(min(390px, 78vw, 42vh) * var(--eye-scale, 1)); margin-top: 4px; }
     .clock { font-size: clamp(48px, 9.6vh, 88px); }
     .date { margin-top: 7px; }
     .search { height: 48px; margin-top: 18px; }
@@ -878,7 +902,7 @@
   }
   @media (max-height: 570px) {
     .wrap { padding: 16px 20px 66px; }
-    #eyeWrap { width: min(320px, 66vw, 34vh); margin-top: 0; }
+    #eyeWrap { width: calc(min(320px, 66vw, 34vh) * var(--eye-scale, 1)); margin-top: 0; }
     .clock { font-size: clamp(42px, 9vh, 64px); }
     .date { margin-top: 5px; font-size: 12px; }
     .search { height: 44px; margin-top: 13px; }
@@ -921,6 +945,24 @@
     <symbol id="g-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M5 6.5h14v9.5h-8l-4.2 3v-3H5z"/><path d="M8.6 10.6h6.8M8.6 13h4.3"/></symbol>
     <symbol id="g-pad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"><path d="M7.6 8.5h8.8a4.5 4.5 0 0 1 4.3 5.8l-.8 2.6a2.2 2.2 0 0 1-3.8.9L14.8 16H9.2l-1.3 1.8a2.2 2.2 0 0 1-3.8-.9l-.8-2.6a4.5 4.5 0 0 1 4.3-5.8z"/><path d="M8 11v3M6.5 12.5h3M15.4 12h.01M17.3 13.6h.01"/></symbol>
     <symbol id="g-ya" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.8 19V5h-3.1a4.3 4.3 0 0 0 0 8.6h3.1M11.7 13.6 17 19"/></symbol>
+    <symbol id="g-tabs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9.2h18M8.6 5v4.2M13.4 5v4.2"/></symbol>
+    <symbol id="g-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.6 12 4l8 6.6V20H4z"/><path d="M9.6 20v-5.7h4.8V20"/></symbol>
+    <symbol id="g-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"><rect x="4" y="4" width="6.6" height="6.6" rx="1.5"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.5"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.5"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.5"/></symbol>
+    <symbol id="g-clear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.2 7V4.8h5.6V7M7.2 7l.9 12h7.8l.9-12"/><path d="M10.4 11v4.6M13.6 11v4.6"/></symbol>
+    <symbol id="g-mark-classic-a" viewBox="0 0 24 24"><path d="M12 2.2c.75 5.75 3.95 8.95 9.7 9.7v.2c-5.75.75-8.95 3.95-9.7 9.7h-.2c-.75-5.75-3.95-8.95-9.7-9.7v-.2c5.75-.75 8.95-3.95 9.7-9.7z" fill="currentColor"/></symbol>
+    <symbol id="g-mark-classic-b" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10.2" ry="4.2" transform="rotate(-24 12 12)" fill="none" stroke="currentColor" stroke-width="1.15"/></symbol>
+    <symbol id="g-mark-steel-a" viewBox="0 0 24 24"><path d="M12 2.1 15.6 8.4 21.9 12 15.6 15.6 12 21.9 8.4 15.6 2.1 12 8.4 8.4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 6.1 13.9 10.1 17.9 12 13.9 13.9 12 17.9 10.1 13.9 6.1 12 10.1 10.1z" fill="currentColor"/></symbol>
+    <symbol id="g-mark-steel-b" viewBox="0 0 24 24"><path d="M12 6.1 13.9 10.1 17.9 12 13.9 13.9 12 17.9z" fill="currentColor"/><circle cx="19.6" cy="4.9" r="1.15" fill="currentColor"/></symbol>
+    <symbol id="g-mark-sapphire-a" viewBox="0 0 24 24"><path d="M12 2.3 20.4 12 12 21.7 3.6 12z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="M12 2.3V21.7M7.9 7.3 12 12l-4.1 4.7M16.1 7.3 12 12l4.1 4.7" fill="none" stroke="currentColor" stroke-width=".95" opacity=".72"/></symbol>
+    <symbol id="g-mark-sapphire-b" viewBox="0 0 24 24"><path d="M12 2.3 20.4 12H12z" fill="currentColor"/><path d="M12 12v9.7L3.6 12z" fill="currentColor" opacity=".42"/></symbol>
+    <symbol id="g-mark-aurora-a" viewBox="0 0 24 24"><path d="M2.6 16.4c4.2-.3 6.2-3.2 8.8-6.1 2.3-2.5 4.7-4.8 10-4.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M4.4 19.8c4.5-.2 7-2.5 9.6-5.1 2.4-2.3 4.8-3.9 8.4-4" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" opacity=".58"/></symbol>
+    <symbol id="g-mark-aurora-b" viewBox="0 0 24 24"><path d="M17.7 5.6c.27 1.9 1.16 2.8 3.07 3.07-1.9.27-2.8 1.16-3.07 3.07-.27-1.9-1.16-2.8-3.07-3.07 1.9-.27 2.8-1.16 3.07-3.07z" fill="currentColor"/><path d="M6.1 13.8c1.6-2.8 3.6-5 6.5-6.5" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/></symbol>
+    <symbol id="g-mark-eclipse-a" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.1" fill="none" stroke="currentColor" stroke-width="1.45"/><path d="M12 6.7c.4 3.1 2.2 4.9 5.3 5.3-3.1.4-4.9 2.2-5.3 5.3-.4-3.1-2.2-4.9-5.3-5.3 3.1-.4 4.9-2.2 5.3-5.3z" fill="currentColor"/></symbol>
+    <symbol id="g-mark-eclipse-b" viewBox="0 0 24 24"><path d="M18.3 17.2A8.6 8.6 0 0 1 6.8 17.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="19.2" cy="5.7" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="g-mark-iris-a" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.1" fill="none" stroke="currentColor" stroke-width="1.45"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2.9v2.6M12 18.5v2.6M2.9 12h2.6M18.5 12h2.6M5.6 5.6l1.85 1.85M16.55 16.55l1.85 1.85M18.4 5.6l-1.85 1.85M7.45 16.55 5.6 18.4" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" opacity=".8"/></symbol>
+    <symbol id="g-mark-iris-b" viewBox="0 0 24 24"><path d="M12 6.8a5.2 5.2 0 1 0 4.5 7.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><circle cx="9.9" cy="9.7" r="1.05" fill="currentColor"/></symbol>
+    <symbol id="g-mark-pulsar-a" viewBox="0 0 24 24"><path d="M12 5.5c.45 3.8 2.8 6.15 6.6 6.6-3.8.45-6.15 2.8-6.6 6.6-.45-3.8-2.8-6.15-6.6-6.6 3.8-.45 6.15-2.8 6.6-6.6z" fill="currentColor"/><path d="M12 1.7v3.2M12 19.1v3.2M1.7 12.05h3.2M19.1 12.05h3.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity=".78"/></symbol>
+    <symbol id="g-mark-pulsar-b" viewBox="0 0 24 24"><path d="M4.2 19.8 19.8 4.2" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" opacity=".8"/><circle cx="19.1" cy="17.8" r="1.5" fill="currentColor"/><circle cx="12" cy="12.05" r="1.35" fill="currentColor"/></symbol>
   </defs>
 </svg>
 
@@ -930,7 +972,10 @@
 <main class="wrap">
   <header class="brand" aria-label="ASTRA">
     <span class="brand-line"></span>
-    <svg class="brand-star" aria-hidden="true"><use href="#g-star"/></svg>
+    <svg class="brand-mark" id="brandMark" aria-hidden="true">
+      <use id="brandMarkA" class="mk-a" href="#g-mark-classic-a"/>
+      <use id="brandMarkB" class="mk-b" href="#g-mark-classic-b"/>
+    </svg>
     <span class="wordmark">ASTRA</span>
     <span class="brand-line"></span>
   </header>
@@ -1035,6 +1080,14 @@
               <button type="button" class="swatch" data-accent="#a29c66" style="--sw:#a29c66" aria-label="Олива" title="Олива"></button>
               <button type="button" class="swatch" data-accent="#96718f" style="--sw:#96718f" aria-label="Слива" title="Слива"></button>
             </div>
+          </div>
+          <div class="opt">
+            <div class="opt-head">
+              <span class="opt-label">Иконка ASTRA</span>
+              <span class="opt-value" id="iconStyleValue">Классика</span>
+            </div>
+            <small>Значок окна и панели задач, а также фирменный знак на новой вкладке</small>
+            <div class="mark-grid" id="iconStyleGrid" role="group" aria-label="Иконка ASTRA"></div>
           </div>
           <div class="opt">
             <span class="opt-label" id="densityLabel">Плотность интерфейса</span>
@@ -1274,6 +1327,35 @@
               <small>Живой глаз из цифр, следящий за курсором</small>
             </div>
             <button class="switch" id="newTabEyeToggle" type="button" role="switch" aria-checked="true" aria-label="ASCII-глаз"><span></span></button>
+          </div>
+          <div class="opt" id="eyeModeRow">
+            <div class="opt-head">
+              <span class="opt-label" id="eyeModeLabel">Характер глаза</span>
+              <span class="opt-value" id="eyeModeValue">Плавный</span>
+            </div>
+            <div class="seg" id="eyeModeSeg" role="group" aria-labelledby="eyeModeLabel">
+              <button type="button" data-eyemode="smooth">Плавный</button>
+              <button type="button" data-eyemode="classic">Как было</button>
+              <button type="button" data-eyemode="lively">Живой</button>
+              <button type="button" data-eyemode="sleepy">Сонный</button>
+              <button type="button" data-eyemode="focus">Фокус</button>
+            </div>
+            <small id="eyeModeHint">Мягкая инерция: взгляд плавно догоняет курсор и замирает</small>
+          </div>
+          <div class="opt" id="eyeSizeRow">
+            <div class="opt-head">
+              <span class="opt-label" id="eyeSizeLabel">Размер глаза</span>
+              <span class="opt-value" id="eyeSizeValue">100%</span>
+            </div>
+            <div class="seg" id="eyeSizeSeg" role="group" aria-labelledby="eyeSizeLabel">
+              <button type="button" data-eyesize="80">Маленький</button>
+              <button type="button" data-eyesize="100">Средний</button>
+              <button type="button" data-eyesize="125">Большой</button>
+            </div>
+            <div class="range-row" style="margin-top:9px">
+              <input id="eyeSizeRange" type="range" min="70" max="125" step="5" value="100" aria-label="Свой размер глаза">
+            </div>
+            <small>Свой размер — потяните ползунок от 70 до 125%</small>
           </div>
           <div class="opt opt-row">
             <div>
@@ -1553,6 +1635,34 @@
   function normalizeSnowIntensity(v) {
     return (v === "light" || v === "heavy") ? v : "normal";
   }
+  const EYE_MODE_META = {
+    smooth: { label: "Плавный", hint: "Мягкая инерция: взгляд плавно догоняет курсор и замирает" },
+    classic: { label: "Как было", hint: "Классика первых версий: лёгкий отклик без инерции" },
+    lively: { label: "Живой", hint: "Любопытный и энергичный: пружинит, чаще оглядывается и моргает" },
+    sleepy: { label: "Сонный", hint: "Полуприкрытые веки, медленный взгляд и долгие моргания" },
+    focus: { label: "Фокус", hint: "Собранный и точный: почти мгновенная реакция, редкие моргания" }
+  };
+  function normalizeEyeMode(v) {
+    v = String(v === undefined || v === null ? "" : v).trim().toLowerCase();
+    if (v === "old" || v === "legacy") return "classic";
+    return (v === "classic" || v === "lively" || v === "sleepy" || v === "focus") ? v : "smooth";
+  }
+  const ICON_STYLES = [
+    { id: "classic", label: "Классика", color: "" },
+    { id: "steel", label: "Сталь", color: "#cfd7e0" },
+    { id: "sapphire", label: "Сапфир", color: "#6aa8ff" },
+    { id: "aurora", label: "Аврора", color: "#78d6a4" },
+    { id: "eclipse", label: "Затмение", color: "#f2a37c" },
+    { id: "iris", label: "Ирис", color: "#67d2e0" },
+    { id: "pulsar", label: "Пульсар", color: "#e88ac6" }
+  ];
+  function normalizeAppIcon(v) {
+    v = String(v === undefined || v === null ? "" : v).trim().toLowerCase();
+    return ICON_STYLES.some(function (s) { return s.id === v; }) ? v : "classic";
+  }
+  function normalizeEyeSize(v) {
+    return Math.round(clampNum(v, 70, 125, 100));
+  }
 
   function normalizeDensity(v) {
     return (v === "compact" || v === "spacious") ? v : "normal";
@@ -1610,6 +1720,7 @@
   const state = {
     theme: normalizeTheme(PARAMS.get("theme") || saved.theme),
     accent: normalizeAccent(PARAMS.get("accent") || saved.accent),
+    appIcon: normalizeAppIcon(saved.appIcon),
     anim: initialAnim,
     newTabAnimations: initialAnim,
     density: normalizeDensity(PARAMS.get("density") || saved.density),
@@ -1627,6 +1738,8 @@
     newTabSearch: normalizeBool(saved.newTabSearch, true),
     newTabTiles: normalizeBool(saved.newTabTiles, true),
     newTabEye: normalizeBool(saved.newTabEye, true),
+    newTabEyeMode: normalizeEyeMode(saved.newTabEyeMode),
+    newTabEyeSize: normalizeEyeSize(saved.newTabEyeSize),
     tabPreviews: normalizeSwitch(saved.tabPreviews, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
@@ -1655,6 +1768,23 @@
   window.__astraState = state;
 
   /* ───────────────────────── тема и настройки ───────────────────────── */
+  function applyEyeScale() {
+    const wrap = document.getElementById("eyeWrap");
+    if (wrap) wrap.style.setProperty("--eye-scale", String(normalizeEyeSize(state.newTabEyeSize) / 100));
+  }
+  function applyBrandIcon() {
+    const id = normalizeAppIcon(state.appIcon);
+    const a = document.getElementById("brandMarkA");
+    const b = document.getElementById("brandMarkB");
+    if (a) a.setAttribute("href", "#g-mark-" + id + "-a");
+    if (b) b.setAttribute("href", "#g-mark-" + id + "-b");
+    const mark = document.getElementById("brandMark");
+    if (mark) {
+      const style = ICON_STYLES.find(function (s) { return s.id === id; }) || ICON_STYLES[0];
+      if (style.color) mark.style.setProperty("--brand-accent", style.color);
+      else mark.style.removeProperty("--brand-accent");
+    }
+  }
   function applyContentVisibility() {
     [["clock", state.newTabClock], ["date", state.newTabDate], ["searchForm", state.newTabSearch],
      ["tiles", state.newTabTiles], ["eyeWrap", state.newTabEye]].forEach(function (pair) {
@@ -1679,10 +1809,14 @@
       actionsEl.hidden = !state.newTabTiles;
       if (state.newTabTiles) actionsEl.style.removeProperty("display"); else actionsEl.style.display = "none";
     }
+    applyEyeScale();
     if (window.__astraSetEye) window.__astraSetEye(!!state.newTabEye);
+    if (window.__astraSetEyeMode) window.__astraSetEyeMode(state.newTabEyeMode);
+    if (window.__astraSetEyeSize) window.__astraSetEyeSize(state.newTabEyeSize);
     if (window.__astraRefreshClock) window.__astraRefreshClock();
   }
   function applyThemeToDom() {
+    applyBrandIcon();
     body.dataset.theme = state.theme;
     body.dataset.anim = state.anim ? "1" : "0";
     body.classList.toggle("noanim", !state.anim || state.batterySaver === true);
@@ -1737,6 +1871,7 @@
     if (!toolbarGridBuilt) {
       toolbarGridBuilt = true;
       grid.textContent = "";
+      const frag = document.createDocumentFragment();
       TOOLBAR_BUTTONS.forEach(function (pair) {
         const b = document.createElement("button");
         b.type = "button";
@@ -1756,8 +1891,9 @@
           if (idx >= 0) hidden.splice(idx, 1); else hidden.push(pair[0]);
           setSettings({ hiddenToolbarButtons: hidden });
         });
-        grid.appendChild(b);
+        frag.appendChild(b);
       });
+      grid.appendChild(frag);
     }
     const hidden = state.hiddenToolbarButtons || [];
     grid.querySelectorAll(".check-chip").forEach(function (b) {
@@ -1772,6 +1908,8 @@
     if (!seg) return;
     const focusedEngine = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.engine : "";
     seg.textContent = "";
+    const frag = document.createDocumentFragment();
+    let focusBtn = null;
     allEngines().forEach(function (e) {
       const b = document.createElement("button");
       b.type = "button";
@@ -1780,25 +1918,87 @@
       const on = e.id === state.engine;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
-      seg.appendChild(b);
-      if (focusedEngine && focusedEngine === e.id) { try { b.focus(); } catch (err) {} }
+      frag.appendChild(b);
+      if (focusedEngine && focusedEngine === e.id) focusBtn = b;
     });
+    seg.appendChild(frag);
+    if (focusBtn) { try { focusBtn.focus(); } catch (err) {} }
   }
   let editingEngineId = "";
   // Тяжёлые списки настроек (движки, кнопки панели) строим лениво — при первом открытии
   // панели, а не при каждом старте новой вкладки. Это заметно снижает DOM и время готовности.
   let settingsHeavyBuilt = false;
+  let iconPickerBuilt = false;
+  function syncIconPicker() {
+    const grid = document.getElementById("iconStyleGrid");
+    if (!grid) return;
+    const cur = normalizeAppIcon(state.appIcon);
+    grid.querySelectorAll(".mark-pick").forEach(function (b) {
+      const on = b.dataset.icon === cur;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    const style = ICON_STYLES.find(function (s) { return s.id === cur; }) || ICON_STYLES[0];
+    const v = document.getElementById("iconStyleValue");
+    if (v) v.textContent = style.label;
+  }
+  function renderIconPicker() {
+    const grid = document.getElementById("iconStyleGrid");
+    if (!grid) return;
+    if (!iconPickerBuilt) {
+      iconPickerBuilt = true;
+      grid.textContent = "";
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const frag = document.createDocumentFragment();
+      ICON_STYLES.forEach(function (s) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mark-pick";
+        b.dataset.icon = s.id;
+        b.setAttribute("aria-pressed", "false");
+        b.title = "Иконка «" + s.label + "»";
+        if (s.color) b.style.setProperty("--ic", s.color);
+        const tile = document.createElement("span");
+        tile.className = "mark-tile";
+        const svg = document.createElementNS(SVG_NS, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("aria-hidden", "true");
+        const ua = document.createElementNS(SVG_NS, "use");
+        ua.setAttribute("class", "mk-a");
+        ua.setAttribute("href", "#g-mark-" + s.id + "-a");
+        const ub = document.createElementNS(SVG_NS, "use");
+        ub.setAttribute("class", "mk-b");
+        ub.setAttribute("href", "#g-mark-" + s.id + "-b");
+        svg.appendChild(ua);
+        svg.appendChild(ub);
+        tile.appendChild(svg);
+        const label = document.createElement("span");
+        label.textContent = s.label;
+        b.appendChild(tile);
+        b.appendChild(label);
+        b.addEventListener("click", function () {
+          setSettings({ appIcon: s.id });
+          showSettingsToast("Иконка ASTRA: " + s.label);
+        });
+        frag.appendChild(b);
+      });
+      grid.appendChild(frag);
+    }
+    syncIconPicker();
+  }
   function buildSettingsHeavyUi() {
     if (settingsHeavyBuilt) return;
     settingsHeavyBuilt = true;
     renderEngineSeg();
     renderEngineList();
     renderToolbarButtons();
+    renderIconPicker();
   }
   function renderEngineList() {
     const listEl = document.getElementById("engineList");
     if (!listEl) return;
     listEl.textContent = "";
+    const frag = document.createDocumentFragment();
     allEngines().forEach(function (e) {
       const row = document.createElement("div");
       row.className = "engine-row";
@@ -1855,8 +2055,9 @@
         });
         row.appendChild(delBtn);
       }
-      listEl.appendChild(row);
+      frag.appendChild(row);
     });
+    listEl.appendChild(frag);
   }
   function openEngineForm(engine) {
     const formEl = document.getElementById("engineForm");
@@ -1944,6 +2145,21 @@
     setSegActive("sleepSeg", "sleep", String(state.autoSleep));
     setSegActive("netLimitSeg", "netlimit", String(state.netLimit));
     setSegActive("snowIntensitySeg", "snow", state.snowIntensity);
+    setSegActive("eyeModeSeg", "eyemode", state.newTabEyeMode);
+    {
+      const em = EYE_MODE_META[state.newTabEyeMode] || EYE_MODE_META.smooth;
+      const emv = document.getElementById("eyeModeValue");
+      if (emv) emv.textContent = em.label;
+      const emh = document.getElementById("eyeModeHint");
+      if (emh) emh.textContent = em.hint;
+    }
+    setSegActive("eyeSizeSeg", "eyesize", String(state.newTabEyeSize));
+    {
+      const esv = document.getElementById("eyeSizeValue");
+      if (esv) esv.textContent = state.newTabEyeSize + "%";
+      const esr = document.getElementById("eyeSizeRange");
+      if (esr) esr.value = String(state.newTabEyeSize);
+    }
     setSegActive("sidebarModeSeg", "smode", state.sidebarMode);
     setSegActive("sidebarSideSeg", "sside", state.sidebarSide);
     setSegActive("readerThemeSeg", "rtheme", state.readerTheme);
@@ -1953,6 +2169,9 @@
       renderEngineSeg();
       renderEngineList();
       renderToolbarButtons();
+      renderIconPicker();
+    } else {
+      syncIconPicker();
     }
     const eng = engineById(state.engine);
     const engineLabelEl = document.getElementById("engineLabel");
@@ -1980,6 +2199,7 @@
       if (el) el.setAttribute("aria-checked", pair[1] ? "true" : "false");
     });
     [["snowDriftsRow", state.snow], ["snowPlowRow", state.snow && state.snowDrifts],
+     ["eyeModeRow", state.newTabEye], ["eyeSizeRow", state.newTabEye],
      ["clearExitSiteRow", state.clearOnExitSiteData], ["clearExitCacheRow", state.clearOnExitCache],
      ["clearExitHistoryRow", state.clearOnExitHistory]].forEach(function (pair) {
       const row = document.getElementById(pair[0]);
@@ -2021,6 +2241,7 @@
           type: "settings",
           theme: state.theme,
           accent: state.accent,
+          appIcon: state.appIcon,
           anim: state.anim,
           density: state.density,
           engine: state.engine,
@@ -2033,6 +2254,8 @@
           newTabSearch: state.newTabSearch,
           newTabTiles: state.newTabTiles,
           newTabEye: state.newTabEye,
+          newTabEyeMode: state.newTabEyeMode,
+          newTabEyeSize: state.newTabEyeSize,
           newTabSnow: state.snow,
           newTabAnimations: state.anim,
           snow: state.snow,
@@ -2071,6 +2294,7 @@
     if (!patch || typeof patch !== "object") return;
     if (patch.theme !== undefined) state.theme = normalizeTheme(patch.theme);
     if (patch.accent !== undefined) state.accent = normalizeAccent(patch.accent);
+    if (patch.appIcon !== undefined) state.appIcon = normalizeAppIcon(patch.appIcon);
     if (patch.anim !== undefined) state.anim = normalizeAnim(patch.anim);
     if (patch.newTabAnimations !== undefined && patch.anim === undefined) state.anim = normalizeAnim(patch.newTabAnimations);
     state.newTabAnimations = state.anim;
@@ -2093,6 +2317,8 @@
     if (patch.newTabSearch !== undefined) state.newTabSearch = normalizeBool(patch.newTabSearch, true);
     if (patch.newTabTiles !== undefined) state.newTabTiles = normalizeBool(patch.newTabTiles, true);
     if (patch.newTabEye !== undefined) state.newTabEye = normalizeBool(patch.newTabEye, true);
+    if (patch.newTabEyeMode !== undefined) state.newTabEyeMode = normalizeEyeMode(patch.newTabEyeMode);
+    if (patch.newTabEyeSize !== undefined) state.newTabEyeSize = normalizeEyeSize(patch.newTabEyeSize);
     if (patch.tabPreviews !== undefined) state.tabPreviews = normalizeSwitch(patch.tabPreviews, true);
     if (patch.nightMode !== undefined) state.nightMode = normalizeSwitch(patch.nightMode, false);
     if (patch.forceDark !== undefined) state.forceDark = normalizeSwitch(patch.forceDark, false);
@@ -2131,23 +2357,23 @@
   };
 
   const RESET_DEFAULTS = {
-    theme: "dark", accent: "#c7a76b", anim: true, density: "normal", nightMode: false, forceDark: false,
+    theme: "dark", accent: "#c7a76b", appIcon: "classic", anim: true, density: "normal", nightMode: false, forceDark: false,
     tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true,
     bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
-    newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true,
-    newTabSnow: true, snow: true, snowDrifts: false, snowPlow: false, snowIntensity: "normal",
+    newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
+    newTabEyeSize: 100, newTabSnow: true, snow: true, snowDrifts: false, snowPlow: false, snowIntensity: "normal",
     httpsOnly: false, privacySignals: true, cookieBanner: true, blockPings: false, networkLimitKbps: 0, batterySaver: false,
     clearOnExit: false, clearOnExitSiteData: true, clearOnExitCache: true, clearOnExitHistory: false,
     sidebarOpen: false, sidebarMode: "bookmarks", sidebarSide: "left", sidebarWidth: 320,
     readerTheme: "auto", readerFontSize: 17, readerWidth: 720
   };
   const RESET_SCOPES = {
-    appearance: ["theme", "accent", "density", "nightMode", "forceDark"],
+    appearance: ["theme", "accent", "appIcon", "density", "nightMode", "forceDark"],
     toolbar: ["tabPosition", "verticalTabs", "hiddenToolbarButtons", "tabPreviews", "bookmarksBarMode", "autoSleepMinutes", "memoryLimitMb"],
     search: ["engine", "customSearchEngines"],
     privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
     cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
-    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabSnow", "snow", "snowDrifts", "snowPlow", "snowIntensity", "anim", "newTabAnimations"],
+    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabEyeMode", "newTabEyeSize", "newTabSnow", "snow", "snowDrifts", "snowPlow", "snowIntensity", "anim", "newTabAnimations"],
     advanced: ["sidebarOpen", "sidebarMode", "sidebarSide", "sidebarWidth", "readerTheme", "readerFontSize", "readerWidth"]
   };
   window.__astraAfterHostReset = function (scope) {
@@ -2721,12 +2947,12 @@
   const settingsSearchClear = document.getElementById("settingsSearchClear");
   const settingsEmpty = document.getElementById("settingsEmpty");
   const SECTION_KEYWORDS = {
-    appearance: "внешний вид оформление тема theme accent акцент цвет плотность density compact normal spacious анимации переходы night nightmode ночной фильтр force dark тёмная тема сайтов",
+    appearance: "внешний вид оформление тема theme accent акцент цвет иконка icon логотип знак варианты classic steel sapphire aurora eclipse iris pulsar сталь сапфир аврора затмение ирис пульсар плотность density compact normal spacious анимации переходы night nightmode ночной фильтр force dark тёмная тема сайтов",
     toolbar: "панель и вкладки toolbar tabs вкладки положение вкладок расположение vertical карточка вкладки previews закладки bookmarks автосон сон sleep кнопки панели инструментов buttons hidden скрыть",
     search: "поиск search поисковая система engine движок яндекс google duckduckgo свои движки keyword ключевое слово bang быстрые команды",
     privacy: "приватность и сеть privacy https только https gpc dnt сигналы конфиденциальности баннеры cookie пинги ping энергосбережение battery лимитер скорости сети network limit",
     cleardata: "очистка данных clear data выход закрытие браузера cookies кэш cache история history данные сайтов",
-    newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye снег snow сугробы drifts снегоуборщик plow анимации",
+    newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб снег snow сугробы drifts снегоуборщик plow анимации",
     tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
     advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти"
   };
@@ -2812,7 +3038,8 @@
     resetAllDialog.classList.remove("open");
     resetAllDialog.setAttribute("aria-hidden", "true");
   }
-  document.getElementById("openSettings").addEventListener("click", openDrawer);
+  const openSettingsBtn = document.getElementById("openSettings");
+  openSettingsBtn.addEventListener("click", openDrawer);
   document.getElementById("closeSettings").addEventListener("click", closeDrawer);
   scrim.addEventListener("click", closeDrawer);
   modalScrim.addEventListener("click", function () { if (resetDialogOpen) closeResetAllDialog(); });
@@ -2855,6 +3082,8 @@
   bindSeg("tabPositionSeg", "pos", function (v) { setSettings({ tabPosition: v }); });
   bindSeg("engineSeg", "engine", function (v) { setSettings({ engine: v }); });
   bindSeg("snowIntensitySeg", "snow", function (v) { setSettings({ snowIntensity: v }); });
+  bindSeg("eyeModeSeg", "eyemode", function (v) { setSettings({ newTabEyeMode: v }); });
+  bindSeg("eyeSizeSeg", "eyesize", function (v) { setSettings({ newTabEyeSize: Number(v) }); });
   bindSeg("sleepSeg", "sleep", function (v) { setSettings({ autoSleepMinutes: Number(v) }); });
   bindSeg("bookmarksSeg", "bm", function (v) { setSettings({ bookmarksBarMode: v }); });
   bindSeg("netLimitSeg", "netlimit", function (v) { setSettings({ networkLimitKbps: Number(v) }); });
@@ -2914,6 +3143,30 @@
   bindRange("sidebarWidthRange", "sidebarWidth", "sidebarWidthValue");
   bindRange("readerFontRange", "readerFontSize", "readerFontValue");
   bindRange("readerWidthRange", "readerWidth", "readerWidthValue");
+  (function bindEyeSizeRange() {
+    const range = document.getElementById("eyeSizeRange");
+    if (!range) return;
+    let timer = 0;
+    const preview = function () {
+      const val = normalizeEyeSize(range.value);
+      const v = document.getElementById("eyeSizeValue");
+      if (v) v.textContent = val + "%";
+      const wrap = document.getElementById("eyeWrap");
+      if (wrap) wrap.style.setProperty("--eye-scale", String(val / 100));
+      if (window.__astraSetEyeSize) window.__astraSetEyeSize(val);
+      else setSettings({ newTabEyeSize: val }, true);
+    };
+    const commit = function () {
+      clearTimeout(timer);
+      setSettings({ newTabEyeSize: normalizeEyeSize(range.value) });
+    };
+    range.addEventListener("input", function () {
+      preview();
+      clearTimeout(timer);
+      timer = setTimeout(commit, 170);
+    });
+    range.addEventListener("change", commit);
+  })();
 
   const openClearDataBtn = document.getElementById("openClearData");
   if (openClearDataBtn) openClearDataBtn.addEventListener("click", function () {
@@ -3015,7 +3268,7 @@
     // Плавное появление блоков новой вкладки (каскад ~0,7 с, затем снимаем класс).
     if (!isReduced()) {
       body.classList.add("ntp-enter");
-      setTimeout(function () { body.classList.remove("ntp-enter"); }, 700);
+      setTimeout(function () { body.classList.remove("ntp-enter"); }, 420);
     }
 
     // ── палитра из темы и акцента ──
@@ -3152,7 +3405,7 @@
     const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
     function starResize() {
       SW = Math.max(1, innerWidth); SH = Math.max(1, innerHeight);
-      SD = Math.min(devicePixelRatio || 1, 2);
+      SD = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
       sc.width = Math.round(SW * SD); sc.height = Math.round(SH * SD);
       sx.setTransform(SD, 0, 0, SD, 0, 0);
       const n = Math.max(80, Math.min(190, Math.round(SW * SH / 13000)));
@@ -3232,7 +3485,7 @@
     }
     function snowResize() {
       NW = Math.max(1, innerWidth); NH = Math.max(1, innerHeight);
-      ND = Math.min(devicePixelRatio || 1, 2);
+      ND = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
       nc.width = Math.round(NW * ND); nc.height = Math.round(NH * ND);
       nx.setTransform(ND, 0, 0, ND, 0, 0);
       const baseCount = Math.max(38, Math.min(112, Math.round(NW * NH / 25500)));
@@ -3490,10 +3743,74 @@
     // ── ASCII-глаз (цифры 0–9): детализированная версия ──
     const DIG = "0123456789";
     const EYE_COLS = 88, EYE_ROWS = 29;
+    // Режимы характера глаза: плавный (по умолчанию), классический «как было»,
+    // живой с пружиной, сонный с полуприкрытыми веками и собранный «фокус».
+    const EYE_MODES = {
+      smooth: {
+        model: "smooth",
+        trackSmoothTime: .14, idleSmoothTime: .22, damping: 1,
+        legacyScheduler: false, trackFps: 30, smoothFps: 24, idleFps: 5, trackWindow: 900,
+        alertMs: 1700,
+        idleAfter: 1500, saccadePeriod: 2600, saccadeSeed: 0, saccadeX: .54, saccadeY: .28,
+        blinkBase: 3200, blinkPeriod: 5200, blinkDur: 300, doubleBlink: .20, doubleGap: 200,
+        lidOpen: 1, pupilAlert: .855, pupilBreath: .028, breathSpeed: .0007, pupilFollow: 0,
+        gazeX: .36, gazeY: .22
+      },
+      classic: {
+        model: "follow",
+        followActive: 11, followIdle: 10,
+        legacyScheduler: true, activeFps: 32, idleFps: 12,
+        alertMs: 1700,
+        idleAfter: 1500, saccadePeriod: 2600, saccadeSeed: 0, saccadeX: .54, saccadeY: .28,
+        blinkBase: 3200, blinkPeriod: 5200, blinkDur: 270, doubleBlink: .20, doubleGap: 200,
+        lidOpen: 1, pupilAlert: .855, pupilBreath: .028, breathSpeed: .0007, pupilFollow: 6,
+        gazeX: .36, gazeY: .22
+      },
+      lively: {
+        model: "spring",
+        trackSmoothTime: .115, idleSmoothTime: .17, damping: .56,
+        legacyScheduler: false, trackFps: 30, smoothFps: 24, idleFps: 5, trackWindow: 900,
+        alertMs: 1900,
+        idleAfter: 1300, saccadePeriod: 1700, saccadeSeed: 400, saccadeX: .72, saccadeY: .40,
+        blinkBase: 3200, blinkPeriod: 3700, blinkDur: 250, doubleBlink: .46, doubleGap: 170,
+        lidOpen: 1.04, pupilAlert: .80, pupilBreath: .060, breathSpeed: .00095, pupilFollow: 0,
+        gazeX: .42, gazeY: .26
+      },
+      sleepy: {
+        model: "smooth",
+        trackSmoothTime: .34, idleSmoothTime: .52, damping: 1,
+        legacyScheduler: false, trackFps: 24, smoothFps: 20, idleFps: 4, trackWindow: 1100,
+        alertMs: 1200,
+        idleAfter: 1800, saccadePeriod: 3900, saccadeSeed: 1300, saccadeX: .42, saccadeY: .22,
+        blinkBase: 3200, blinkPeriod: 6500, blinkDur: 680, doubleBlink: .10, doubleGap: 260,
+        lidOpen: .74, pupilAlert: .94, pupilBreath: .048, breathSpeed: .00048, pupilFollow: 0,
+        gazeX: .34, gazeY: .20
+      },
+      focus: {
+        model: "smooth",
+        trackSmoothTime: .065, idleSmoothTime: .11, damping: 1,
+        legacyScheduler: false, trackFps: 30, smoothFps: 24, idleFps: 5, trackWindow: 800,
+        alertMs: 2000,
+        idleAfter: 1700, saccadePeriod: 3300, saccadeSeed: 2200, saccadeX: .38, saccadeY: .16,
+        blinkBase: 3200, blinkPeriod: 6200, blinkDur: 230, doubleBlink: .10, doubleGap: 210,
+        lidOpen: .94, pupilAlert: .78, pupilBreath: .016, breathSpeed: .0006, pupilFollow: 0,
+        gazeX: .34, gazeY: .20
+      }
+    };
     let EW = 0, EH = 0, ED = 1, cx = 0, cy = 0, rx = 0, ry = 0, Ri = 0, Rp = 0;
     let cells = [], colInfos = [], rows = 0, cols = 0, cw = 0, ch = 0, fontPx = 8;
     let gazeTX = 0, gazeTY = 0, gx = 0, gy = 0, gvx = 0, gvy = 0, pupilScale = 1, lastEyeNow = 0, snapGaze = false;
     let lastEyeBusy = true;
+    let appliedEyeSize = normalizeEyeSize(state.newTabEyeSize);
+    let eyeModeId = "", eyeMode = EYE_MODES.smooth;
+    function refreshEyeMode(forceId) {
+      const id = forceId !== undefined ? normalizeEyeMode(forceId) : normalizeEyeMode(state.newTabEyeMode);
+      if (id === eyeModeId) return false;
+      eyeModeId = id;
+      eyeMode = EYE_MODES[id] || EYE_MODES.smooth;
+      gvx = 0; gvy = 0; lastEyeBusy = true;
+      return true;
+    }
     // Детерминированные моргания и «рассеянные» саккады от общего времени (wall clock):
     // две вкладки «Новая вкладка» выглядят одинаково в любой момент.
     const hash01 = function (n) {
@@ -3516,12 +3833,14 @@
       const rw = Number(r && r.width), rh = Number(r && r.height);
       EW = Math.max(240, Math.round(Number.isFinite(rw) && rw > 0 ? rw : 381));
       EH = Math.max(104, Math.round(Number.isFinite(rh) && rh > 0 ? rh : 187));
-      ED = Math.min(devicePixelRatio || 1, 2);
+      // Двойная плотность пикселей всегда (с запасом до 2× на HiDPI): мелкие цифры
+      // не «мылятся» и не выглядят рваными, а движение остаётся плавным на любом экране.
+      ED = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
       ec.width = Math.round(EW * ED); ec.height = Math.round(EH * ED);
       ex.setTransform(ED, 0, 0, ED, 0, 0);
       cols = EYE_COLS; rows = EYE_ROWS;
       cw = EW / cols; ch = EH / rows;
-      fontPx = Math.max(5.2, Math.min(11, ch * 1.06));
+      fontPx = Math.max(5.5, Math.min(11, Math.round(ch * 1.08 * 2) / 2));
       cx = EW / 2; cy = EH * .59;
       rx = EW * .445; ry = rx * .38;
       Ri = ry * .78;
@@ -3558,7 +3877,9 @@
         const py = (row + .5) * ch;
         for (let col = 0; col < cols; col++) {
           const ci = colInfos[col];
-          if (ci.browT <= 0 && Math.abs(ci.nx) > 1.15) continue;
+          // Всё, что рисуется, лежит внутри дуги глаза (|nx| < 1): за её пределами
+          // нет «лишних» цифр справа, а сетка становится на ~13% легче.
+          if (Math.abs(ci.nx) >= 1) continue;
           const h = ((Math.imul(col + 1, 73856093) ^ Math.imul(row + 1, 19349663)) >>> 0);
           cells.push({
             ci: ci, col: col, row: row, px: ci.px, py: py,
@@ -3576,34 +3897,70 @@
     }
     function blinkOpenAt(now) {
       if (isReduced()) return 1;
-      const dur = 300, period = 5200, base = 3200;
+      const mp = eyeMode;
+      const dur = mp.blinkDur, period = mp.blinkPeriod, base = mp.blinkBase;
       const k = Math.floor((now - base) / period);
       for (let j = k - 1; j <= k; j++) {
         if (j < 0) continue;
         const start = base + j * period;
         const p = (now - start) / dur;
         if (p >= 0 && p < 1) return blinkCurve(p);
-        if (hash01(j * 7 + 3) < .2) {
-          const p2 = (now - (start + dur + 200)) / dur;
+        if (hash01(j * 7 + 3) < mp.doubleBlink) {
+          const p2 = (now - (start + dur + mp.doubleGap)) / dur;
           if (p2 >= 0 && p2 < 1) return blinkCurve(p2);
         }
       }
       return 1;
     }
 
-    // Крошечный логотип ASTRA в зрачке: четырёхлучевая звезда с орбитой,
-    // еле тёплое свечение — заметно лишь если приглядеться.
+    // Крошечная эмблема в зрачке: у каждого варианта иконки ASTRA свой знак
+    // (классика — компасная звезда, сталь — гранёная роза, сапфир — кристалл,
+    // аврора — ленты, затмение — корона, ирис — радужка, пульсар — лучи).
+    // Тонкая, без неонового свечения; при reduced-режиме статична.
+    let pupilSkinKey = "", pupilInk = "#f5d79d", pupilGlowRgb = [255, 223, 158];
+    function getPupilSkin() {
+      const id = normalizeAppIcon(state.appIcon);
+      const light = body.dataset.theme === "light";
+      const key = id + "|" + state.accent + "|" + (light ? "l" : "d");
+      if (key === pupilSkinKey) return id;
+      pupilSkinKey = key;
+      const style = ICON_STYLES.find(function (s) { return s.id === id; }) || ICON_STYLES[0];
+      const base = style.color ? parseHex(style.color) : null;
+      if (base) {
+        const target = light ? [43, 33, 20] : [255, 247, 236];
+        const t = light ? .40 : .16;
+        const ink = base.map(function (v, i) { return Math.round(v + (target[i] - v) * t); });
+        pupilInk = "rgb(" + ink.join(",") + ")";
+        pupilGlowRgb = base;
+      } else {
+        pupilInk = COL.logo || "#f5d79d";
+        pupilGlowRgb = parseHex(COL.logoGlow) || [255, 223, 158];
+      }
+      return id;
+    }
+    function pupilStar(pts, ro, waist) {
+      for (let k = 0; k < pts * 2; k++) {
+        const ang = -Math.PI / 2 + k * Math.PI / pts;
+        const rr = (k & 1) ? waist : ro;
+        const x = Math.cos(ang) * rr, y = Math.sin(ang) * rr;
+        if (k === 0) ex.moveTo(x, y); else ex.lineTo(x, y);
+      }
+      ex.closePath();
+    }
     function drawPupilLogo(ix, iy, RpNow, open, now, reduced) {
       if (!Number.isFinite(ix) || !Number.isFinite(iy) || !Number.isFinite(RpNow) || !Number.isFinite(open) ||
           !Number.isFinite(cw) || !Number.isFinite(fontPx) || !Number.isFinite(now)) return;
       const clipR = RpNow - cw * .82;
       if (!Number.isFinite(clipR) || clipR < 3 || fontPx <= 0) return;
-      const R = RpNow * .38;
+      const R = RpNow * .36;
       if (!Number.isFinite(R) || R < 2.2) return;
-      const pulse = reduced ? 1 : .80 + .20 * (.5 + .5 * Math.sin(now * .00105));
+      const emblem = getPupilSkin();
+      // Эмблема намеренно приглушённая: в обычном размере глаза лишь угадывается,
+      // но при взгляде в зрачок видно знак выбранной иконки.
+      const pulse = reduced ? .52 : .48 + .04 * Math.sin(now * .00105);
       const duLift = gy * .26, dlShift = gy * .18;
       ex.save();
-      // обрезка по раскрытой глазной щели (лого не вылезает за веки при моргании)
+      // обрезка по раскрытой глазной щели (эмблема не вылезает за веки при моргании)
       ex.beginPath();
       let started = false;
       for (let i = 0; i < colInfos.length; i++) {
@@ -3624,77 +3981,272 @@
       ex.arc(ix, iy, clipR, 0, Math.PI * 2);
       ex.clip();
 
-      const glowRgb = parseHex(COL.logoGlow) || [255, 223, 158];
-      const gcol = glowRgb.join(",");
-      const halo = ex.createRadialGradient(ix, iy, R * .1, ix, iy, clipR);
-      halo.addColorStop(0, "rgba(" + gcol + ",0.06)");
-      halo.addColorStop(.46, "rgba(" + gcol + ",0.022)");
+      // мягкий ореол (едва заметный, без неона)
+      const gcol = pupilGlowRgb.join(",");
+      const halo = ex.createRadialGradient(ix, iy, R * .15, ix, iy, clipR);
+      halo.addColorStop(0, "rgba(" + gcol + ",0.05)");
+      halo.addColorStop(.5, "rgba(" + gcol + ",0.016)");
       halo.addColorStop(1, "rgba(" + gcol + ",0)");
       ex.globalAlpha = pulse;
       ex.fillStyle = halo;
       ex.beginPath(); ex.arc(ix, iy, clipR, 0, Math.PI * 2); ex.fill();
 
-      // тонкая наклонённая орбита, как на иконке приложения
-      ex.strokeStyle = COL.logo;
-      ex.globalAlpha = .07 * pulse;
-      ex.lineWidth = Math.max(.55, R * .075);
-      ex.beginPath(); ex.ellipse(ix, iy, R * 1.30, R * .46, -.42, 0, Math.PI * 2); ex.stroke();
+      const pxu = Math.max(.62, R * .085);
+      ex.fillStyle = pupilInk;
+      ex.strokeStyle = pupilInk;
+      ex.lineCap = "round";
+      ex.lineJoin = "round";
+      ex.save();
+      ex.translate(ix, iy);
 
-      // четырёхлучевая звезда ASTRA с мягким свечением
-      ex.globalAlpha = .09 * pulse;
-      ex.fillStyle = COL.logo;
-      ex.shadowColor = "rgba(" + gcol + ",0.70)";
-      ex.shadowBlur = Math.max(2, R * .80);
-      const inner = R * .235;
-      ex.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const ang = -Math.PI / 2 + k * Math.PI / 4;
-        const rr = (k & 1) ? inner : R;
-        const px2 = ix + Math.cos(ang) * rr, py2 = iy + Math.sin(ang) * rr;
-        if (k === 0) ex.moveTo(px2, py2); else ex.lineTo(px2, py2);
+      if (emblem === "steel") {
+        // Гранёная роза ветров: четыре чередующиеся грани, окантовка и дуга орбиты.
+        const rot = -.14 + (reduced ? 0 : Math.sin(now * .00042) * .035);
+        ex.rotate(rot);
+        const Ro = R * 1.02, wa = R * .48;
+        const tips = [[0, -Ro], [Ro, 0], [0, Ro], [-Ro, 0]];
+        const mids = [[wa, 0], [0, wa], [-wa, 0], [0, -wa]];
+        const alphas = [.64, .46, .54, .38];
+        for (let k = 0; k < 4; k++) {
+          const tip = tips[k], nextMid = mids[(k + 1) % 4];
+          ex.globalAlpha = alphas[k] * pulse;
+          ex.beginPath(); ex.moveTo(0, 0); ex.lineTo(tip[0], tip[1]); ex.lineTo(nextMid[0], nextMid[1]); ex.closePath(); ex.fill();
+        }
+        ex.globalAlpha = .64 * pulse;
+        ex.lineWidth = Math.max(.7, R * .085);
+        ex.beginPath();
+        for (let k = 0; k < 8; k++) {
+          const q = (k & 1) ? mids[(k >> 1) % 4] : tips[k >> 1];
+          if (k === 0) ex.moveTo(q[0], q[1]); else ex.lineTo(q[0], q[1]);
+        }
+        ex.closePath(); ex.stroke();
+        ex.globalAlpha = .82 * pulse;
+        ex.beginPath(); pupilStar(4, R * .44, R * .125); ex.fill();
+        ex.globalAlpha = .34 * pulse;
+        ex.lineWidth = Math.max(.65, R * .08);
+        ex.beginPath(); ex.arc(0, 0, R * 1.40, -.55, .92); ex.stroke();
+        ex.globalAlpha = .74 * pulse;
+        ex.beginPath();
+        ex.arc(Math.cos(.92) * R * 1.40, Math.sin(.92) * R * 1.40, Math.max(.75, R * .12), 0, Math.PI * 2);
+        ex.fill();
+      } else if (emblem === "sapphire") {
+        // Огранённый кристалл: корона, площадка и павильон.
+        ex.rotate(reduced ? 0 : Math.sin(now * .00038) * .03);
+        const gem = [[0, -1.04], [.76, -.34], [.57, .16], [0, 1.06], [-.57, .16], [-.76, -.34]];
+        const G = gem.map(function (q) { return [q[0] * R, q[1] * R]; });
+        ex.globalAlpha = .15 * pulse;
+        ex.beginPath(); G.forEach(function (q, i) { if (i) ex.lineTo(q[0], q[1]); else ex.moveTo(q[0], q[1]); }); ex.closePath(); ex.fill();
+        const facets = [
+          [0, 2, .40], [0, 1, .52], [0, 3, .38], [0, 5, .46],
+          [1, 4, .28], [1, 5, .22], [4, 3, .34], [4, 5, .20]
+        ];
+        const tris = [
+          [G[0], G[5], G[1]], [G[5], G[2], G[1]], [G[0], G[5], G[2]], [G[0], G[2], G[4]],
+          [G[2], G[3], G[4]], [G[0], G[1], G[2]]
+        ];
+        const triA = [.50, .28, .44, .36, .24, .30];
+        for (let k = 0; k < tris.length; k++) {
+          ex.globalAlpha = triA[k] * pulse;
+          ex.beginPath(); ex.moveTo(tris[k][0][0], tris[k][0][1]);
+          ex.lineTo(tris[k][1][0], tris[k][1][1]); ex.lineTo(tris[k][2][0], tris[k][2][1]); ex.closePath(); ex.fill();
+        }
+        ex.globalAlpha = .55 * pulse;
+        ex.lineWidth = Math.max(.7, R * .085);
+        ex.beginPath(); G.forEach(function (q, i) { if (i) ex.lineTo(q[0], q[1]); else ex.moveTo(q[0], q[1]); }); ex.closePath(); ex.stroke();
+        ex.globalAlpha = .34 * pulse;
+        ex.lineWidth = Math.max(.55, R * .065);
+        ex.beginPath(); ex.moveTo(G[0][0], G[0][1]); ex.lineTo(G[3][0], G[3][1]); ex.stroke();
+        ex.globalAlpha = .8 * pulse;
+        ex.beginPath(); pupilStar(4, R * .24, R * .045); ex.fill();
+        ex.translate(-R * .30, -R * .52); ex.beginPath(); pupilStar(4, R * .24, R * .045); ex.fill();
+      } else if (emblem === "aurora") {
+        // Ленты полярного сияния и две искры.
+        const sway = reduced ? 0 : Math.sin(now * .00055) * R * .05;
+        ex.globalAlpha = .60 * pulse;
+        ex.lineWidth = Math.max(1.0, R * .15);
+        ex.beginPath(); ex.moveTo(-R * 1.15, R * .58);
+        ex.bezierCurveTo(-R * .55, R * .48 + sway, -R * .34, -R * .66, R * .18, -R * .62);
+        ex.bezierCurveTo(R * .55, -R * .59, R * .66, -R * .12, R * 1.16, -R * .28);
+        ex.stroke();
+        ex.globalAlpha = .38 * pulse;
+        ex.lineWidth = Math.max(.75, R * .10);
+        ex.beginPath(); ex.moveTo(-R * 1.02, R * .94);
+        ex.bezierCurveTo(-R * .54, R * .80 - sway, -R * .24, -R * .08, R * .28, -R * .12);
+        ex.bezierCurveTo(R * .62, -R * .15, R * .76, R * .16, R * 1.04, R * .04);
+        ex.stroke();
+        ex.globalAlpha = .26 * pulse;
+        ex.lineWidth = Math.max(.6, R * .075);
+        ex.beginPath(); ex.moveTo(-R * .48, R * 1.02);
+        ex.bezierCurveTo(-R * .12, R * .38 + sway, R * .34, R * .34, R * .78, R * .58);
+        ex.stroke();
+        ex.globalAlpha = .78 * pulse;
+        ex.save(); ex.translate(-R * .54, -R * .58); ex.beginPath(); pupilStar(4, R * .33, R * .07); ex.fill(); ex.restore();
+        ex.globalAlpha = .55 * pulse;
+        ex.beginPath(); ex.arc(R * .72, -R * .66, Math.max(.7, R * .09), 0, Math.PI * 2); ex.fill();
+      } else if (emblem === "eclipse") {
+        // Солнечное затмение: тёмный диск, яркий серп короны и лучи.
+        const ringR = R * 1.0;
+        ex.globalAlpha = .16 * pulse;
+        ex.beginPath(); ex.arc(0, 0, ringR, 0, Math.PI * 2); ex.fill();
+        ex.globalAlpha = .52 * pulse;
+        ex.lineWidth = Math.max(.7, R * .085);
+        ex.beginPath(); ex.arc(0, 0, ringR, 0, Math.PI * 2); ex.stroke();
+        // корона: 10 коротких лучей с внешней стороны
+        ex.globalAlpha = .30 * pulse;
+        ex.lineWidth = Math.max(.55, R * .065);
+        for (let k = 0; k < 12; k++) {
+          const ang = k * Math.PI / 6 + .08;
+          const r0 = ringR + R * (.18 + .05 * Math.sin(k * 2.3));
+          const r1 = ringR + R * (.44 + .10 * Math.sin(k * 1.7));
+          ex.beginPath(); ex.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+          ex.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1); ex.stroke();
+        }
+        // яркий серп по нижне-левой дуге
+        ex.globalAlpha = .82 * pulse;
+        ex.lineWidth = Math.max(1.15, R * .16);
+        ex.beginPath(); ex.arc(0, 0, ringR, 2.02, 3.96); ex.stroke();
+        // звезда в центре
+        ex.globalAlpha = .62 * pulse;
+        ex.beginPath(); pupilStar(4, R * .50, R * .11); ex.fill();
+        ex.globalAlpha = .42 * pulse;
+        ex.beginPath(); pupilStar(4, R * .22, R * .045); ex.fill();
+      } else if (emblem === "iris") {
+        // Радужка: волокна, зрачковое кольцо и блик.
+        const spin = reduced ? 0 : now * .00010;
+        ex.rotate(spin);
+        ex.globalAlpha = .38 * pulse;
+        ex.lineWidth = Math.max(.65, R * .08);
+        for (let k = 0; k < 14; k++) {
+          const ang = k * Math.PI * 2 / 14;
+          const ri = R * .48, ro = R * (k % 2 ? .92 : 1.08);
+          ex.beginPath(); ex.moveTo(Math.cos(ang) * ri, Math.sin(ang) * ri);
+          ex.lineTo(Math.cos(ang) * ro, Math.sin(ang) * ro); ex.stroke();
+        }
+        ex.globalAlpha = .25 * pulse;
+        ex.lineWidth = Math.max(.55, R * .065);
+        for (let k = 0; k < 14; k++) {
+          const ang = (k + .5) * Math.PI * 2 / 14;
+          ex.beginPath(); ex.moveTo(Math.cos(ang) * R * .54, Math.sin(ang) * R * .54);
+          ex.lineTo(Math.cos(ang) * R * .86, Math.sin(ang) * R * .86); ex.stroke();
+        }
+        ex.globalAlpha = .60 * pulse;
+        ex.lineWidth = Math.max(.8, R * .10);
+        ex.beginPath(); ex.arc(0, 0, R * .44, 0, Math.PI * 2); ex.stroke();
+        ex.globalAlpha = .74 * pulse;
+        ex.beginPath(); ex.arc(0, 0, R * .18, 0, Math.PI * 2); ex.fill();
+        ex.globalAlpha = .66 * pulse;
+        ex.lineWidth = Math.max(.85, R * .11);
+        ex.beginPath(); ex.arc(0, 0, R * .72, -2.42, -1.58); ex.stroke();
+      } else if (emblem === "pulsar") {
+        // Пульсар: скрещённые лучи, центральная звезда и орбитальные спутники.
+        ex.globalAlpha = .20 * pulse;
+        ex.lineWidth = Math.max(1.6, R * .24);
+        ex.beginPath(); ex.moveTo(-R * 1.6, 0); ex.lineTo(R * 1.6, 0);
+        ex.moveTo(0, -R * 1.6); ex.lineTo(0, R * 1.6); ex.stroke();
+        ex.globalAlpha = .50 * pulse;
+        ex.lineWidth = Math.max(.75, R * .09);
+        ex.beginPath(); ex.moveTo(-R * 1.72, 0); ex.lineTo(R * 1.72, 0);
+        ex.moveTo(0, -R * 1.72); ex.lineTo(0, R * 1.72); ex.stroke();
+        ex.globalAlpha = .28 * pulse;
+        ex.lineWidth = Math.max(.6, R * .075);
+        ex.beginPath(); ex.moveTo(-R * 1.02, -R * 1.02); ex.lineTo(R * 1.02, R * 1.02);
+        ex.moveTo(R * 1.02, -R * 1.02); ex.lineTo(-R * 1.02, R * 1.02); ex.stroke();
+        ex.globalAlpha = .68 * pulse;
+        ex.beginPath(); pupilStar(4, R * .72, R * .13); ex.fill();
+        ex.globalAlpha = .86 * pulse;
+        ex.beginPath(); ex.arc(0, 0, Math.max(1.0, R * .15), 0, Math.PI * 2); ex.fill();
+        const orb = (reduced ? .72 : .72 + now * .00028) % (Math.PI * 2);
+        ex.globalAlpha = .70 * pulse;
+        ex.beginPath(); ex.arc(Math.cos(orb) * R * 1.28, Math.sin(orb) * R * 1.28, Math.max(.75, R * .11), 0, Math.PI * 2); ex.fill();
+        ex.globalAlpha = .42 * pulse;
+        ex.beginPath(); ex.arc(Math.cos(orb + Math.PI) * R * 1.28, Math.sin(orb + Math.PI) * R * 1.28, Math.max(.6, R * .085), 0, Math.PI * 2); ex.fill();
+      } else {
+        // Классика: компасная звезда с малой диагональной розой и дугой орбиты.
+        ex.rotate(reduced ? 0 : Math.sin(now * .00045) * .04);
+        ex.globalAlpha = .34 * pulse;
+        ex.lineWidth = Math.max(.7, R * .085);
+        ex.beginPath(); ex.arc(0, 0, R * 1.34, .50, 2.72); ex.stroke();
+        ex.globalAlpha = .32 * pulse;
+        ex.beginPath(); pupilStar(4, R * .58, R * .10); ex.fill();
+        // диагональная малая роза (поворот на 45°)
+        ex.save(); ex.rotate(Math.PI / 4); ex.beginPath(); pupilStar(4, R * .54, R * .095); ex.fill(); ex.restore();
+        ex.globalAlpha = .64 * pulse;
+        ex.beginPath(); pupilStar(4, R * 1.16, R * .17); ex.fill();
+        ex.globalAlpha = .72 * pulse;
+        const aDot = 2.72;
+        ex.beginPath(); ex.arc(Math.cos(aDot) * R * 1.34, Math.sin(aDot) * R * 1.34, Math.max(.7, R * .10), 0, Math.PI * 2); ex.fill();
       }
-      ex.closePath();
-      ex.fill();
+      ex.restore();
       ex.restore();
     }
 
     function drawEye(now, elapsedMs) {
       if (!Number.isFinite(now)) now = wallNowMs();
+      refreshEyeMode();
+      const mp = eyeMode;
       if (!Number.isFinite(lastEyeNow)) lastEyeNow = now - 16;
       if (!Number.isFinite(gx)) gx = 0;
       if (!Number.isFinite(gy)) gy = 0;
+      if (!Number.isFinite(gvx)) gvx = 0;
+      if (!Number.isFinite(gvy)) gvy = 0;
       if (!Number.isFinite(gazeTX)) gazeTX = 0;
       if (!Number.isFinite(gazeTY)) gazeTY = 0;
       if (!Number.isFinite(pupilScale) || pupilScale <= 0) pupilScale = 1;
       ex.clearRect(0, 0, EW, EH);
       const reduced = isReduced();
       const rawOpen = blinkOpenAt(now);
-      const open = Math.max(.02, Math.min(1, Number.isFinite(rawOpen) ? rawOpen : 1));
+      const blinkRaw = Math.max(.02, Math.min(1, Number.isFinite(rawOpen) ? rawOpen : 1));
+      const open = Math.max(.02, Math.min(1, blinkRaw * mp.lidOpen));
       const dt = Math.min(.08, Math.max(.001, (now - lastEyeNow) / 1000));
       lastEyeNow = now;
 
-      // цель взгляда: курсор, а при простое — плавные саккады
+      // цель взгляда: курсор, а при простое — саккады в характере выбранного режима
       if (!Number.isFinite(lastPointerAt)) lastPointerAt = now - 1e9;
       const idleFor = now - lastPointerAt;
       let txN = 0, tyN = 0;
       if (!reduced) {
-        if (idleFor > 1500) {
-          const sacK = Math.floor(now / 2600);
-          txN = (hash01(sacK * 2 + 11) * 2 - 1) * .54;
-          tyN = (hash01(sacK * 2 + 12) * 2 - 1) * .28;
+        if (idleFor > mp.idleAfter) {
+          const sacK = Math.floor((now + mp.saccadeSeed) / mp.saccadePeriod);
+          txN = (hash01(sacK * 2 + 11) * 2 - 1) * mp.saccadeX;
+          tyN = (hash01(sacK * 2 + 12) * 2 - 1) * mp.saccadeY;
         } else {
           txN = gazeTX; tyN = gazeTY;
         }
       }
       if (!Number.isFinite(txN)) txN = 0;
       if (!Number.isFinite(tyN)) tyN = 0;
-      const targetX = txN * rx * .36;
-      const targetY = tyN * ry * .22;
+      const targetX = txN * rx * mp.gazeX;
+      const targetY = tyN * ry * mp.gazeY;
       if (snapGaze || reduced) { gx = targetX; gy = targetY; gvx = 0; gvy = 0; snapGaze = false; }
+      else if (mp.model === "follow") {
+        // «Как было»: экспоненциальное следование без инерции и перелёта.
+        const follow = 1 - Math.exp(-dt * (idleFor > mp.idleAfter ? mp.followIdle : mp.followActive));
+        gx += (targetX - gx) * follow;
+        gy += (targetY - gy) * follow;
+        gvx = 0; gvy = 0;
+      }
+      else if (mp.model === "spring") {
+        // «Живой»: недодемпфированная пружина с мягким перелётом у цели.
+        const smoothTime = idleFor > mp.idleAfter ? mp.idleSmoothTime : mp.trackSmoothTime;
+        const omega = 2 / smoothTime;
+        const kSpring = omega * omega;
+        const kDamp = 2 * mp.damping * omega;
+        gvx += (kSpring * (targetX - gx) - kDamp * gvx) * dt;
+        gvy += (kSpring * (targetY - gy) - kDamp * gvy) * dt;
+        gx += gvx * dt;
+        gy += gvy * dt;
+        const limX = rx * (mp.gazeX + .16), limY = ry * (mp.gazeY + .16);
+        if (gx > limX) { gx = limX; gvx = Math.min(0, gvx); }
+        else if (gx < -limX) { gx = -limX; gvx = Math.max(0, gvx); }
+        if (gy > limY) { gy = limY; gvy = Math.min(0, gvy); }
+        else if (gy < -limY) { gy = -limY; gvy = Math.max(0, gvy); }
+        if (!Number.isFinite(gx) || !Number.isFinite(gvx)) { gx = targetX; gvx = 0; }
+        if (!Number.isFinite(gy) || !Number.isFinite(gvy)) { gy = targetY; gvy = 0; }
+      }
       else {
         // Критически задемпфированная пружина (SmoothDamp): взгляд плавно разгоняется
         // и мягко тормозит у цели без рывков; саккады в простое чуть медленнее.
-        const smoothTime = idleFor > 1500 ? .22 : .14;
+        const smoothTime = idleFor > mp.idleAfter ? mp.idleSmoothTime : mp.trackSmoothTime;
         const omega = 2 / smoothTime;
         const xk = omega * dt;
         const expK = 1 / (1 + xk + .48 * xk * xk + .235 * xk * xk * xk);
@@ -3710,10 +4262,16 @@
         if (!Number.isFinite(gy) || !Number.isFinite(gvy)) { gy = targetY; gvy = 0; }
       }
 
-      // зрачок слегка сужается при активном движении курсора и «дышит» в покое
-      const alert = !reduced && idleFor < 1700;
-      const pupilTarget = reduced ? 1 : (alert ? .855 : 1 + .028 * Math.sin(now * .0007));
+      // зрачок: сужается при активном движении курсора, «дышит» в покое;
+      // у «Живого» слегка расширяется на разгоне, у «Сонного» — широкий и вялый
+      const alert = !reduced && idleFor < mp.alertMs;
+      let pupilTarget = reduced ? 1 : (alert ? mp.pupilAlert : 1 + mp.pupilBreath * Math.sin(now * mp.breathSpeed));
+      if (!reduced && mp.model === "spring") {
+        const energy = Math.min(1, (Math.abs(gvx) + Math.abs(gvy)) / (rx * 1.6));
+        pupilTarget = Math.min(1.08, pupilTarget + energy * .05);
+      }
       if (reduced) pupilScale = 1;
+      else if (mp.pupilFollow) pupilScale += (pupilTarget - pupilScale) * Math.min(1, dt * mp.pupilFollow);
       else pupilScale += (pupilTarget - pupilScale) * (1 - Math.exp(-dt * 7.5));
       const RpNow = Rp * pupilScale;
 
@@ -3740,7 +4298,7 @@
           if (db <= g.browT) {
             const k = 1 - db / g.browT;
             ex.fillStyle = COL.brow;
-            ex.globalAlpha = Math.min(.96, (.22 + .08 * lift + .42 * k) * aLift * (.72 + .28 * hf));
+            ex.globalAlpha = Math.min(.86, (.16 + .07 * lift + .34 * k) * aLift * (.72 + .28 * hf));
             ex.fillText(hf > .42 ? "8" : "7", px, py);
             continue;
           }
@@ -3754,7 +4312,7 @@
           if (dl < ch * .62 && Math.abs(nx) < .965) {
             const k = Math.max(0, 1 - dl / (ch * .62));
             ex.fillStyle = COL.closed;
-            ex.globalAlpha = Math.min(.97, (.46 + .42 * k) * aLift * (.72 + .28 * g.upC / .84));
+            ex.globalAlpha = Math.min(.88, (.40 + .34 * k) * aLift * (.72 + .28 * g.upC / .84));
             ex.fillText(hf > .4 ? "9" : "8", px, py);
             continue;
           }
@@ -3802,31 +4360,15 @@
           }
         }
 
-        // ресничный изгиб (стрелка) у внешнего уголка
-        if (nx >= .895 && nx < 1.085) {
-          const c2s = Math.max(0, 1 - .895 * .895);
-          const yStart = cy - ry * (.84 * Math.pow(c2s, .54) + .040 * .895) * open + duLift;
-          const w = (nx - .895) / .19;
-          const yF = yStart - ry * .235 * Math.pow(w, 1.45);
-          const half = ch * (.50 * Math.pow(1 - w, .70) + .20);
-          const df = Math.abs(py - yF) + (py < yF ? ch * .22 * w : 0);
-          if (df < half) {
-            const k = 1 - df / half;
-            ex.fillStyle = COL.lash;
-            ex.globalAlpha = Math.min(.96, (.54 + .38 * k) * aLift * (1 - w * .22));
-            ex.fillText(w > .62 ? "7" : (hf > .42 ? "9" : "8"), px, py);
-            continue;
-          }
-        }
-
-        // верхнее веко (линия ресниц)
+        // верхнее веко (линия ресниц); отдельных «стрелок» за уголком глаза нет —
+        // все цифры остаются внутри дуги, чтобы справа не было лишних символов
         if (nx > -.995 && nx < .995) {
           const lashHalf = ch * (.43 + .20 * Math.pow(1 - Math.min(1, Math.abs(nx)), .55));
           const du = py - yU;
           if (Math.abs(du) < lashHalf) {
             const k = 1 - Math.abs(du) / lashHalf;
             ex.fillStyle = COL.lash;
-            ex.globalAlpha = Math.min(.98, (.56 + .38 * k) * aLift * (.84 + .16 * Math.min(1, g.upC / .84)));
+            ex.globalAlpha = Math.min(.88, (.46 + .32 * k) * aLift * (.84 + .16 * Math.min(1, g.upC / .84)));
             ex.fillText(hf > .38 ? "9" : "8", px, py);
             continue;
           }
@@ -3838,7 +4380,7 @@
           if (Math.abs(dl2) < ch * .46) {
             const k = 1 - Math.abs(dl2) / (ch * .46);
             ex.fillStyle = COL.lidBot;
-            ex.globalAlpha = Math.min(.95, (.26 + .40 * k) * aLift * (.64 + .36 * Math.min(1, g.loC / .625)));
+            ex.globalAlpha = Math.min(.84, (.21 + .32 * k) * aLift * (.64 + .36 * Math.min(1, g.loC / .625)));
             ex.fillText("7", px, py);
             continue;
           }
@@ -3851,12 +4393,12 @@
         const d = Math.hypot(dx, dy);
         if (d < Ri) {
           if (Math.hypot(px - g1x, py - g1y) < g1r) {
-            ex.fillStyle = COL.glint; ex.globalAlpha = .97;
+            ex.fillStyle = COL.glint; ex.globalAlpha = .86;
             ex.fillText("9", px, py);
             continue;
           }
           if (Math.hypot(px - g2x, py - g2y) < g2r) {
-            ex.fillStyle = COL.glint; ex.globalAlpha = .64;
+            ex.fillStyle = COL.glint; ex.globalAlpha = .56;
             ex.fillText("8", px, py);
             continue;
           }
@@ -3869,7 +4411,7 @@
             const rk = (1 - rimAng / .48) * smooth(.80, .86, r) * (1 - smooth(.885, .935, r));
             if (rk > .10) {
               ex.fillStyle = COL.glint;
-              ex.globalAlpha = Math.min(.95, (.20 + .34 * rk) * (lift ? 1 : 1));
+              ex.globalAlpha = Math.min(.86, (.17 + .28 * rk) * (lift ? 1 : 1));
               ex.fillText(rk > .34 ? "5" : "4", px, py);
               continue;
             }
@@ -3879,7 +4421,7 @@
           if (d > Ri - cw * .95) {
             const k = Math.max(0, Math.min(1, (d - (Ri - cw * .95)) / (cw * .95)));
             ex.fillStyle = COL.limbal;
-            ex.globalAlpha = Math.min(.98, (.52 + .42 * k) * aLift * (.9 + .1 * hf));
+            ex.globalAlpha = Math.min(.88, (.42 + .34 * k) * aLift * (.9 + .1 * hf));
             ex.fillText(k > .46 ? "9" : "8", px, py);
             continue;
           }
@@ -3889,7 +4431,7 @@
             if (d > RpNow - cw * .80) {
               const k = 1 - Math.min(1, Math.abs(d - RpNow) / (cw * .80));
               ex.fillStyle = COL.pupilRim;
-              ex.globalAlpha = Math.min(.98, (.36 + .56 * k) * aLift);
+              ex.globalAlpha = Math.min(.88, (.28 + .44 * k) * aLift);
               ex.fillText(k > .5 ? "9" : "8", px, py);
             }
             continue;
@@ -3907,7 +4449,7 @@
           let v = .24 + .26 * fib1 + .13 * fib2 + .07 * fib3 + .34 * coll - .30 * crypt + .10 * (lit - .5) + (hf - .5) * .10;
           v = Math.max(.08, Math.min(1, v));
           ex.fillStyle = v > .72 ? COL.irisHi : (v < .28 ? COL.irisLo : COL.iris);
-          ex.globalAlpha = Math.min(.99, (.38 + .58 * v) * aLift);
+          ex.globalAlpha = Math.min(.89, (.30 + .46 * v) * aLift);
           ex.fillText(digitFor(v), px, py);
           continue;
         }
@@ -3918,14 +4460,14 @@
         if (dl3 < ch * 1.10 && nx > -.86 && nx < .90) {
           const k = 1 - dl3 / (ch * 1.10);
           ex.fillStyle = COL.waterline;
-          ex.globalAlpha = .26 + .32 * k;
+          ex.globalAlpha = .20 + .25 * k;
           ex.fillText(k > .5 ? "4" : "3", px, py);
           continue;
         }
         // слезничок во внутреннем уголке
         if (nx < -.83 && Math.abs(py - (cy + g.tilt * ry + gy * .1)) < ch * 1.30) {
           ex.fillStyle = COL.caruncle;
-          ex.globalAlpha = Math.min(.95, (.32 + .20 * hf) * aLift);
+          ex.globalAlpha = Math.min(.86, (.28 + .18 * hf) * aLift);
           ex.fillText(hf > .5 ? "5" : "4", px, py);
           continue;
         }
@@ -3939,7 +4481,7 @@
         L = Math.max(.07, Math.min(.78, L));
         const dv = Math.max(.05, Math.min(.92, L + (hf - .5) * .22 + (c.h2 - .5) * .09));
         ex.fillStyle = COL.sclera;
-        ex.globalAlpha = Math.min(.96, (.10 + .11 * lift + L * .56) * aLift * (.76 + .24 * hf));
+        ex.globalAlpha = Math.min(.88, (.08 + .10 * lift + L * .48) * aLift * (.76 + .24 * hf));
         ex.fillText(digitFor(dv), px, py);
       }
       ex.globalAlpha = 1;
@@ -3949,21 +4491,21 @@
       // движением не считается — иначе глаз оставался бы на 60 fps постоянно.
       const epsX = Math.max(.5, cw * .17), epsY = Math.max(.5, ch * .13);
       lastEyeBusy = Math.abs(targetX - gx) > epsX || Math.abs(targetY - gy) > epsY ||
-        Math.abs(gvx) + Math.abs(gvy) > 14 || open < .999;
+        Math.abs(gvx) + Math.abs(gvy) > 14 || blinkRaw < .999;
     }
 
     // ── общий планировщик ──
     // Один rAF-цикл; каждый слой рисуется со своей частотой, а не всё 60 раз в секунду:
     // звёзды ≈30 fps, снег ≈25 fps. Глаз: 60 fps, пока пользователь ведёт курсором
     // (плавное слежение), 30 fps во время моргания/саккады и ≈6 fps в спокойном режиме
-    // (медленное «дыхание» зрачка). Это даёт плавность там, где она видна, и не жжёт CPU в простое.
+    // (медленное «дыхание» зрачка); у каждого характера глаза свои частоты и тайминги.
+    // Это даёт плавность там, где она видна, и не жжёт CPU в простое.
     let raf = 0, lastTS = 0, elapsedMs = 0, lastStarTS = 0, lastSnowTS = 0, lastEyeTS = 0, reducedNow = isReduced();
     let staticDirty = true, lastSaccadeK = -1;
     const STAR_MS = 1000 / 30, SNOW_MS = 1000 / 25;
-    const EYE_TRACK_MS = 0, EYE_SMOOTH_MS = 1000 / 30, EYE_IDLE_MS = 1000 / 6;
     function wallNowMs() { return performance.timeOrigin + performance.now(); }
     function snowPaintOn() { return snowEnabled && state.snow !== false; }
-    function canRun() { return !paused && !reducedNow && !document.hidden && windowFocused; }
+    function canRun() { return !paused && !reducedNow && !document.hidden; }
     function clearSnowCanvas() { try { nx.clearRect(0, 0, NW, NH); } catch (e) {} }
     function clearEyeCanvas() { try { ex.clearRect(0, 0, EW, EH); } catch (e) {} }
     function loop(ts) {
@@ -3993,18 +4535,28 @@
           lastSnowTS = ts;
         }
         if (eyeEnabled) {
+          refreshEyeMode();
+          const mp = eyeMode;
           const idleFor = wallMs - lastPointerAt;
-          if (idleFor > 1500) {
+          if (idleFor > mp.idleAfter) {
             // Момент «рассеянной» саккады ловим сразу, чтобы перевести глаз в плавный
             // режим, не дожидаясь спокойного тика.
-            const sacK = Math.floor(wallMs / 2600);
+            const sacK = Math.floor((wallMs + mp.saccadeSeed) / mp.saccadePeriod);
             if (sacK !== lastSaccadeK) { lastSaccadeK = sacK; lastEyeBusy = true; }
           }
-          // 60 fps — пока курсор активно движется и ещё ~0,9 с после остановки (доводка взгляда);
-          // дальше — 30 fps до завершения саккады/моргания и спокойный режим.
-          const tracking = idleFor <= 900;
-          const smooth = !tracking && (lastEyeBusy || blinkOpenAt(wallMs) < .999);
-          const interval = tracking ? EYE_TRACK_MS : (smooth ? EYE_SMOOTH_MS : EYE_IDLE_MS);
+          let interval;
+          if (mp.legacyScheduler) {
+            // «Как было»: классические 32 fps при слежении и 12 fps в покое.
+            const active = idleFor < 1400 || blinkOpenAt(wallMs) < .999;
+            interval = 1000 / (active ? mp.activeFps : mp.idleFps);
+          } else {
+            // 60 fps — пока курсор активно движется и ещё ~0,9 с после остановки (доводка взгляда);
+            // дальше — 30 fps до завершения саккады/моргания и спокойный режим с частотой режима.
+            const tracking = idleFor <= mp.trackWindow;
+            const smoothPhase = !tracking && (lastEyeBusy || blinkOpenAt(wallMs) < .999);
+            const fps = tracking ? mp.trackFps : (smoothPhase ? mp.smoothFps : mp.idleFps);
+            interval = 1000 / Math.max(1, fps);
+          }
           if (ts - lastEyeTS >= interval - 0.5) {
             drawEye(wallMs, elapsedMs);
             lastEyeTS = ts;
@@ -4082,13 +4634,8 @@
     function resetGaze() { ptr.x = 0; ptr.y = 0; gazeTX = 0; gazeTY = 0; snowPtr.active = false; lastPointerAt = wallNowMs() - 900; }
     document.addEventListener("pointerleave", resetGaze, { passive: true });
     document.documentElement.addEventListener("mouseleave", resetGaze, { passive: true });
-    addEventListener("blur", function () {
-      resetGaze();
-      if (windowFocused) { windowFocused = false; syncRun(); }
-    });
-    addEventListener("focus", function () {
-      if (!windowFocused) { windowFocused = true; snapGaze = true; syncRun(); }
-    });
+    addEventListener("blur", function () { windowFocused = false; resetGaze(); });
+    addEventListener("focus", function () { windowFocused = true; snapGaze = true; });
 
     let resizePending = false;
     function resizeAll() {
@@ -4123,14 +4670,45 @@
       userAnim = !!on;
       syncRun();
     };
+    window.__astraSetEyeMode = function (mode) {
+      const id = normalizeEyeMode(mode === undefined ? state.newTabEyeMode : mode);
+      if (mode !== undefined) state.newTabEyeMode = id;
+      if (id === eyeModeId) return;
+      refreshEyeMode(id);
+      lastEyeTS = 0;
+      lastSaccadeK = -1;
+      lastEyeBusy = true;
+      staticDirty = true;
+      if (reducedNow) drawStatic();
+      else if (!raf) syncRun();
+    };
+    window.__astraSetEyeSize = function (size) {
+      const next = normalizeEyeSize(size === undefined ? state.newTabEyeSize : size);
+      state.newTabEyeSize = next;
+      applyEyeScale();
+      if (next === appliedEyeSize) return;
+      appliedEyeSize = next;
+      eyeResize();
+      snapGaze = true;
+      gvx = 0; gvy = 0;
+      lastEyeTS = 0;
+      lastEyeBusy = true;
+      staticDirty = true;
+      if (reducedNow) drawStatic();
+      else if (!raf) syncRun();
+    };
     // Диагностический снимок живого слоя (используется QA и при разборе проблем с анимацией).
     window.__astraEyeDiag = function () {
+      refreshEyeMode();
       return {
         EW: EW, EH: EH, cw: cw, ch: ch, cx: cx, cy: cy, rx: rx, ry: ry, Ri: Ri, Rp: Rp,
-        pupilScale: pupilScale, gx: gx, gy: gy, gazeTX: gazeTX, gazeTY: gazeTY, snapGaze: snapGaze,
+        pupilScale: pupilScale, gx: gx, gy: gy, gvx: gvx, gvy: gvy, gazeTX: gazeTX, gazeTY: gazeTY, snapGaze: snapGaze,
         lastEyeNow: lastEyeNow, lastPointerAt: lastPointerAt, eyeEnabled: eyeEnabled,
         paused: paused, reducedNow: reducedNow, userAnim: userAnim, windowFocused: windowFocused,
         raf: raf, lastEyeTS: lastEyeTS, now: wallNowMs(), reduced: isReduced(),
+        mode: eyeModeId, modeRaw: state.newTabEyeMode, modeModel: eyeMode.model, lidOpen: eyeMode.lidOpen,
+        eyeSize: state.newTabEyeSize, appliedEyeSize: appliedEyeSize, appIcon: state.appIcon, pupilEmblem: normalizeAppIcon(state.appIcon),
+        lastEyeBusy: lastEyeBusy,
         innerW: innerWidth, innerH: innerHeight, dpr: devicePixelRatio
       };
     };

@@ -21,6 +21,8 @@ public sealed class AppSettings
     public int SchemaVersion { get; set; } = 2;
     public string Theme { get; set; } = "dark";
     public string Accent { get; set; } = "#c7a76b";
+    /// <summary>Вариант иконки ASTRA (окно, панель задач и знак на новой вкладке): classic, steel, sapphire, aurora, eclipse, iris, pulsar.</summary>
+    public string AppIcon { get; set; } = "classic";
     public bool Anim { get; set; } = true;
     /// <summary>Плотность интерфейса: compact, normal, spacious.</summary>
     public string Density { get; set; } = "normal";
@@ -39,6 +41,10 @@ public sealed class AppSettings
     public bool NewTabSearch { get; set; } = true;
     public bool NewTabTiles { get; set; } = true;
     public bool NewTabEye { get; set; } = true;
+    /// <summary>Характер движения ASCII-глаза: smooth, classic, lively, sleepy, focus.</summary>
+    public string NewTabEyeMode { get; set; } = "smooth";
+    /// <summary>Размер ASCII-глаза на новой вкладке в процентах (70–125).</summary>
+    public int NewTabEyeSize { get; set; } = 100;
     public bool NewTabSnow { get; set; } = true;
     public bool NewTabAnimations { get; set; } = true;
     public bool SnowDrifts { get; set; } = false;
@@ -443,6 +449,25 @@ public static class SettingsStore
         ("#b9a2ff", "#93a891"),
     };
 
+    public static string NormalizeEyeMode(string? mode)
+    {
+        var m = (mode ?? "").Trim().ToLowerInvariant();
+        if (m is "old" or "legacy") return "classic";
+        return m is "classic" or "lively" or "sleepy" or "focus" ? m : "smooth";
+    }
+
+    public static string NormalizeAppIcon(string? id)
+    {
+        var v = (id ?? "").Trim().ToLowerInvariant();
+        return v is "steel" or "sapphire" or "aurora" or "eclipse" or "iris" or "pulsar" ? v : "classic";
+    }
+
+    public static int NormalizeEyeSize(int value)
+    {
+        if (value <= 0) return 100;
+        return Math.Clamp(value, 70, 125);
+    }
+
     public static string NormalizeAccent(string? value)
     {
         var a = (value ?? "").Trim().ToLowerInvariant();
@@ -457,6 +482,7 @@ public static class SettingsStore
         s.SchemaVersion = 2;
         s.Theme = s.Theme is "light" or "amoled" or "dark" ? s.Theme : "dark";
         s.Accent = NormalizeAccent(s.Accent);
+        s.AppIcon = NormalizeAppIcon(s.AppIcon);
         // Анимации новой вкладки — тот же переключатель, что и «Плавные переходы» (единый anim).
         s.NewTabAnimations = s.Anim;
         s.Density = s.Density is "compact" or "spacious" ? s.Density : "normal";
@@ -508,6 +534,8 @@ public static class SettingsStore
         s.CustomSearchEngines = cleanEngines;
         s.Engine = NormalizeEngine(s.Engine, cleanEngines);
         s.NewTabClock = s.NewTabClock;
+        s.NewTabEyeMode = NormalizeEyeMode(s.NewTabEyeMode);
+        s.NewTabEyeSize = NormalizeEyeSize(s.NewTabEyeSize);
         s.SnowIntensity = s.SnowIntensity is "light" or "heavy" ? s.SnowIntensity : "normal";
         s.SidebarMode = s.SidebarMode is "history" or "reading" ? s.SidebarMode : "bookmarks";
         s.SidebarSide = s.SidebarSide == "right" ? "right" : "left";
@@ -583,7 +611,7 @@ public static class SettingsStore
         switch ((scope ?? "").Trim().ToLowerInvariant())
         {
             case "appearance":
-                s.Theme = d.Theme; s.Accent = d.Accent; s.Density = d.Density;
+                s.Theme = d.Theme; s.Accent = d.Accent; s.AppIcon = d.AppIcon; s.Density = d.Density;
                 s.NightMode = d.NightMode; s.ForceDarkPages = d.ForceDarkPages;
                 break;
             case "toolbar":
@@ -604,7 +632,8 @@ public static class SettingsStore
                 break;
             case "newtab":
                 s.NewTabClock = d.NewTabClock; s.NewTabDate = d.NewTabDate; s.NewTabSearch = d.NewTabSearch;
-                s.NewTabTiles = d.NewTabTiles; s.NewTabEye = d.NewTabEye; s.NewTabSnow = d.NewTabSnow;
+                s.NewTabTiles = d.NewTabTiles; s.NewTabEye = d.NewTabEye; s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize;
+                s.NewTabSnow = d.NewTabSnow;
                 s.NewTabAnimations = d.NewTabAnimations; s.Anim = d.Anim; s.SnowDrifts = d.SnowDrifts; s.SnowPlow = d.SnowPlow;
                 s.SnowIntensity = d.SnowIntensity;
                 break;
@@ -624,9 +653,10 @@ public static class SettingsStore
                 var userScripts = s.UserscriptsEnabled;
                 var gestures = s.MouseGestures;
                 var readAloud = s.ReadAloudRate;
-                s.Theme = d.Theme; s.Accent = d.Accent; s.Anim = d.Anim; s.Engine = d.Engine; s.Density = d.Density;
+                s.Theme = d.Theme; s.Accent = d.Accent; s.AppIcon = d.AppIcon; s.Anim = d.Anim; s.Engine = d.Engine; s.Density = d.Density;
                 s.HiddenToolbarButtons = new(); s.CustomSearchEngines = new(); s.TabPosition = d.TabPosition; s.VerticalTabs = false;
                 s.NewTabClock = true; s.NewTabDate = true; s.NewTabSearch = true; s.NewTabTiles = true; s.NewTabEye = true;
+                s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize;
                 s.NewTabSnow = true; s.NewTabAnimations = true; s.SnowDrifts = false; s.SnowPlow = false; s.SnowIntensity = "normal";
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
                 s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;

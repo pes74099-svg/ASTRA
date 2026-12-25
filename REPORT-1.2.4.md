@@ -357,3 +357,37 @@ Windows 11 25H2 (build 26200), один монитор 1920×1080, панель 
 
 - Новые артефакты в `D:\build\astra-opt\`: `qa-motion-uia.ps1`, `qa-motion-newtab.mjs`, `qa-motion-newtab.json`, `qa-newtab-motion2.json`, `qa-reload-motion.json`, `qa-eyefps-motion.json`, `qa-final-smoke-motion.json`, `idle-motion.json`; временный тест заморозки кистей `tmp\frzt\` (net8.0-windows WPF, вне репозитория). Профили проверок: `qa-motion`, `qa-motion2`, `qa-motion-qa`, `qa-motion-idle`.
 - Версия в `Astra.csproj`, установщик и `dist-v1.2.4` не менялись; сборка для проверок — только `D:\build\astra-opt\out\ASTRA.exe`. Тестовые процессы после прогонов остановлены; запущенным остаётся пользовательский экземпляр PID 2592.
+
+---
+
+## 9. Стабилизация: иконки, глаз и откат анимаций (24.12.2026)
+
+Раздел 8 (полировка анимаций, этап 2) **откатан**: анимации вызывали заметные лаги и ощущение «нужно кликнуть мышкой, чтобы ожило». В рабочей копии `C:\orbit\astra` сохранены только иконки, ASCII-глаз и безопасные оптимизации; проблема с фокусом устранена.
+
+### 9.1. Что оставлено и что откачено
+
+- **Оставлено (иконки):** `Assets/Icons/astra-{steel,sapphire,aurora,eclipse,iris,pulsar}.{ico,png}` + `astra-classic.png`; `AppSettings.AppIcon` и `NormalizeAppIcon`; `MainWindow.Icons.cs` (иконка WPF-окна и нативная иконка панели задач через `WM_SETICON`); передача `appIcon` в newtab; пикер из 7 вариантов, `g-mark-*` и `ICON_STYLES`; `classic` использует исходный `Assets/astra.ico` без изменений.
+- **Оставлено (глаз):** `NewTabEyeMode` (smooth / classic / lively / sleepy / focus), `NewTabEyeSize` 70–125, масштабирование `--eye-scale`, приглушённые эмблемы зрачка по выбранной иконке (`pupilEmblem` в `__astraEyeDiag`), адаптивный DPR канваса и спокойный FPS (30/24/5, sleepy 24/20/4).
+- **Исправлено:** `windowFocused` больше не блокирует цикл newtab — гейт `syncRun()` по `blur`/`focus` удалён, `canRun()` зависит только от `paused`, `reducedNow` и `document.hidden`; при этом `blur` по-прежнему сбрасывает взгляд (`resetGaze()`), а `focus` включает `snapGaze`. Новая вкладка анимируется сразу после открытия, без клика мышью; проверено в обычном видимом запуске без QA-флагов (см. 9.2).
+- **Откачено (WPF):** коммит `f9df09e` (кроссфейд темы, слои вкладок, появление вкладок, анимации кнопок/попапов, твин ширины панелей). Файлы `MainWindow.Firefox.cs`, `MainWindow.Gx.cs`, `MainWindow.Motion.cs`, `MainWindow.Sidebar.cs`, `MainWindow.TabGroups.cs`, `MainWindow.xaml`, `MainWindow.Workspaces.cs` возвращены к `a043b34`; в `MainWindow.xaml.cs` поверх `a043b34` оставлены только `ApplyAppIcon()` и приём `appIcon`/`newTabEyeMode`/`newTabEyeSize`.
+- **Откачено (newtab):** каскад `.drawer-head/.drawer-search/.set-group` и `astraDrawerIn`, анимация навигации, пружинные `.tick` и `.chip-box`, боковая навигация разделов настроек (`drawer-nav`) — снова простой прокручиваемый список из 8 групп с поиском; возвращены базовые размеры drawer.
+- **Удалено:** `MainWindow.WarmTabs.cs` и связанные вызовы (`ScheduleWarmNewTab`, `TryTakeWarmTab`, `AppendTabVisualToStrip`), скрытая тёплая вкладка больше не создаёт лишний WebView2.
+- **Оставлены безопасные оптимизации newtab:** адаптивный DPR (до 1.5), укороченный `ntp-enter` (300 мс, снятие класса через 420 мс), сборка списков настроек через `DocumentFragment`, ленивое создание 3 движков / 3 строк / 16 кнопок тулбара / 7 иконок при первом открытии панели.
+
+### 9.2. Проверка после отката
+
+- Release-сборка `dotnet build C:\orbit\astra\Astra.csproj -c Release -o D:\build\astra-opt\out-next -p:TreatWarningsAsErrors=true` — **0 предупреждений, 0 ошибок**; `newtab.html` в `out-next` и `out` побайтно совпадает с исходником.
+- Обычный видимый запуск без `ASTRA_QA_OFFSCREEN` (изолированный профиль `qa-vis3`, порт 9375, `out\ASTRA.exe`): страница готова без ввода, `hasFocus: true`, `visibility: visible`, 635 DOM-элементов, глаз `raf` растёт, 160 кадров за 1,5 с без клика; после программного `blur` (`windowFocused: false`) — 119 кадров за 0,7 с, `lastEyeTS` растёт, `paused: false`; после `focus` — снова `windowFocused: true`; открытие/закрытие панели программным кликом работает, JS-исключений 0.
+- Свежий изолированный профиль (`qa-next3`, `ASTRA_QA_OFFSCREEN=1`, порт 9370): до открытия панели — 0 движков, 0 строк, 0 chips, 0 кнопок иконок, 635 DOM-элементов; после открытия — 8 видимых групп, 3 движка, 3 строки, 16 chips, 7 иконок; `animationName: none` у шапки и групп; поиск «яндекс» оставляет группу `search`, после очистки видны все 8 групп; `noanim` → `data-anim="0"`, `transition-duration: 0s`, восстановление 0.38s/0s/0.46s; тема light/dark применяется (`canvasNonZero: true`).
+- Иконки: переключены все 7 (`classic, steel, sapphire, aurora, eclipse, iris, pulsar`) — `__astraState.appIcon`, `brandMarkA/B` (`#g-mark-<id>-a/b`), активная кнопка пикера, подпись, `pupilEmblem`, сохранение в `settings.json`. JS-исключений — 0.
+- Глаз: все 5 режимов запускают rAF; размеры 80/100/125 дают канвас 305×150 / 381×187 / 477×234, значения 50→70 и 150→125; `qa-eyefps` — 62 отрисовки за 6 с (~10,3/с) при простое; `qa-newtab` — ленивость (635 → 745 элементов), поиск, закрытие drawer, `applySettings` и тема light/dark — в порядке.
+- Скорость (offscreen, DPR 1, 1398×778): `perf-probe` — DCL 199,8 мс, load 200,9 мс, FCP 328 мс, длинная задача загрузки 186 мс, открытие drawer 12,2 мс, max gap в простое/движении 5,8–5,9 мс, при открытой панели 5,8 мс; в предыдущем прогоне `perf-roll2` — DCL 160,3 мс, FCP 296 мс, длинная задача 147 мс, открытие drawer 16,2 мс. Для сравнения старый baseline `out` (f9df09e): DCL 184 мс, FCP 368 мс, длинная задача 167 мс. `cold-drawer` на свежем reload (2 повторных прогона): до клика 0/0/0/0 и 635 узлов, `clickJs` 0,6–0,8 мс, `layoutSync` 3,4–3,5 мс, после — 745 узлов / 3 / 3 / 16 / 7, max gap 5,8 мс, медленных кадров 0; в первом прогоне был единичный кадр 51,5 мс (выброс на холодном старте).
+- `qa-reload`: 4 перезагрузки — DCL 187–237 мс, FCP 328–360 мс, элементов 635, тяжёлые списки после reload — 0.
+- `qa-final-smoke`: YouTube-флаги `net/ads/guard/fetchPatch/xhrSendPatch` — `true`; `POST /youtubei/v1/player/ad_break` → `200`, `application/json; charset=utf-8`, тело `{}`; `adCss: true`, `adsDom: 0`; `__astraSetSpeed` 1× → guard=false, 2× → guard=true и rate=2, возврат к 1× → rate=1; `excs: []`.
+- WPF UIA (`qa-motion-uia.ps1`, 20 шагов: тема, меню, боковая панель, вертикальные вкладки, «Мой поток», новые вкладки, попапы) — `ALIVE_END=True`, в логе `NO_ERRORS_IN_LOG`; в логе старта `APP ICON set=classic file=astra.ico`.
+- Визуально проверен скриншот панели настроек: 7 иконок с превью, все группы без боковой навигации, вёрстка не разъехалась.
+
+### 9.3. Артефакты
+
+- `D:\build\astra-opt\tmp\qa-rollback.mjs`, `qa-rollback-result.json`, `roll-drawer.png`; `qa-visible.mjs`, `qa-visible.json`; `qa-roll-newtab.json`, `qa-roll-reload.json`, `qa-roll-eyefps.json`, `qa-roll-smoke.json`, `qa-roll-uia.txt`; `perf-roll2.json`, `perf-roll3.json`, `cold-roll2.json`, `cold-roll3.json`; резервная копия newtab до отката — `D:\build\astra-opt\tmp\rollback-backup\newtab-current.html`.
+- `bin\Release\net8.0-windows` и пользовательский экземпляр PID 2592 не затрагивались; `dist-v1.2.4` не пересобирался; версия в `Astra.csproj`/installer — 1.2.4.

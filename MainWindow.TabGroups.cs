@@ -390,7 +390,6 @@ public partial class MainWindow
             {
                 if (!string.IsNullOrEmpty(t.GroupId)) t.GroupId = "";
                 target.Children.Add(t.TabVisual);
-                MaybePlayTabEntrance(t);
                 continue;
             }
 
@@ -405,12 +404,10 @@ public partial class MainWindow
             {
                 (t.TabVisual.Parent as Panel)?.Children.Remove(t.TabVisual);
                 panel.Children.Add(t.TabVisual);
-                MaybePlayTabEntrance(t);
             }
             else
             {
                 target.Children.Add(t.TabVisual);
-                MaybePlayTabEntrance(t);
             }
         }
 

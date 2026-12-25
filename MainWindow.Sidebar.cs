@@ -24,43 +24,17 @@ public partial class MainWindow
         var show = _settings.SidebarOpen && !_isContentFullscreen;
         var right = _settings.SidebarSide == "right";
         var width = Math.Clamp(_settings.SidebarWidth, 220, 560);
-        var activeCol = right ? SidebarRightColumn : SidebarLeftColumn;
-        var otherCol = right ? SidebarLeftColumn : SidebarRightColumn;
-        var activeFrom = activeCol.Width.IsAbsolute ? activeCol.Width.Value : 0;
-        var otherFrom = otherCol.Width.IsAbsolute ? otherCol.Width.Value : 0;
-        var to = show ? width : 0;
-        // Если панель была открыта на противоположной стороне, переносим её без
-        // анимации ширины; иначе анимируем от текущей ширины этой же колонки.
-        var from = otherFrom > 0.5 && activeFrom < 0.5 ? to : activeFrom;
-        var animate = IsLoaded && !_isContentFullscreen && Math.Abs(from - to) > 0.5 && MotionEnabled;
-        CancelColumnTweens(otherCol);
-        CancelColumnTweens(activeCol);
-        otherCol.Width = new GridLength(0);
+        SidebarLeftColumn.Width = new GridLength(show && !right ? width : 0);
+        SidebarRightColumn.Width = new GridLength(show && right ? width : 0);
+        FirefoxSidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetColumn(FirefoxSidebar, right ? 2 : 0);
         FirefoxSidebar.BorderThickness = right ? new Thickness(1, 0, 0, 0) : new Thickness(0, 0, 1, 0);
-        FirefoxSidebar.ClipToBounds = true;
         if (MenuSidebarCheck != null)
             MenuSidebarCheck.Visibility = _settings.SidebarOpen ? Visibility.Visible : Visibility.Collapsed;
         UpdateSidebarModeUi();
-        if (show)
-        {
-            FirefoxSidebar.Visibility = Visibility.Visible;
-            RenderSidebarItems();
-        }
-        else if (!animate)
-        {
-            FirefoxSidebar.Visibility = Visibility.Collapsed;
-            SidebarItemsPanel?.Children.Clear();
-        }
-        AnimateColumnWidth(activeCol, from, to, animate ? 280 : 0, () =>
-        {
-            if (!show)
-            {
-                FirefoxSidebar.Visibility = Visibility.Collapsed;
-                SidebarItemsPanel?.Children.Clear();
-            }
-            RefreshWebViewLayout();
-        });
+        if (show) RenderSidebarItems();
+        else SidebarItemsPanel?.Children.Clear();
+        RefreshWebViewLayout();
     }
 
     private void UpdateSidebarModeUi()

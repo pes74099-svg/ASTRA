@@ -88,6 +88,7 @@ public partial class MainWindow
         schemaVersion = _settings.SchemaVersion,
         theme = _settings.Theme,
         accent = _settings.Accent,
+        appIcon = _settings.AppIcon,
         anim = _settings.Anim,
         density = _settings.Density,
         engine = _settings.Engine,
@@ -106,6 +107,8 @@ public partial class MainWindow
         newTabSearch = _settings.NewTabSearch,
         newTabTiles = _settings.NewTabTiles,
         newTabEye = _settings.NewTabEye,
+        newTabEyeMode = _settings.NewTabEyeMode,
+        newTabEyeSize = _settings.NewTabEyeSize,
         newTabSnow = _settings.NewTabSnow,
         newTabAnimations = _settings.NewTabAnimations,
         snow = _settings.NewTabSnow,
@@ -142,6 +145,7 @@ public partial class MainWindow
         var oldNight = _settings.NightMode;
         var oldTabPosition = _settings.TabPosition;
         var oldDensity = _settings.Density;
+        var oldAppIcon = _settings.AppIcon;
         var oldHidden = string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>());
         var oldSidebar = SidebarSignature();
         var oldReader = ReaderSignature();
@@ -152,6 +156,7 @@ public partial class MainWindow
 
         ApplyChromeTheme();
         ApplyDensity();
+        if (oldAppIcon != _settings.AppIcon) ApplyAppIcon();
         if (oldHidden != string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>())) ApplyToolbarVisibility();
         if (oldTabPosition != _settings.TabPosition) ApplyVerticalTabs(false);
         if (oldSidebar != SidebarSignature()) ApplySidebar(false);
