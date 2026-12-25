@@ -25,7 +25,7 @@
     font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 14px;
     line-height: 1.45;
-    text-rendering: optimizeLegibility;
+    font-kerning: normal;
     transition: background-color var(--slow) var(--ease), color var(--slow) var(--ease);
     -webkit-user-select: none;
     user-select: none;
@@ -33,9 +33,9 @@
   body[data-theme="dark"] {
     --bg: #0e0e0c;
     --text: #f0ede6;
-    --text-2: #bfb9ae;
-    --muted: #8b8579;
-    --faint: #5b564d;
+    --text-2: #c9c3b7;
+    --muted: #9b9589;
+    --faint: #6e695f;
     --line: rgba(255,255,255,.075);
     --line-strong: rgba(255,255,255,.16);
     --control-border: rgba(255,255,255,.18);
@@ -71,9 +71,9 @@
   body[data-theme="amoled"] {
     --bg: #000000;
     --text: #f3f0e9;
-    --text-2: #bdb7aa;
-    --muted: #898377;
-    --faint: #575248;
+    --text-2: #c7c1b5;
+    --muted: #9a9488;
+    --faint: #6b665c;
     --line: rgba(255,255,255,.08);
     --line-strong: rgba(255,255,255,.17);
     --control-border: rgba(255,255,255,.19);
@@ -567,9 +567,11 @@
     transform: translateX(102%);
     visibility: hidden;
     transition: transform 380ms var(--ease), visibility 0s linear 380ms, background-color var(--slow) var(--ease);
-    will-change: transform;
   }
-  .drawer.open { transform: translateX(0); visibility: visible; transition: transform 380ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
+  /* В открытом состоянии у панели нет ни transform, ни will-change: иначе Chromium/WebView2
+     держит её на отдельном композитном слое и растеризует текст размытым («мыльным»).
+     Сдвиг анимируется только во время открытия/закрытия, затем слой снимается. */
+  .drawer.open { transform: none; visibility: visible; transition: transform 380ms var(--ease), visibility 0s linear 0s, background-color var(--slow) var(--ease); }
   .mark-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; margin-top: 9px; }
   .mark-pick {
     display: flex;
@@ -632,7 +634,7 @@
     background: transparent;
     color: var(--text-2);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 500;
     text-align: left;
     white-space: nowrap;
@@ -645,12 +647,17 @@
   .drawer-nav .nav-item::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 2px; border-radius: 2px; background: var(--accent-ink); opacity: 0; transform: scaleY(.4); transition: opacity var(--fast) var(--ease), transform 300ms var(--ease-spring); }
   .drawer-nav .nav-item.active::before { opacity: 1; transform: scaleY(1); }
   .drawer-nav .nav-item.active svg { opacity: 1; color: var(--accent-ink); }
-  .drawer.searching .drawer-nav { opacity: .48; }
+  /* Во время поиска колонка разделов приглушается цветом, а не прозрачностью слоя:
+     полупрозрачный слой заставлял бы Chromium блюрить мелкий текст. */
+  .drawer.searching .drawer-nav .nav-item { color: var(--muted); }
+  .drawer.searching .drawer-nav .nav-item.active { color: var(--text-2); background: transparent; }
+  .drawer.searching .drawer-nav .nav-item svg { opacity: .55; }
+  .drawer.searching .drawer-nav .nav-item.active::before { opacity: .5; }
   .drawer-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
   .drawer-search { position: relative; padding: 12px 22px 10px; border-bottom: 1px solid var(--line); flex: none; }
-  .drawer-search input { width: 100%; height: 36px; padding: 0 34px 0 34px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 12.5px; outline: none; -webkit-user-select: text; user-select: text; transition: border-color var(--fast) var(--ease); }
+  .drawer-search input { width: 100%; height: 36px; padding: 0 34px 0 34px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--panel-2); color: var(--text); font-size: 13px; outline: none; -webkit-user-select: text; user-select: text; transition: border-color var(--fast) var(--ease); }
   .drawer-search input:focus { border-color: var(--accent-ink); }
-  .drawer-search input::placeholder { color: var(--faint); }
+  .drawer-search input::placeholder { color: var(--muted); opacity: .78; }
   .drawer-search input::-webkit-search-cancel-button { display: none; }
   .drawer-search > svg { position: absolute; left: 35px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
   .drawer-search .search-clear { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; display: none; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
@@ -737,18 +744,20 @@
   }
   .opt { padding: 13px 0 14px; border-bottom: 1px solid var(--line); }
   .opt:last-of-type { border-bottom: 0; }
-  .opt-label, .opt > label { display: block; margin-bottom: 9px; font-size: 12px; font-weight: 600; letter-spacing: .02em; color: var(--text-2); }
+  .opt-label, .opt > label { display: block; margin-bottom: 9px; font-size: 13px; font-weight: 600; letter-spacing: .01em; color: var(--text); }
   .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .opt-row .opt-label { margin-bottom: 2px; }
   .opt.dim { opacity: .55; }
   .opt-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
   .opt-head .opt-label { margin-bottom: 0; }
-  .opt-value { font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .opt small { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); line-height: 1.42; }
+  .opt-value { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .opt small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.45; }
   .opt .seg + small { margin-top: 8px; }
-  #eyeModeSeg button { height: 28px; padding: 0 4px; font-size: 11px; white-space: nowrap; }
+  #eyeModeSeg button { height: 28px; padding: 0 4px; font-size: 12px; white-space: nowrap; }
   #eyeGlyphSeg { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
-  #eyeGlyphSeg button { height: 28px; padding: 0 6px; font-size: 11px; white-space: nowrap; }
+  #eyeGlyphSeg button { height: 28px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
+  #eyeStyleSeg, #eyeFpsSeg { grid-auto-flow: column; }
+  #eyeStyleSeg button, #eyeFpsSeg button { height: 28px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
   .opt small code {
     font-family: "Cascadia Mono", Consolas, monospace;
     font-size: 10.5px;
@@ -779,8 +788,8 @@
     background: transparent;
     background-clip: padding-box;
     color: var(--muted);
-    font-size: 11.5px;
-    letter-spacing: .01em;
+    font-size: 12px;
+    letter-spacing: .005em;
     transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), transform 260ms var(--ease);
   }
   .seg button:hover { color: var(--text); }
@@ -1394,10 +1403,10 @@
           </div>
           <div class="opt opt-row">
             <div>
-              <span class="opt-label">ASCII-глаз</span>
-              <small>Живой глаз из символов, следящий за курсором</small>
+              <span class="opt-label">Глаз на новой вкладке</span>
+              <small>Живой глаз, следящий за курсором: символами или реалистичный</small>
             </div>
-            <button class="switch" id="newTabEyeToggle" type="button" role="switch" aria-checked="true" aria-label="ASCII-глаз"><span></span></button>
+            <button class="switch" id="newTabEyeToggle" type="button" role="switch" aria-checked="true" aria-label="Глаз на новой вкладке"><span></span></button>
           </div>
           <div class="opt" id="eyeModeRow">
             <div class="opt-head">
@@ -1413,6 +1422,17 @@
             </div>
             <small id="eyeModeHint">Мягкая инерция: взгляд плавно догоняет курсор и замирает</small>
           </div>
+          <div class="opt" id="eyeStyleRow">
+            <div class="opt-head">
+              <span class="opt-label" id="eyeStyleLabel">Стиль глаза</span>
+              <span class="opt-value" id="eyeStyleValue">Символы</span>
+            </div>
+            <div class="seg" id="eyeStyleSeg" role="group" aria-labelledby="eyeStyleLabel">
+              <button type="button" data-eyestyle="glyphs">Символы</button>
+              <button type="button" data-eyestyle="realistic">Реалистичный</button>
+            </div>
+            <small id="eyeStyleHint">Символы — цифровой ASCII-глаз из выбранного набора знаков</small>
+          </div>
           <div class="opt" id="eyeGlyphRow">
             <div class="opt-head">
               <span class="opt-label" id="eyeGlyphLabel">Набор символов глаза</span>
@@ -1427,6 +1447,18 @@
               <button type="button" data-eyeglyph="signs">Знаки</button>
             </div>
             <small id="eyeGlyphHint">Классическая матрица из цифр 0–9 — как в первых версиях ASTRA</small>
+          </div>
+          <div class="opt" id="eyeFpsRow">
+            <div class="opt-head">
+              <span class="opt-label" id="eyeFpsLabel">Частота движения глаза</span>
+              <span class="opt-value" id="eyeFpsValue">60 fps</span>
+            </div>
+            <div class="seg" id="eyeFpsSeg" role="group" aria-labelledby="eyeFpsLabel">
+              <button type="button" data-eyefps="60">60 fps</button>
+              <button type="button" data-eyefps="45">45 fps</button>
+              <button type="button" data-eyefps="30">30 fps</button>
+            </div>
+            <small>Сколько кадров в секунду глаз рисует, пока следит за курсором; в покое частота ниже, чтобы не грузить процессор</small>
           </div>
           <div class="opt" id="eyeSizeRow">
             <div class="opt-head">
@@ -1802,6 +1834,21 @@
     if (v === "rune") return "runes";
     return Object.prototype.hasOwnProperty.call(EYE_GLYPH_SETS, v) ? v : "digits";
   }
+  // Стиль глаза: «Символы» — прежний ASCII-глаз из символов (по умолчанию),
+  // «Реалистичный» — глаз с радужкой, зрачком, капиллярами, веками и ресницами.
+  const EYE_STYLE_META = {
+    glyphs: { label: "Символы", hint: "Символы — цифровой ASCII-глаз из выбранного набора знаков" },
+    realistic: { label: "Реалистичный", hint: "Реалистичный — зрачок, радужка с волокнами, капилляры на белке, веки и ресницы" }
+  };
+  function normalizeEyeStyle(v) {
+    v = String(v === undefined || v === null ? "" : v).trim().toLowerCase();
+    if (v === "real" || v === "realistic" || v === "realism") return "realistic";
+    return "glyphs";
+  }
+  function normalizeEyeFps(v) {
+    const n = Number(v);
+    return (n === 45 || n === 30) ? n : 60;
+  }
   const ICON_STYLES = [
     { id: "classic", label: "Классика", color: "" },
     { id: "steel", label: "Сталь", color: "#cfd7e0" },
@@ -1896,6 +1943,8 @@
     newTabEyeMode: normalizeEyeMode(saved.newTabEyeMode),
     newTabEyeSize: normalizeEyeSize(saved.newTabEyeSize),
     newTabEyeGlyphSet: normalizeEyeGlyphSet(saved.newTabEyeGlyphSet),
+    newTabEyeStyle: normalizeEyeStyle(saved.newTabEyeStyle),
+    newTabEyeFps: normalizeEyeFps(saved.newTabEyeFps),
     tabPreviews: normalizeSwitch(saved.tabPreviews, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
@@ -1970,6 +2019,8 @@
     if (window.__astraSetEyeMode) window.__astraSetEyeMode(state.newTabEyeMode);
     if (window.__astraSetEyeSize) window.__astraSetEyeSize(state.newTabEyeSize);
     if (window.__astraSetEyeGlyphSet) window.__astraSetEyeGlyphSet(state.newTabEyeGlyphSet);
+    if (window.__astraSetEyeStyle) window.__astraSetEyeStyle(state.newTabEyeStyle);
+    if (window.__astraSetEyeFps) window.__astraSetEyeFps(state.newTabEyeFps);
     if (window.__astraRefreshClock) window.__astraRefreshClock();
   }
   function applyThemeToDom() {
@@ -2310,6 +2361,14 @@
       const emh = document.getElementById("eyeModeHint");
       if (emh) emh.textContent = em.hint;
     }
+    setSegActive("eyeStyleSeg", "eyestyle", state.newTabEyeStyle);
+    {
+      const es = EYE_STYLE_META[state.newTabEyeStyle] || EYE_STYLE_META.glyphs;
+      const esvEl = document.getElementById("eyeStyleValue");
+      if (esvEl) esvEl.textContent = es.label;
+      const esh = document.getElementById("eyeStyleHint");
+      if (esh) esh.textContent = es.hint;
+    }
     setSegActive("eyeGlyphSeg", "eyeglyph", state.newTabEyeGlyphSet);
     {
       const eg = EYE_GLYPH_SETS[state.newTabEyeGlyphSet] || EYE_GLYPH_SETS.digits;
@@ -2317,6 +2376,11 @@
       if (egv) egv.textContent = eg.label;
       const egh = document.getElementById("eyeGlyphHint");
       if (egh) egh.textContent = eg.hint;
+    }
+    setSegActive("eyeFpsSeg", "eyefps", String(normalizeEyeFps(state.newTabEyeFps)));
+    {
+      const efv = document.getElementById("eyeFpsValue");
+      if (efv) efv.textContent = normalizeEyeFps(state.newTabEyeFps) + " fps";
     }
     setSegActive("eyeSizeSeg", "eyesize", String(state.newTabEyeSize));
     {
@@ -2364,7 +2428,8 @@
       if (el) el.setAttribute("aria-checked", pair[1] ? "true" : "false");
     });
     [["snowDriftsRow", state.snow], ["snowPlowRow", state.snow && state.snowDrifts],
-     ["eyeModeRow", state.newTabEye], ["eyeGlyphRow", state.newTabEye], ["eyeSizeRow", state.newTabEye],
+     ["eyeModeRow", state.newTabEye], ["eyeStyleRow", state.newTabEye], ["eyeFpsRow", state.newTabEye],
+     ["eyeGlyphRow", state.newTabEye && state.newTabEyeStyle !== "realistic"], ["eyeSizeRow", state.newTabEye],
      ["clearExitSiteRow", state.clearOnExitSiteData], ["clearExitCacheRow", state.clearOnExitCache],
      ["clearExitHistoryRow", state.clearOnExitHistory]].forEach(function (pair) {
       const row = document.getElementById(pair[0]);
@@ -2422,6 +2487,8 @@
           newTabEyeMode: state.newTabEyeMode,
           newTabEyeSize: state.newTabEyeSize,
           newTabEyeGlyphSet: state.newTabEyeGlyphSet,
+          newTabEyeStyle: state.newTabEyeStyle,
+          newTabEyeFps: state.newTabEyeFps,
           newTabSnow: state.snow,
           newTabAnimations: state.anim,
           snow: state.snow,
@@ -2486,6 +2553,8 @@
     if (patch.newTabEyeMode !== undefined) state.newTabEyeMode = normalizeEyeMode(patch.newTabEyeMode);
     if (patch.newTabEyeSize !== undefined) state.newTabEyeSize = normalizeEyeSize(patch.newTabEyeSize);
     if (patch.newTabEyeGlyphSet !== undefined) state.newTabEyeGlyphSet = normalizeEyeGlyphSet(patch.newTabEyeGlyphSet);
+    if (patch.newTabEyeStyle !== undefined) state.newTabEyeStyle = normalizeEyeStyle(patch.newTabEyeStyle);
+    if (patch.newTabEyeFps !== undefined) state.newTabEyeFps = normalizeEyeFps(patch.newTabEyeFps);
     if (patch.tabPreviews !== undefined) state.tabPreviews = normalizeSwitch(patch.tabPreviews, true);
     if (patch.nightMode !== undefined) state.nightMode = normalizeSwitch(patch.nightMode, false);
     if (patch.forceDark !== undefined) state.forceDark = normalizeSwitch(patch.forceDark, false);
@@ -2528,7 +2597,7 @@
     tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true,
     bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
     newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
-    newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabSnow: true, snow: true, snowDrifts: false, snowPlow: false, snowIntensity: "normal",
+    newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeStyle: "glyphs", newTabEyeFps: 60, newTabSnow: true, snow: true, snowDrifts: false, snowPlow: false, snowIntensity: "normal",
     httpsOnly: false, privacySignals: true, cookieBanner: true, blockPings: false, networkLimitKbps: 0, batterySaver: false,
     clearOnExit: false, clearOnExitSiteData: true, clearOnExitCache: true, clearOnExitHistory: false,
     sidebarOpen: false, sidebarMode: "bookmarks", sidebarSide: "left", sidebarWidth: 320,
@@ -2540,7 +2609,7 @@
     search: ["engine", "customSearchEngines"],
     privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
     cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
-    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabEyeMode", "newTabEyeSize", "newTabEyeGlyphSet", "newTabSnow", "snow", "snowDrifts", "snowPlow", "snowIntensity", "anim", "newTabAnimations"],
+    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabEyeMode", "newTabEyeSize", "newTabEyeGlyphSet", "newTabEyeStyle", "newTabEyeFps", "newTabSnow", "snow", "snowDrifts", "snowPlow", "snowIntensity", "anim", "newTabAnimations"],
     advanced: ["sidebarOpen", "sidebarMode", "sidebarSide", "sidebarWidth", "readerTheme", "readerFontSize", "readerWidth"]
   };
   window.__astraAfterHostReset = function (scope) {
@@ -3119,7 +3188,7 @@
     search: "поиск search поисковая система engine движок яндекс google duckduckgo свои движки keyword ключевое слово bang быстрые команды",
     privacy: "приватность и сеть privacy https только https gpc dnt сигналы конфиденциальности баннеры cookie пинги ping энергосбережение battery лимитер скорости сети network limit",
     cleardata: "очистка данных clear data выход закрытие браузера cookies кэш cache история history данные сайтов",
-    newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб набор символов glyph glyphs charset alphabet цифры математика брайль блоки руны знаки символы снег snow сугробы drifts снегоуборщик plow анимации",
+    newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб набор символов glyph glyphs charset alphabet цифры математика брайль блоки руны знаки символы стиль style реалистичный realistic зрачок радужка капилляры сосуды веки ресницы частота fps 60 45 30 плавность снег snow сугробы drifts снегоуборщик plow анимации",
     tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
     advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти"
   };
@@ -3313,6 +3382,15 @@
   bindSeg("engineSeg", "engine", function (v) { setSettings({ engine: v }); });
   bindSeg("snowIntensitySeg", "snow", function (v) { setSettings({ snowIntensity: v }); });
   bindSeg("eyeModeSeg", "eyemode", function (v) { setSettings({ newTabEyeMode: v }); });
+  bindSeg("eyeStyleSeg", "eyestyle", function (v) {
+    setSettings({ newTabEyeStyle: v });
+    const st = EYE_STYLE_META[normalizeEyeStyle(v)] || EYE_STYLE_META.glyphs;
+    showSettingsToast("Стиль глаза: " + st.label);
+  });
+  bindSeg("eyeFpsSeg", "eyefps", function (v) {
+    setSettings({ newTabEyeFps: normalizeEyeFps(v) });
+    showSettingsToast("Частота движения глаза: " + normalizeEyeFps(v) + " fps");
+  });
   bindSeg("eyeGlyphSeg", "eyeglyph", function (v) {
     setSettings({ newTabEyeGlyphSet: v });
     const gs = EYE_GLYPH_SETS[normalizeEyeGlyphSet(v)] || EYE_GLYPH_SETS.digits;
@@ -3978,14 +4056,14 @@
     // ── ASCII-глаз: детализированная версия на выбранном наборе символов ──
     const EYE_COLS = 88, EYE_ROWS = 29;
     // Режимы характера глаза: плавный (по умолчанию), классический, живой с пружиной,
-    // сонный с полуприкрытыми веками и собранный «фокус». Слежение везде идёт на каждом
-    // кадре rAF (~60 fps), чтобы движение взгляда было плавным; в простое глаз рисуется
-    // реже (4–12 fps) и не нагружает процессор.
+    // сонный с полуприкрытыми веками и собранный «фокус». Частота слежения выбирается
+    // в настройках (60 / 45 / 30 fps); в простое глаз рисуется реже (4–12 fps),
+    // а доводка взгляда и моргание идут на 24 fps, чтобы не нагружать процессор.
     const EYE_MODES = {
       smooth: {
         model: "smooth",
         trackSmoothTime: .14, idleSmoothTime: .22, damping: 1,
-        trackFps: 60, smoothFps: 24, idleFps: 5, trackWindow: 900,
+        smoothFps: 24, idleFps: 5, trackWindow: 900,
         alertMs: 1700,
         idleAfter: 1500, saccadePeriod: 2600, saccadeSeed: 0, saccadeX: .54, saccadeY: .28,
         blinkBase: 3200, blinkPeriod: 5200, blinkDur: 300, doubleBlink: .20, doubleGap: 200,
@@ -3995,7 +4073,7 @@
       classic: {
         model: "follow",
         followActive: 11, followIdle: 10,
-        trackFps: 60, smoothFps: 24, idleFps: 12, trackWindow: 1400,
+        smoothFps: 24, idleFps: 12, trackWindow: 1400,
         alertMs: 1700,
         idleAfter: 1500, saccadePeriod: 2600, saccadeSeed: 0, saccadeX: .54, saccadeY: .28,
         blinkBase: 3200, blinkPeriod: 5200, blinkDur: 270, doubleBlink: .20, doubleGap: 200,
@@ -4005,7 +4083,7 @@
       lively: {
         model: "spring",
         trackSmoothTime: .115, idleSmoothTime: .17, damping: .56,
-        trackFps: 60, smoothFps: 24, idleFps: 5, trackWindow: 900,
+        smoothFps: 24, idleFps: 5, trackWindow: 900,
         alertMs: 1900,
         idleAfter: 1300, saccadePeriod: 1700, saccadeSeed: 400, saccadeX: .72, saccadeY: .40,
         blinkBase: 3200, blinkPeriod: 3700, blinkDur: 250, doubleBlink: .46, doubleGap: 170,
@@ -4015,7 +4093,7 @@
       sleepy: {
         model: "smooth",
         trackSmoothTime: .34, idleSmoothTime: .52, damping: 1,
-        trackFps: 60, smoothFps: 24, idleFps: 4, trackWindow: 1100,
+        smoothFps: 24, idleFps: 4, trackWindow: 1100,
         alertMs: 1200,
         idleAfter: 1800, saccadePeriod: 3900, saccadeSeed: 1300, saccadeX: .42, saccadeY: .22,
         blinkBase: 3200, blinkPeriod: 6500, blinkDur: 680, doubleBlink: .10, doubleGap: 260,
@@ -4025,7 +4103,7 @@
       focus: {
         model: "smooth",
         trackSmoothTime: .065, idleSmoothTime: .11, damping: 1,
-        trackFps: 60, smoothFps: 24, idleFps: 5, trackWindow: 800,
+        smoothFps: 24, idleFps: 5, trackWindow: 800,
         alertMs: 2000,
         idleAfter: 1700, saccadePeriod: 3300, saccadeSeed: 2200, saccadeX: .38, saccadeY: .16,
         blinkBase: 3200, blinkPeriod: 6200, blinkDur: 230, doubleBlink: .10, doubleGap: 210,
@@ -4037,9 +4115,18 @@
     let cells = [], colInfos = [], rows = 0, cols = 0, cw = 0, ch = 0, fontPx = 8;
     let gazeTX = 0, gazeTY = 0, gx = 0, gy = 0, gvx = 0, gvy = 0, pupilScale = 1, lastEyeNow = 0, snapGaze = false;
     let lastEyeBusy = true;
+    let lastEyeOpen = 1;
     let appliedEyeSize = normalizeEyeSize(state.newTabEyeSize);
     let eyeModeId = "", eyeMode = EYE_MODES.smooth;
     let eyeGlyphId = "", eyeGlyph = EYE_GLYPH_SETS.digits;
+    let eyeStyleId = "", eyeStyle = "glyphs";
+    function refreshEyeStyle(forceId) {
+      const id = normalizeEyeStyle(forceId !== undefined ? forceId : state.newTabEyeStyle);
+      if (id === eyeStyleId) return false;
+      eyeStyleId = id;
+      eyeStyle = id;
+      return true;
+    }
     function refreshEyeMode(forceId) {
       const id = forceId !== undefined ? normalizeEyeMode(forceId) : normalizeEyeMode(state.newTabEyeMode);
       if (id === eyeModeId) return false;
@@ -4073,13 +4160,14 @@
     function glyphFor(v) { return eyeGlyph.ramp[Math.max(0, Math.min(9, (v * 9.999) | 0))]; }
 
     function eyeResize() {
+      refreshEyeStyle();
       const r = wrap.getBoundingClientRect();
       const rw = Number(r && r.width), rh = Number(r && r.height);
       EW = Math.max(240, Math.round(Number.isFinite(rw) && rw > 0 ? rw : 381));
       EH = Math.max(104, Math.round(Number.isFinite(rh) && rh > 0 ? rh : 187));
-      // Двойная плотность пикселей всегда (с запасом до 2× на HiDPI): мелкие цифры
-      // не «мылятся» и не выглядят рваными, а движение остаётся плавным на любом экране.
-      ED = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
+      // У символов — до 1.5× (мелкие цифры не «мылятся» и не грузят процессор), у
+      // реалистичного глаза — до 2×: плавные кривые и градиенты остаются чёткими на HiDPI.
+      ED = Math.max(1, Math.min(devicePixelRatio || 1, eyeStyle === "realistic" ? 2 : 1.5));
       ec.width = Math.round(EW * ED); ec.height = Math.round(EH * ED);
       ex.setTransform(ED, 0, 0, ED, 0, 0);
       cols = EYE_COLS; rows = EYE_ROWS;
@@ -4424,10 +4512,611 @@
       ex.restore();
     }
 
+    // ── реалистичный глаз (стиль «Реалистичный»): зрачок, радужка с волокнами,
+    //    капилляры на белке, блики, веки, ресницы и бровь. Рисуется векторно на том же
+    //    канвасе, что и символьный глаз, и использует ту же геометрию/взгляд/моргание.
+    function eyeRealColors() {
+      const light = body.dataset.theme === "light";
+      const accentHex = rgbHex(accentRgb);
+      return {
+        light: light,
+        // Мягкая тень вокруг глаза вместо заметной «плашки»: на тёмной теме почти
+        // чёрная (растворяется в звёздах), на светлой — едва заметная тёплая полутень.
+        under0: light ? "rgba(92,74,58,0.30)" : "rgba(7,6,5,0.78)",
+        under1: light ? "rgba(92,74,58,0.10)" : "rgba(7,6,5,0.30)",
+        halo: light ? "rgba(120,96,74,0.05)" : "rgba(130,104,78,0.04)",
+        scleraMid: light ? "#e6dfd3" : "#ddd5c7",
+        vessel: light ? "176,92,82" : "158,76,66",
+        // Радужка — приглушённый янтарь/орех (акцент темы подмешан, но без «золотой» мультяшности)
+        irisGlow: mixHex(accentHex, "#d5b07a", .62),
+        irisMid: mixHex(accentHex, "#8c6231", .36),
+        irisDark: mixHex(accentHex, "#291a0c", .74),
+        irisEdge: mixHex(accentHex, "#0d0805", .90),
+        pupil: "#030202",
+        lid: "#0d0a07",
+        lash: "#0a0806",
+        crease: light ? "rgba(58,42,30,0.34)" : "rgba(214,196,172,0.22)",
+        lowerEdge: light ? "rgba(48,34,24,0.42)" : "rgba(8,6,5,0.46)",
+        water: light ? "rgba(255,250,242,0.30)" : "rgba(255,244,228,0.24)",
+        brow: light ? "rgba(34,26,19,0.62)" : "rgba(186,174,158,0.52)",
+        browHair: light ? "rgba(22,16,12,0.50)" : "rgba(208,196,178,0.34)"
+      };
+    }
+    function realUpC(nx) { return Math.pow(Math.max(0, 1 - nx * nx), .54) * .84; }
+    function realLoC(nx) { return Math.pow(Math.max(0, 1 - nx * nx), .70) * .625; }
+    function realUpperAt(nx, open) {
+      const w = Math.pow(Math.max(0, 1 - nx * nx), .35);
+      return cy - ry * realUpC(nx) * open + gy * .26 * w;
+    }
+    function realLowerAt(nx, open) {
+      const w = Math.pow(Math.max(0, 1 - nx * nx), .35);
+      return cy + ry * realLoC(nx) * open + gy * .18 * w;
+    }
+    function realClosedAt(nx) {
+      const c2 = Math.max(0, 1 - nx * nx);
+      return cy + ry * (.055 + .125 * Math.pow(c2, .80) + .040 * nx);
+    }
+    function traceRealOpening(open) {
+      ex.beginPath();
+      const N = 48;
+      for (let i = 0; i <= N; i++) {
+        const nx = -1 + 2 * i / N, x = cx + nx * rx, y = realUpperAt(nx, open);
+        if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+      }
+      for (let i = N - 1; i >= 1; i--) {
+        const nx = -1 + 2 * i / N;
+        ex.lineTo(cx + nx * rx, realLowerAt(nx, open));
+      }
+      ex.closePath();
+    }
+    function drawRealUnderlay(P) {
+      ex.save();
+      ex.translate(cx, cy + ry * .02);
+      const R = rx * 1.24;
+      ex.scale(1, (ry * 1.66) / R);
+      let g = ex.createRadialGradient(0, 0, R * .20, 0, 0, R);
+      g.addColorStop(0, P.under0);
+      g.addColorStop(.48, P.under1);
+      g.addColorStop(.78, P.light ? "rgba(92,74,58,0.03)" : "rgba(7,6,5,0.07)");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ex.fillStyle = g;
+      ex.beginPath(); ex.arc(0, 0, R, 0, 6.2832); ex.fill();
+      g = ex.createRadialGradient(0, 0, R * .34, 0, 0, R * 1.18);
+      g.addColorStop(0, P.halo);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ex.fillStyle = g;
+      ex.beginPath(); ex.arc(0, 0, R * 1.18, 0, 6.2832); ex.fill();
+      ex.restore();
+    }
+    function drawRealBrow(P) {
+      ex.save();
+      ex.lineCap = "round";
+      const top = [], bot = [];
+      for (let i = 0; i <= 36; i++) {
+        const u = i / 36, nx = -.62 + 1.38 * u;
+        const arch = Math.pow(Math.sin(Math.PI * u), .85);
+        const yN = -(1.13 + .21 * arch + .05 * u - .28 * u * u);
+        const y = cy + ry * yN + gy * .10;
+        const T = ry * (.014 + .050 * Math.pow(Math.sin(Math.PI * u), .95) * (1 - .30 * u));
+        top.push([cx + nx * rx, y - T * .45]);
+        bot.push([cx + nx * rx, y + T * .55]);
+      }
+      // мягкая полупрозрачная основа брови (без чёткого контура)
+      ex.beginPath();
+      top.forEach(function (q, i) { if (i) ex.lineTo(q[0], q[1]); else ex.moveTo(q[0], q[1]); });
+      for (let i = bot.length - 1; i >= 0; i--) ex.lineTo(bot[i][0], bot[i][1]);
+      ex.closePath();
+      ex.fillStyle = P.brow;
+      ex.globalAlpha = .24;
+      ex.fill();
+      // волоски: короткие штрихи в 2 ряда, сгруппированы по тону/толщине (4 прохода вместо сотен)
+      const rows = [
+        { col: P.browHair, lw: .8, a: .26, n: 2, row: 0 },
+        { col: P.browHair, lw: .7, a: .16, n: 2, row: 1 },
+        { col: P.brow, lw: .9, a: .18, n: 1, row: 0 },
+        { col: P.brow, lw: .75, a: .11, n: 1, row: 1 }
+      ];
+      for (const R of rows) {
+        ex.beginPath();
+        for (let i = 1; i < top.length - 1; i++) {
+          const t = i / 35;
+          for (let j = 0; j < R.n; j++) {
+            const h = hash01(i * 13 + j * 71 + R.n * 7 + 3);
+            const h2 = hash01(i * 29 + j * 37 + R.row * 5 + 11);
+            const k = R.row ? .58 + .36 * h2 : .20 + .36 * h2;
+            const x0 = top[i][0] + (bot[i][0] - top[i][0]) * (.12 + .2 * h);
+            const y0 = top[i][1] + (bot[i][1] - top[i][1]) * k;
+            const len = (3.4 + 3.0 * hash01(i * 7 + j * 19 + 5)) * (.72 + .42 * Math.sin(Math.PI * Math.min(1, t * 1.08 + .03)));
+            // наклон: у переносицы волоски поднимаются вправо-вверх, у хвостика опускаются
+            const slope = .58 - 1.05 * t + (h - .5) * .55;
+            const dx = len * .46, dy = slope * len * .46;
+            ex.moveTo(x0 - dx, y0 + dy);
+            ex.quadraticCurveTo(x0, y0 + slope * 1.2, x0 + dx, y0 - dy);
+          }
+        }
+        ex.strokeStyle = R.col;
+        ex.globalAlpha = R.a;
+        ex.lineWidth = R.lw;
+        ex.stroke();
+      }
+      ex.restore();
+    }
+    function drawRealVessel(P, x0, y0, x1, y1, bend, amp, freq, phase, alpha, width) {
+      // Сосуд рисуется тремя участками с затуханием к роговице — не обрывается резко
+      ex.beginPath();
+      const N = 24;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N, e = Math.sin(Math.PI * t);
+        const x = x0 + (x1 - x0) * t;
+        const y = y0 + (y1 - y0) * t + bend * e + Math.sin(t * freq + phase) * amp * e;
+        if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+      }
+      ex.strokeStyle = "rgba(" + P.vessel + "," + alpha.toFixed(3) + ")";
+      ex.lineWidth = width;
+      ex.stroke();
+    }
+    function drawRealVessels(P, ix, iy) {
+      ex.save();
+      ex.lineCap = "round";
+      ex.lineJoin = "round";
+      for (let side = -1; side <= 1; side += 2) {
+        const x0 = cx + side * rx * .975;
+        const y0 = cy + side * ry * .015;
+        const xe = ix + side * Ri * 1.06;
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const h = hash01(side * 101 + i * 37 + 5005);
+          const h2 = hash01(side * 211 + i * 53 + 5009);
+          const spread = (i / (n - 1) * 2 - 1) * .80 + (h - .5) * .16;
+          const x1 = xe + side * Ri * .14 * h2;
+          const y1 = iy + spread * Ri;
+          const bend = (h - .5) * ry * .46 * (1 - Math.abs(spread) * .30);
+          const amp = (1.4 + 2.4 * h2) * (1 - .25 * Math.abs(spread));
+          const freq = 11 + h * 9;
+          const alpha = .07 + .13 * h;
+          const width = .42 + .42 * h2;
+          drawRealVessel(P, x0 + side * rx * .03 * (1 - h), y0 + spread * ry * .03, x1, y1, bend, amp, freq, h * 6.28, alpha, width);
+          if (h > .42) {
+            const t = .34 + .24 * h2, e = Math.sin(Math.PI * t);
+            const bx = x0 + (x1 - x0) * t;
+            const by = y0 + (y1 - y0) * t + bend * e + Math.sin(t * freq + h * 6.28) * amp * e;
+            const by1 = by + (spread >= 0 ? 1 : -1) * Ri * (.10 + .18 * h2);
+            const bx1 = bx + (x1 - bx) * (.44 + .22 * h);
+            drawRealVessel(P, bx, by, bx1, by1, (h2 - .5) * ry * .12, amp * .6, freq * 1.2, h2 * 9, alpha * .72, width * .72);
+          }
+        }
+      }
+      ex.restore();
+    }
+    function drawRealSclera(P, ix, iy) {
+      ex.fillStyle = P.scleraMid;
+      ex.fillRect(0, 0, EW, EH);
+      // свет около роговицы
+      let g = ex.createRadialGradient(ix, iy, Ri * .92, ix, iy, Ri * 3.0);
+      g.addColorStop(0, "rgba(255,251,244,0.62)");
+      g.addColorStop(.42, "rgba(255,250,242,0.22)");
+      g.addColorStop(1, "rgba(255,250,242,0)");
+      ex.fillStyle = g; ex.fillRect(0, 0, EW, EH);
+      // тень от верхнего века и мягкая тень у нижнего
+      g = ex.createLinearGradient(0, cy - ry, 0, cy + ry);
+      g.addColorStop(0, "rgba(30,22,16,0.74)");
+      g.addColorStop(.28, "rgba(30,22,16,0.24)");
+      g.addColorStop(.58, "rgba(30,22,16,0)");
+      g.addColorStop(.86, "rgba(30,22,16,0.10)");
+      g.addColorStop(1, "rgba(30,22,16,0.34)");
+      ex.fillStyle = g; ex.fillRect(0, 0, EW, EH);
+      // уголки: мягкая розовато-серая тень вместо чёрной обводки
+      g = ex.createLinearGradient(cx - rx, 0, cx + rx, 0);
+      g.addColorStop(0, "rgba(132,84,74,0.50)");
+      g.addColorStop(.10, "rgba(132,84,74,0.20)");
+      g.addColorStop(.24, "rgba(60,42,32,0)");
+      g.addColorStop(.76, "rgba(60,42,32,0)");
+      g.addColorStop(.90, "rgba(120,78,70,0.18)");
+      g.addColorStop(1, "rgba(112,72,66,0.40)");
+      ex.fillStyle = g; ex.fillRect(0, 0, EW, EH);
+      // тёплый розовый подтон у слезничка и внешнего уголка
+      for (let s = -1; s <= 1; s += 2) {
+        const ccx = cx + s * rx * .90;
+        g = ex.createRadialGradient(ccx, cy, 0, ccx, cy, rx * .30);
+        g.addColorStop(0, "rgba(176,104,92,0.26)");
+        g.addColorStop(1, "rgba(176,104,92,0)");
+        ex.fillStyle = g; ex.fillRect(0, 0, EW, EH);
+      }
+    }
+    function drawRealIris(P, ix, iy, RpNow) {
+      ex.save();
+      ex.beginPath(); ex.arc(ix, iy, Ri, 0, 6.2832); ex.clip();
+      // основа радужки: тёмная у зрачка, приглушённый янтарь в теле, тёмный лимб у края
+      const g = ex.createRadialGradient(ix, iy, Math.max(1, RpNow * .94), ix, iy, Ri);
+      g.addColorStop(0, P.irisEdge);
+      g.addColorStop(.06, P.irisDark);
+      g.addColorStop(.22, P.irisMid);
+      g.addColorStop(.40, P.irisGlow);
+      g.addColorStop(.58, P.irisMid);
+      g.addColorStop(.80, P.irisDark);
+      g.addColorStop(1, P.irisEdge);
+      ex.fillStyle = g;
+      ex.beginPath(); ex.arc(ix, iy, Ri, 0, 6.2832); ex.fill();
+      // неоднородная пигментация: мягкие светлые/тёмные пятна по кругу (как у настоящей радужки)
+      for (let b = 0; b < 5; b++) {
+        const h = hash01(b * 71 + 19), h2 = hash01(b * 29 + 7);
+        const a = b / 5 * Math.PI * 2 + h * .9;
+        const rr = Ri * (.42 + .34 * h2);
+        const bx = ix + Math.cos(a) * rr, by = iy + Math.sin(a) * rr;
+        const br = Ri * (.26 + .16 * h);
+        const bg = ex.createRadialGradient(bx, by, 0, bx, by, br);
+        bg.addColorStop(0, (b & 1) ? "rgba(236,204,150,0.12)" : "rgba(26,14,6,0.15)");
+        bg.addColorStop(1, "rgba(0,0,0,0)");
+        ex.fillStyle = bg;
+        ex.beginPath(); ex.arc(bx, by, br, 0, 6.2832); ex.fill();
+      }
+      // радиальные волокна: 200 тонких штрихов, сгруппированы по тону (4 прохода вместо 200)
+      const buckets = [
+        { light: true, col: "255,232,190", a: .27, w: .55, segs: [] },
+        { light: true, col: "255,226,178", a: .13, w: .48, segs: [] },
+        { light: false, col: "26,14,6", a: .24, w: .6, segs: [] },
+        { light: false, col: "30,16,7", a: .12, w: .5, segs: [] }
+      ];
+      const fibN = 200;
+      for (let i = 0; i < fibN; i++) {
+        const h = hash01(i * 19 + 11), h2 = hash01(i * 31 + 5), h3 = hash01(i * 43 + 3);
+        const a = (i + (h - .5) * 1.1) / fibN * Math.PI * 2;
+        const r0 = .10 + .24 * h2;
+        const r1 = .54 + .42 * h3;
+        const aMid = a + (h - .5) * .05;
+        const lit = .5 + .5 * Math.cos(a + 2.25);
+        const lightFiber = (i & 1) === 0;
+        const strength = (lightFiber ? lit : 1 - lit) * (.55 + .45 * h3) + (h2 - .5) * .14;
+        const b = buckets[(lightFiber ? 0 : 2) + (strength > .52 ? 0 : 1)];
+        b.segs.push([a, r0, aMid, (r0 + r1) * .5, r1]);
+      }
+      ex.lineCap = "round";
+      for (const b of buckets) {
+        if (!b.segs.length) continue;
+        ex.beginPath();
+        for (const s of b.segs) {
+          ex.moveTo(ix + Math.cos(s[0]) * Ri * s[1], iy + Math.sin(s[0]) * Ri * s[1]);
+          ex.quadraticCurveTo(ix + Math.cos(s[2]) * Ri * s[3], iy + Math.sin(s[2]) * Ri * s[3],
+            ix + Math.cos(s[0]) * Ri * s[4], iy + Math.sin(s[0]) * Ri * s[4]);
+        }
+        ex.strokeStyle = "rgba(" + b.col + "," + b.a + ")";
+        ex.lineWidth = b.w;
+        ex.stroke();
+      }
+      // крипты — несколько мягких неоднородных тёмных лакун (без «шестерёнки»)
+      for (let k = 0; k < 7; k++) {
+        const h = hash01(k * 57 + 23), h2 = hash01(k * 23 + 9), h3 = hash01(k * 89 + 31);
+        const a = k / 7 * Math.PI * 2 + (h - .5) * .55;
+        const rr = Ri * (.46 + .24 * h2);
+        const x = ix + Math.cos(a) * rr, y = iy + Math.sin(a) * rr;
+        const cg = ex.createRadialGradient(x, y, 0, x, y, Ri * (.11 + .08 * h3));
+        cg.addColorStop(0, "rgba(22,11,4,0.28)");
+        cg.addColorStop(.6, "rgba(22,11,4,0.12)");
+        cg.addColorStop(1, "rgba(22,11,4,0)");
+        ex.fillStyle = cg;
+        ex.save();
+        ex.translate(x, y); ex.rotate(a); ex.scale(1, .42 + .25 * h);
+        ex.beginPath(); ex.arc(0, 0, Ri * (.11 + .08 * h3), 0, 6.2832); ex.fill();
+        ex.restore();
+      }
+      // колларетка — прерывистые волнистые дуги вокруг зрачка, мягкие (без яркого кольца)
+      const cr0 = Math.max(2, RpNow + Ri * .10);
+      for (let s = 0; s < 3; s++) {
+        const a0 = s * 2.094 + .4, a1 = a0 + 1.1 + .35 * s;
+        ex.beginPath();
+        for (let i = 0; i <= 24; i++) {
+          const a = a0 + (a1 - a0) * i / 24;
+          const rr = cr0 + Ri * (.032 * Math.sin(a * 9 + s * 2.1 + .6) + .016 * Math.sin(a * 19 + s * 1.3));
+          const x = ix + Math.cos(a) * rr, y = iy + Math.sin(a) * rr;
+          if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+        }
+        ex.strokeStyle = "rgba(30,15,6,0.22)";
+        ex.lineWidth = 2.2; ex.stroke();
+        ex.strokeStyle = "rgba(255,226,176,0.16)";
+        ex.lineWidth = 1.1; ex.stroke();
+      }
+      // зрачок с мягкой границей (без золотого ободка)
+      const pg = ex.createRadialGradient(ix, iy, 0, ix, iy, RpNow * 1.08);
+      pg.addColorStop(0, "#020201");
+      pg.addColorStop(.80, P.pupil);
+      pg.addColorStop(1, "rgba(8,5,3,0.86)");
+      ex.fillStyle = pg;
+      ex.beginPath(); ex.arc(ix, iy, RpNow * 1.08, 0, 6.2832); ex.fill();
+      // мягкая тень от верхнего века и от нижнего края на радужке
+      const sh = ex.createLinearGradient(0, iy - Ri, 0, iy + Ri);
+      sh.addColorStop(0, "rgba(8,5,3,0.44)");
+      sh.addColorStop(.34, "rgba(8,5,3,0.10)");
+      sh.addColorStop(.66, "rgba(8,5,3,0)");
+      sh.addColorStop(1, "rgba(8,5,3,0.20)");
+      ex.fillStyle = sh;
+      ex.beginPath(); ex.arc(ix, iy, Ri, 0, 6.2832); ex.fill();
+      // лимбальное кольцо: широкое полупрозрачное + тонкая тёмная кромка (не жёсткая обводка)
+      ex.strokeStyle = "rgba(14,9,5,0.32)";
+      ex.lineWidth = Ri * .11;
+      ex.beginPath(); ex.arc(ix, iy, Ri - Ri * .055, 0, 6.2832); ex.stroke();
+      ex.strokeStyle = "rgba(10,6,3,0.60)";
+      ex.lineWidth = Math.max(1.2, Ri * .035);
+      ex.beginPath(); ex.arc(ix, iy, Ri - Math.max(1, Ri * .018), 0, 6.2832); ex.stroke();
+      ex.strokeStyle = "rgba(255,224,176,0.10)";
+      ex.lineWidth = 1.1;
+      ex.beginPath(); ex.arc(ix, iy, Ri * .86, 0, 6.2832); ex.stroke();
+      ex.restore();
+    }
+    function drawRealGlints(P, ix, iy) {
+      ex.save();
+      // основное мягкое отражение окна сверху-слева (рассеянное, без резкого блина)
+      const g1x = ix - Ri * .33, g1y = iy - Ri * .36, g1r = Ri * .30;
+      let g = ex.createRadialGradient(g1x, g1y, 0, g1x, g1y, g1r);
+      g.addColorStop(0, "rgba(255,255,252,0.92)");
+      g.addColorStop(.24, "rgba(255,255,250,0.58)");
+      g.addColorStop(.60, "rgba(255,250,242,0.16)");
+      g.addColorStop(1, "rgba(255,250,242,0)");
+      ex.fillStyle = g;
+      ex.beginPath(); ex.ellipse(g1x, g1y, g1r * 1.08, g1r * .80, -.55, 0, 6.2832); ex.fill();
+      // маленькая точка снизу-справа
+      const g2x = ix + Ri * .27, g2y = iy + Ri * .30, g2r = Ri * .10;
+      g = ex.createRadialGradient(g2x, g2y, 0, g2x, g2y, g2r);
+      g.addColorStop(0, "rgba(255,255,255,0.50)");
+      g.addColorStop(.5, "rgba(255,255,255,0.16)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ex.fillStyle = g;
+      ex.beginPath(); ex.arc(g2x, g2y, g2r, 0, 6.2832); ex.fill();
+      // мягкий световой серп по нижне-правому краю радужки (отражение, без резкой линии)
+      ex.lineCap = "round";
+      ex.strokeStyle = "rgba(255,240,214,0.15)";
+      ex.lineWidth = 3.6;
+      ex.beginPath(); ex.arc(ix, iy, Ri * .80, .30, 1.24); ex.stroke();
+      // общий рассеянный засвет верхней левой части роговицы
+      g = ex.createRadialGradient(ix - Ri * .28, iy - Ri * .36, 0, ix - Ri * .28, iy - Ri * .36, Ri * .95);
+      g.addColorStop(0, "rgba(255,255,255,0.10)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ex.fillStyle = g;
+      ex.beginPath(); ex.arc(ix - Ri * .28, iy - Ri * .36, Ri * .95, 0, 6.2832); ex.fill();
+      ex.restore();
+    }
+    function drawRealLids(P, open) {
+      ex.save();
+      ex.lineCap = "round";
+      ex.lineJoin = "round";
+      // верхнее веко: широкая мягкая тень → полутень → тонкая линия ресничного края
+      const passes = [{ w: 9.5, a: .10 }, { w: 5.2, a: .20 }, { w: 1.6, a: .68 }];
+      for (const q of passes) {
+        ex.beginPath();
+        for (let i = 0; i <= 56; i++) {
+          const nx = -1 + 2 * i / 56;
+          const x = cx + nx * rx, y = realUpperAt(nx, open);
+          if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+        }
+        ex.strokeStyle = q.w > 2 ? "rgba(10,7,5,1)" : P.lid;
+        ex.globalAlpha = q.a;
+        ex.lineWidth = q.w;
+        ex.stroke();
+      }
+      // складка верхнего века — тонкая и мягкая
+      ex.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const nx = -.86 + 1.68 * i / 40;
+        const c2 = Math.max(0, 1 - nx * nx), w = Math.pow(c2, .35);
+        const y = cy - ry * (Math.pow(c2, .54) * .84 + .155 * Math.pow(c2, .30)) * open + gy * .26 * w;
+        const x = cx + nx * rx;
+        if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+      }
+      ex.strokeStyle = P.crease;
+      ex.globalAlpha = .8;
+      ex.lineWidth = 1.25;
+      ex.stroke();
+      // нижнее веко: мягкая кромка без плотной чёрной линии
+      ex.beginPath();
+      for (let i = 0; i <= 44; i++) {
+        const nx = -.86 + 1.78 * i / 44;
+        const x = cx + nx * rx, y = realLowerAt(nx, open) + 1.1;
+        if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+      }
+      ex.strokeStyle = P.lowerEdge;
+      ex.globalAlpha = .72;
+      ex.lineWidth = 1.15;
+      ex.stroke();
+      ex.restore();
+    }
+    function drawRealLashes(P, open) {
+      ex.save();
+      ex.lineCap = "round";
+      // Верхние ресницы: 42 естественно разной длины, сгруппированы в 3 прохода по тону.
+      const groups = [
+        { a: .70, w: 1.05, segs: [] },
+        { a: .50, w: .90, segs: [] },
+        { a: .32, w: .75, segs: [] }
+      ];
+      const N = 42;
+      for (let i = 0; i < N; i++) {
+        const t = i / (N - 1);
+        const nx = -.30 + 1.28 * Math.pow(t, .94);
+        if (nx >= .995) continue;
+        const h = hash01(i * 29 + 17), h2 = hash01(i * 41 + 3);
+        const x0 = cx + nx * rx + (h - .5) * 1.2, y0 = realUpperAt(nx, open) + .2;
+        const len = (4.4 + 7.6 * Math.pow(t, 1.15) + 2.6 * h) * (.74 + .26 * open);
+        const dirX = nx < .12 ? -.26 + .42 * t : .30 + .72 * t + (h2 - .5) * .18;
+        const tipX = x0 + dirX * len * .74;
+        const tipY = y0 - len * (.86 - .30 * t) * (.9 + .15 * h2);
+        const g = t > .62 ? groups[0] : (t > .28 ? groups[1] : groups[2]);
+        g.segs.push([x0, y0, x0 + dirX * len * .26, y0 - len * .54, tipX, tipY]);
+      }
+      for (const R of groups) {
+        ex.beginPath();
+        for (const s of R.segs) { ex.moveTo(s[0], s[1]); ex.quadraticCurveTo(s[2], s[3], s[4], s[5]); }
+        ex.strokeStyle = P.lash;
+        ex.globalAlpha = R.a;
+        ex.lineWidth = R.w;
+        ex.stroke();
+        // утолщение у корня у части ресниц — тонкий «корешок»
+        ex.beginPath();
+        for (let k = 0; k < R.segs.length; k += 3) {
+          const s = R.segs[k];
+          ex.moveTo(s[0], s[1]);
+          ex.lineTo(s[0] + (s[2] - s[0]) * 1.3, s[1] + (s[3] - s[1]) * 1.3);
+        }
+        ex.globalAlpha = R.a * .75;
+        ex.lineWidth = R.w * 1.3;
+        ex.stroke();
+      }
+      // нижние ресницы — редкие, короткие и тонкие
+      ex.beginPath();
+      for (let i = 0; i < 14; i++) {
+        const t = i / 13;
+        const nx = -.05 + 1.0 * t;
+        const h = hash01(i * 47 + 11), h2 = hash01(i * 61 + 3);
+        const x0 = cx + nx * rx + (h - .5) * 1.5, y0 = realLowerAt(nx, open) + 1.6;
+        const len = 1.8 + 2.0 * h + 1.2 * t;
+        const dirX = .16 + .44 * t + (h2 - .5) * .24;
+        ex.moveTo(x0, y0);
+        ex.quadraticCurveTo(x0 + dirX * len * .35, y0 + len * .50, x0 + dirX * len, y0 + len * .95);
+      }
+      ex.strokeStyle = P.lash;
+      ex.globalAlpha = .34;
+      ex.lineWidth = .75;
+      ex.stroke();
+      ex.restore();
+    }
+    function drawRealClosed(P) {
+      ex.save();
+      ex.lineCap = "round";
+      ex.lineJoin = "round";
+      // мягкая тень сомкнутого века
+      const mid = cy + ry * .16;
+      let g = ex.createRadialGradient(cx, mid - ry * .15, ry * .2, cx, mid, rx * .95);
+      g.addColorStop(0, "rgba(24,16,11,0.26)");
+      g.addColorStop(.7, "rgba(24,16,11,0.08)");
+      g.addColorStop(1, "rgba(24,16,11,0)");
+      ex.fillStyle = g;
+      ex.save();
+      ex.translate(cx, mid);
+      ex.scale(1, .42);
+      ex.beginPath(); ex.arc(0, 0, rx * .95, 0, 6.2832); ex.fill();
+      ex.restore();
+      // мягкий свет на сомкнутом веке — чтобы закрытый глаз читался и на тёмной теме
+      ex.save();
+      ex.translate(cx, mid - ry * .14);
+      ex.scale(1, .40);
+      g = ex.createRadialGradient(0, 0, rx * .08, 0, 0, rx * .74);
+      g.addColorStop(0, P.light ? "rgba(255,250,244,0.16)" : "rgba(198,170,138,0.17)");
+      g.addColorStop(.62, P.light ? "rgba(255,250,244,0.04)" : "rgba(198,170,138,0.06)");
+      g.addColorStop(1, "rgba(198,170,138,0)");
+      ex.fillStyle = g;
+      ex.beginPath(); ex.arc(0, 0, rx * .74, 0, 6.2832); ex.fill();
+      ex.restore();
+      // складка века
+      ex.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const nx = -.88 + 1.72 * i / 40;
+        const c2 = Math.max(0, 1 - nx * nx);
+        const x = cx + nx * rx, y = realClosedAt(nx) - ry * (.24 * Math.pow(c2, .55) + .10);
+        if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+      }
+      ex.strokeStyle = P.crease;
+      ex.globalAlpha = .8;
+      ex.lineWidth = 1.25;
+      ex.stroke();
+      // сомкнутая линия ресниц: мягкая тень → полутень → тонкая линия
+      const passes = [{ w: 8.5, a: .10 }, { w: 4.6, a: .20 }, { w: 1.55, a: .68 }];
+      for (const q of passes) {
+        ex.beginPath();
+        for (let i = 0; i <= 52; i++) {
+          const nx = -.97 + 1.94 * i / 52;
+          const x = cx + nx * rx, y = realClosedAt(nx) + 1.2;
+          if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+        }
+        ex.strokeStyle = q.w > 2 ? "rgba(10,7,5,1)" : P.lid;
+        ex.globalAlpha = q.a;
+        ex.lineWidth = q.w;
+        ex.stroke();
+      }
+      // ресницы вниз-наружу веером: 38 шт., две группы по тону
+      const groups = [{ a: .62, w: 1.0, segs: [] }, { a: .42, w: .85, segs: [] }];
+      const N = 38;
+      for (let i = 0; i < N; i++) {
+        const t = i / (N - 1);
+        const nx = -.28 + 1.24 * t;
+        if (Math.abs(nx) >= .985) continue;
+        const h = hash01(i * 37 + 13), h2 = hash01(i * 19 + 5);
+        const x0 = cx + nx * rx + (h - .5) * 1.2, y0 = realClosedAt(nx) + 1.4;
+        const len = (3.4 + 5.6 * Math.pow(t, 1.15) + 2.0 * h) * .92;
+        const dirX = .14 + .72 * t + (h2 - .5) * .28;
+        groups[t > .5 ? 0 : 1].segs.push([x0, y0, x0 + dirX * len * .35, y0 + len * .42, x0 + dirX * len * .78, y0 + len * .92]);
+      }
+      for (const R of groups) {
+        ex.beginPath();
+        for (const s of R.segs) { ex.moveTo(s[0], s[1]); ex.quadraticCurveTo(s[2], s[3], s[4], s[5]); }
+        ex.strokeStyle = P.lash;
+        ex.globalAlpha = R.a;
+        ex.lineWidth = R.w;
+        ex.stroke();
+      }
+      ex.restore();
+      ex.globalAlpha = 1;
+    }
+    function drawRealisticEye(open, closed, ix, iy, RpNow) {
+      const P = eyeRealColors();
+      ex.save();
+      ex.globalAlpha = 1;
+      ex.lineJoin = "round";
+      drawRealUnderlay(P);
+      drawRealBrow(P);
+      if (closed) {
+        drawRealClosed(P);
+        ex.restore();
+        ex.globalAlpha = 1;
+        return;
+      }
+      // глазная щель: белок, капилляры, радужка, тень века, блики, увлажнение
+      ex.save();
+      traceRealOpening(open);
+      ex.clip();
+      drawRealSclera(P, ix, iy);
+      drawRealVessels(P, ix, iy);
+      drawRealIris(P, ix, iy, RpNow);
+      // тень от верхнего века на глазном яблоке — мягкая, без «занавески»
+      const topY = cy - ry * .95 * open;
+      const sh = ex.createLinearGradient(0, topY, 0, topY + ry * (.50 + .42 * open));
+      sh.addColorStop(0, "rgba(10,6,4,0.56)");
+      sh.addColorStop(.55, "rgba(10,6,4,0.16)");
+      sh.addColorStop(1, "rgba(10,6,4,0)");
+      ex.fillStyle = sh;
+      ex.fillRect(0, 0, EW, EH);
+      drawRealGlints(P, ix, iy);
+      // увлажнённая линия нижнего века (мягкий тёплый блик внутри щели)
+      ex.beginPath();
+      for (let i = 0; i <= 32; i++) {
+        const nx = -.80 + 1.64 * i / 32;
+        const x = cx + nx * rx, y = realLowerAt(nx, open) - 1.2;
+        if (i) ex.lineTo(x, y); else ex.moveTo(x, y);
+      }
+      ex.strokeStyle = P.water;
+      ex.lineWidth = 1.1;
+      ex.stroke();
+      // слезничок во внутреннем уголке (небольшой, приглушённый)
+      const crX = cx - rx * .895, crY = cy + ry * .022;
+      const cg = ex.createRadialGradient(crX, crY, 0, crX, crY, ry * .17);
+      cg.addColorStop(0, "rgba(206,134,120,0.78)");
+      cg.addColorStop(.55, "rgba(168,94,84,0.40)");
+      cg.addColorStop(1, "rgba(160,86,78,0)");
+      ex.fillStyle = cg;
+      ex.save();
+      ex.translate(crX, crY);
+      ex.scale(1, .60);
+      ex.beginPath(); ex.arc(0, 0, ry * .17, 0, 6.2832); ex.fill();
+      ex.restore();
+      ex.restore(); // clip
+      drawRealLids(P, open);
+      drawRealLashes(P, open);
+      ex.restore();
+      ex.globalAlpha = 1;
+    }
+
     function drawEye(now, elapsedMs) {
       if (!Number.isFinite(now)) now = wallNowMs();
       refreshEyeMode();
       refreshEyeGlyph();
+      refreshEyeStyle();
       const mp = eyeMode;
       const GL = eyeGlyph;
       const GAIN = GL.gain;
@@ -4444,6 +5133,7 @@
       const rawOpen = blinkOpenAt(now);
       const blinkRaw = Math.max(.02, Math.min(1, Number.isFinite(rawOpen) ? rawOpen : 1));
       const open = Math.max(.02, Math.min(1, blinkRaw * mp.lidOpen));
+      lastEyeOpen = open;
       const dt = Math.min(.08, Math.max(.001, (now - lastEyeNow) / 1000));
       lastEyeNow = now;
 
@@ -4525,6 +5215,19 @@
       const ix = cx + gx;
       const iy = cy - ry * .085 * open + gy;
       const closed = open < .07;
+
+      // Реалистичный стиль: тот же взгляд, моргание и зрачок, но глаз нарисован
+      // векторно (радужка, капилляры, веки, ресницы) вместо символов.
+      if (eyeStyle === "realistic") {
+        drawRealisticEye(open, closed, ix, iy, RpNow);
+        if (!closed && open > .075) drawPupilLogo(ix, iy, RpNow, open, now, reduced);
+        ex.globalAlpha = 1;
+        const epsXr = Math.max(.5, cw * .17), epsYr = Math.max(.5, ch * .13);
+        lastEyeBusy = Math.abs(targetX - gx) > epsXr || Math.abs(targetY - gy) > epsYr ||
+          Math.abs(gvx) + Math.abs(gvy) > 14 || blinkRaw < .999;
+        return;
+      }
+
       const g1x = ix - Ri * .34, g1y = iy - Ri * .36, g1r = Ri * .17;
       const g2x = ix + Ri * .30, g2y = iy + Ri * .32, g2r = Ri * .062;
       const scleraSpan = rx * .44;
@@ -4546,7 +5249,7 @@
           if (db <= g.browT) {
             const k = 1 - db / g.browT;
             ex.fillStyle = COL.brow;
-            ex.globalAlpha = Math.min(1, GAIN * Math.min(.86, (.16 + .07 * lift + .34 * k) * aLift * (.72 + .28 * hf)));
+            ex.globalAlpha = Math.min(1, GAIN * Math.min(.96, (.22 + .08 * lift + .42 * k) * aLift * (.72 + .28 * hf)));
             ex.fillText(hf > .42 ? GL.brow[1] : GL.brow[0], px, py);
             continue;
           }
@@ -4560,7 +5263,7 @@
           if (dl < ch * .62 && Math.abs(nx) < .965) {
             const k = Math.max(0, 1 - dl / (ch * .62));
             ex.fillStyle = COL.closed;
-            ex.globalAlpha = Math.min(1, GAIN * Math.min(.88, (.40 + .34 * k) * aLift * (.72 + .28 * g.upC / .84)));
+            ex.globalAlpha = Math.min(1, GAIN * Math.min(.97, (.46 + .42 * k) * aLift * (.72 + .28 * g.upC / .84)));
             ex.fillText(hf > .4 ? GL.closed[1] : GL.closed[0], px, py);
             continue;
           }
@@ -4616,7 +5319,7 @@
           if (Math.abs(du) < lashHalf) {
             const k = 1 - Math.abs(du) / lashHalf;
             ex.fillStyle = COL.lash;
-            ex.globalAlpha = Math.min(1, GAIN * Math.min(.88, (.46 + .32 * k) * aLift * (.84 + .16 * Math.min(1, g.upC / .84))));
+            ex.globalAlpha = Math.min(1, GAIN * Math.min(.98, (.56 + .38 * k) * aLift * (.84 + .16 * Math.min(1, g.upC / .84))));
             ex.fillText(hf > .38 ? GL.topLid[1] : GL.topLid[0], px, py);
             continue;
           }
@@ -4628,7 +5331,7 @@
           if (Math.abs(dl2) < ch * .46) {
             const k = 1 - Math.abs(dl2) / (ch * .46);
             ex.fillStyle = COL.lidBot;
-            ex.globalAlpha = Math.min(1, GAIN * Math.min(.84, (.21 + .32 * k) * aLift * (.64 + .36 * Math.min(1, g.loC / .625))));
+            ex.globalAlpha = Math.min(1, GAIN * Math.min(.95, (.26 + .40 * k) * aLift * (.64 + .36 * Math.min(1, g.loC / .625))));
             ex.fillText(GL.lidBot, px, py);
             continue;
           }
@@ -4641,12 +5344,12 @@
         const d = Math.hypot(dx, dy);
         if (d < Ri) {
           if (Math.hypot(px - g1x, py - g1y) < g1r) {
-            ex.fillStyle = COL.glint; ex.globalAlpha = Math.min(1, GAIN * .86);
+            ex.fillStyle = COL.glint; ex.globalAlpha = Math.min(1, GAIN * .97);
             ex.fillText(GL.glintHi, px, py);
             continue;
           }
           if (Math.hypot(px - g2x, py - g2y) < g2r) {
-            ex.fillStyle = COL.glint; ex.globalAlpha = Math.min(1, GAIN * .56);
+            ex.fillStyle = COL.glint; ex.globalAlpha = Math.min(1, GAIN * .64);
             ex.fillText(GL.glintLo, px, py);
             continue;
           }
@@ -4659,7 +5362,7 @@
             const rk = (1 - rimAng / .48) * smooth(.80, .86, r) * (1 - smooth(.885, .935, r));
             if (rk > .10) {
               ex.fillStyle = COL.glint;
-              ex.globalAlpha = Math.min(1, GAIN * Math.min(.86, (.17 + .28 * rk) * (lift ? 1 : 1)));
+              ex.globalAlpha = Math.min(1, GAIN * Math.min(.95, (.20 + .34 * rk) * (lift ? 1 : 1)));
               ex.fillText(rk > .34 ? GL.rim[1] : GL.rim[0], px, py);
               continue;
             }
@@ -4669,7 +5372,7 @@
           if (d > Ri - cw * .95) {
             const k = Math.max(0, Math.min(1, (d - (Ri - cw * .95)) / (cw * .95)));
             ex.fillStyle = COL.limbal;
-            ex.globalAlpha = Math.min(1, GAIN * Math.min(.88, (.42 + .34 * k) * aLift * (.9 + .1 * hf)));
+            ex.globalAlpha = Math.min(1, GAIN * Math.min(.98, (.52 + .42 * k) * aLift * (.9 + .1 * hf)));
             ex.fillText(k > .46 ? GL.limbal[1] : GL.limbal[0], px, py);
             continue;
           }
@@ -4679,7 +5382,7 @@
             if (d > RpNow - cw * .80) {
               const k = 1 - Math.min(1, Math.abs(d - RpNow) / (cw * .80));
               ex.fillStyle = COL.pupilRim;
-              ex.globalAlpha = Math.min(1, GAIN * Math.min(.88, (.28 + .44 * k) * aLift));
+              ex.globalAlpha = Math.min(1, GAIN * Math.min(.98, (.36 + .56 * k) * aLift));
               ex.fillText(k > .5 ? GL.pupilRim[1] : GL.pupilRim[0], px, py);
             }
             continue;
@@ -4697,7 +5400,7 @@
           let v = .24 + .26 * fib1 + .13 * fib2 + .07 * fib3 + .34 * coll - .30 * crypt + .10 * (lit - .5) + (hf - .5) * .10;
           v = Math.max(.08, Math.min(1, v));
           ex.fillStyle = v > .72 ? COL.irisHi : (v < .28 ? COL.irisLo : COL.iris);
-          ex.globalAlpha = Math.min(1, GAIN * Math.min(.89, (.30 + .46 * v) * aLift));
+          ex.globalAlpha = Math.min(1, GAIN * Math.min(.99, (.38 + .58 * v) * aLift));
           ex.fillText(glyphFor(v), px, py);
           continue;
         }
@@ -4708,14 +5411,14 @@
         if (dl3 < ch * 1.10 && nx > -.86 && nx < .90) {
           const k = 1 - dl3 / (ch * 1.10);
           ex.fillStyle = COL.waterline;
-          ex.globalAlpha = Math.min(1, GAIN * (.20 + .25 * k));
+          ex.globalAlpha = Math.min(1, GAIN * (.26 + .32 * k));
           ex.fillText(k > .5 ? GL.waterline[1] : GL.waterline[0], px, py);
           continue;
         }
         // слезничок во внутреннем уголке
         if (nx < -.83 && Math.abs(py - (cy + g.tilt * ry + gy * .1)) < ch * 1.30) {
           ex.fillStyle = COL.caruncle;
-          ex.globalAlpha = Math.min(1, GAIN * Math.min(.86, (.28 + .18 * hf) * aLift));
+          ex.globalAlpha = Math.min(1, GAIN * Math.min(.95, (.32 + .20 * hf) * aLift));
           ex.fillText(hf > .5 ? GL.caruncle[1] : GL.caruncle[0], px, py);
           continue;
         }
@@ -4729,7 +5432,7 @@
         L = Math.max(.07, Math.min(.78, L));
         const dv = Math.max(.05, Math.min(.92, L + (hf - .5) * .22 + (c.h2 - .5) * .09));
         ex.fillStyle = COL.sclera;
-        ex.globalAlpha = Math.min(1, GAIN * Math.min(.88, (.08 + .10 * lift + L * .48) * aLift * (.76 + .24 * hf)));
+        ex.globalAlpha = Math.min(1, GAIN * Math.min(.96, (.10 + .11 * lift + L * .56) * aLift * (.76 + .24 * hf)));
         ex.fillText(glyphFor(dv), px, py);
       }
       ex.globalAlpha = 1;
@@ -4744,12 +5447,13 @@
 
     // ── общий планировщик ──
     // Один rAF-цикл; каждый слой рисуется со своей частотой, а не всё 60 раз в секунду:
-    // звёзды ≈30 fps, снег ≈25 fps. Глаз: каждый кадр rAF (~60 fps), пока пользователь
-    // ведёт курсором (плавное слежение), 24 fps во время доводки/моргания/саккады и
-    // 4–12 fps в спокойном режиме (медленное «дыхание» зрачка); у каждого характера глаза
-    // свои частоты и тайминги. Это даёт плавность там, где она видна, и не жжёт CPU в простое.
+    // звёзды ≈30 fps, снег ≈25 fps. Глаз при слежении идёт с выбранной частотой
+    // (60 fps по умолчанию — каждый кадр на 60-Гц экране; 45 или 30 fps — по выбору),
+    // на доводке/моргании/саккаде — 24 fps, в спокойном режиме — 4–12 fps (медленное
+    // «дыхание» зрачка). У каждого характера глаза свои тайминги и частоты покоя.
+    // Это даёт плавность там, где она видна, и не жжёт CPU в простое.
     let raf = 0, lastTS = 0, elapsedMs = 0, lastStarTS = 0, lastSnowTS = 0, lastEyeTS = 0, reducedNow = isReduced();
-    let staticDirty = true, lastSaccadeK = -1;
+    let avgFrameMs = 16.7, staticDirty = true, lastSaccadeK = -1;
     const STAR_MS = 1000 / 30, SNOW_MS = 1000 / 25;
     function wallNowMs() { return performance.timeOrigin + performance.now(); }
     function snowPaintOn() { return snowEnabled && state.snow !== false; }
@@ -4761,7 +5465,9 @@
       if (!canRun()) return;
       try {
         if (!lastTS) lastTS = ts;
-        const dt = Math.min(.05, Math.max(.001, (ts - lastTS) / 1000));
+        const frameMs = ts - lastTS;
+        if (frameMs > 2 && frameMs < 100) avgFrameMs += (frameMs - avgFrameMs) * .05;
+        const dt = Math.min(.05, Math.max(.001, frameMs / 1000));
         lastTS = ts;
         elapsedMs += dt * 1000;
         const wallMs = performance.timeOrigin + ts;
@@ -4785,6 +5491,7 @@
         if (eyeEnabled) {
           refreshEyeMode();
           refreshEyeGlyph();
+          refreshEyeStyle();
           const mp = eyeMode;
           const idleFor = wallMs - lastPointerAt;
           if (idleFor > mp.idleAfter) {
@@ -4794,19 +5501,30 @@
             if (sacK !== lastSaccadeK) { lastSaccadeK = sacK; lastEyeBusy = true; }
           }
           const tracking = idleFor <= mp.trackWindow;
-          let drawNow;
-          if (tracking && mp.trackFps >= 60) {
-            // Слежение: каждый кадр rAF (~60 fps и выше) — максимально плавный ход взгляда.
+          const eyeFps = normalizeEyeFps(state.newTabEyeFps);
+          let drawNow = false, nextEyeTS = lastEyeTS;
+          if (tracking && eyeFps >= 60 && avgFrameMs >= 13) {
+            // 60 fps на обычном 60–75-Гц экране: каждый кадр rAF, без риска потерять
+            // кадр на пороге таймера (16,67 мс). На экранах 90+ Гц ниже срабатывает
+            // накопитель и честно ограничивает частоту выбранными 60 fps.
             drawNow = true;
+            nextEyeTS = ts;
           } else {
-            // Доводка/моргание/саккада — smoothFps, спокойное «дыхание» — idleFps выбранного характера.
+            // 60/45/30 fps при слежении (на быстром экране — по накопителю), 24 fps на
+            // доводке/моргании, 4–12 fps в покое. Накопитель остатка держит среднюю
+            // частоту: 45 fps — это чередование 33/17 мс, а не 30 fps, как при сбросе таймера.
             const smoothPhase = !tracking && (lastEyeBusy || blinkOpenAt(wallMs) < .999);
-            const fps = tracking ? mp.trackFps : (smoothPhase ? mp.smoothFps : mp.idleFps);
-            drawNow = ts - lastEyeTS >= 1000 / Math.max(1, fps) - 0.5;
+            const fps = tracking ? eyeFps : (smoothPhase ? mp.smoothFps : mp.idleFps);
+            const interval = 1000 / Math.max(1, fps);
+            const since = ts - lastEyeTS;
+            if (lastEyeTS <= 0 || since >= interval - 0.5) {
+              drawNow = true;
+              nextEyeTS = lastEyeTS <= 0 ? ts : ts - Math.max(0, Math.min(interval, since - interval));
+            }
           }
           if (drawNow) {
             drawEye(wallMs, elapsedMs);
-            lastEyeTS = ts;
+            lastEyeTS = nextEyeTS;
           }
         }
       } catch (err) {
@@ -4955,12 +5673,34 @@
       if (reducedNow) drawStatic();
       else if (!raf) syncRun();
     };
+    window.__astraSetEyeStyle = function (id) {
+      const next = normalizeEyeStyle(id === undefined ? state.newTabEyeStyle : id);
+      state.newTabEyeStyle = next;
+      if (next === eyeStyleId) return;
+      refreshEyeStyle(next);
+      // Плотность канваса зависит от стиля (символы — до 1.5×, реалистичный — до 2×).
+      eyeResize();
+      lastEyeTS = 0;
+      lastEyeBusy = true;
+      staticDirty = true;
+      if (reducedNow) drawStatic();
+      else if (!raf) syncRun();
+    };
+    window.__astraSetEyeFps = function (fps) {
+      const next = normalizeEyeFps(fps === undefined ? state.newTabEyeFps : fps);
+      state.newTabEyeFps = next;
+      lastEyeTS = 0;
+      lastEyeBusy = true;
+      if (reducedNow) drawStatic();
+      else if (!raf) syncRun();
+    };
     // Диагностический снимок живого слоя (используется QA и при разборе проблем с анимацией).
     window.__astraEyeDiag = function () {
       refreshEyeMode();
       refreshEyeGlyph();
+      refreshEyeStyle();
       return {
-        EW: EW, EH: EH, cw: cw, ch: ch, cx: cx, cy: cy, rx: rx, ry: ry, Ri: Ri, Rp: Rp,
+        EW: EW, EH: EH, ED: ED, cw: cw, ch: ch, cx: cx, cy: cy, rx: rx, ry: ry, Ri: Ri, Rp: Rp,
         pupilScale: pupilScale, gx: gx, gy: gy, gvx: gvx, gvy: gvy, gazeTX: gazeTX, gazeTY: gazeTY, snapGaze: snapGaze,
         lastEyeNow: lastEyeNow, lastPointerAt: lastPointerAt, eyeEnabled: eyeEnabled,
         paused: paused, reducedNow: reducedNow, userAnim: userAnim, windowFocused: windowFocused,
@@ -4968,7 +5708,8 @@
         mode: eyeModeId, modeRaw: state.newTabEyeMode, modeModel: eyeMode.model, lidOpen: eyeMode.lidOpen,
         eyeSize: state.newTabEyeSize, appliedEyeSize: appliedEyeSize, appIcon: state.appIcon, pupilEmblem: normalizeAppIcon(state.appIcon),
         glyphSet: eyeGlyphId, glyphSetRaw: state.newTabEyeGlyphSet, glyphLabel: eyeGlyph.label, glyphRamp: eyeGlyph.ramp.join(""),
-        lastEyeBusy: lastEyeBusy,
+        eyeStyle: eyeStyleId, eyeStyleRaw: state.newTabEyeStyle, eyeFps: normalizeEyeFps(state.newTabEyeFps),
+        lastEyeBusy: lastEyeBusy, lidOpenNow: lastEyeOpen,
         innerW: innerWidth, innerH: innerHeight, dpr: devicePixelRatio
       };
     };

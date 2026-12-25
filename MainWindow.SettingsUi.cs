@@ -110,6 +110,8 @@ public partial class MainWindow
         newTabEyeMode = _settings.NewTabEyeMode,
         newTabEyeSize = _settings.NewTabEyeSize,
         newTabEyeGlyphSet = _settings.NewTabEyeGlyphSet,
+        newTabEyeStyle = _settings.NewTabEyeStyle,
+        newTabEyeFps = _settings.NewTabEyeFps,
         newTabSnow = _settings.NewTabSnow,
         newTabAnimations = _settings.NewTabAnimations,
         snow = _settings.NewTabSnow,

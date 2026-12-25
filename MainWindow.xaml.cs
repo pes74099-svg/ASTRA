@@ -1915,6 +1915,16 @@ public partial class MainWindow : Window
             var v = SettingsStore.NormalizeEyeGlyphSet(nbg.GetString());
             if (_settings.NewTabEyeGlyphSet != v) { _settings.NewTabEyeGlyphSet = v; changed = true; }
         }
+        if (root.TryGetProperty("newTabEyeStyle", out var nbst) && nbst.ValueKind == JsonValueKind.String)
+        {
+            var v = SettingsStore.NormalizeEyeStyle(nbst.GetString());
+            if (_settings.NewTabEyeStyle != v) { _settings.NewTabEyeStyle = v; changed = true; }
+        }
+        if (root.TryGetProperty("newTabEyeFps", out var nbf) && nbf.ValueKind == JsonValueKind.Number && nbf.TryGetInt32(out var eyeFps))
+        {
+            eyeFps = SettingsStore.NormalizeEyeFps(eyeFps);
+            if (_settings.NewTabEyeFps != eyeFps) { _settings.NewTabEyeFps = eyeFps; changed = true; }
+        }
         if (root.TryGetProperty("appIcon", out var aic) && aic.ValueKind == JsonValueKind.String)
         {
             var v = SettingsStore.NormalizeAppIcon(aic.GetString());
