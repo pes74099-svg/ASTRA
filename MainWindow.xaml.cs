@@ -174,6 +174,7 @@ public partial class MainWindow : Window
         InitTabGroups();
         InitTabPreviews();
         InitPrivacyFeatures();
+        InitFeatures();
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -408,6 +409,7 @@ public partial class MainWindow : Window
         }
 
         await StartInitialTabsAsync();
+        try { OnLoadedFeatures(); } catch (Exception ex) { App.Log("FEATURES LOADED: " + ex.Message); }
         try { UpdateBackgroundActivity(); MaybeRunHousekeeping(); } catch { }
     }
 
@@ -492,6 +494,7 @@ public partial class MainWindow : Window
         _isClosing = true;
         _closeCleanupDone = true;
         SaveNotesNow();
+        try { CleanupFeatures(); } catch { }
         try { _downloads.Flush(); _downloadsPushTimer.Stop(); } catch { }
         try { _gxTimer?.Stop(); _memTimer.Stop(); } catch { }
         PersistSession();
@@ -773,6 +776,7 @@ public partial class MainWindow : Window
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.InitScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.RegionScript);
         await ApplyTabInjectionsAsync(tab);
+        await ConfigureFeatureCoreAsync(tab, core);
         await InitCorePrivacyAsync(tab);
         ApplyTabMute(tab);
     }
@@ -893,6 +897,7 @@ public partial class MainWindow : Window
         UpdateReadAloudUi();
         UpdateLockUi();
         OnActiveTabChangedGx(prev, tab);
+        OnActiveTabChangedFeatures(prev, tab);
         if (tab.IsInternal) _ = PushInternalStateAsync(tab);
         if (tab.IsNewTab) _ = ApplyNewTabStateAsync(tab);
         try { tab.TabVisual.BringIntoView(); } catch { }
@@ -1252,6 +1257,7 @@ public partial class MainWindow : Window
             ExitSplitScreen();
         }
         tab.IsClosed = true;
+        OnTabClosingFeatures(tab);
 
         var index = _tabs.IndexOf(tab);
         var wasActive = ReferenceEquals(tab, _activeTab);
@@ -1513,7 +1519,7 @@ public partial class MainWindow : Window
             UpdateTitleFromCore(tab);
             _ = TryLoadFaviconAsync(tab);
             _ = DetectPageAsync(tab);
-            if (!tab.IsPrivate && e.IsSuccess && (tab.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
+            if (!tab.IsPrivate && !IsEphemeralFeatureTab(tab) && e.IsSuccess && (tab.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)))
                 HistoryStore.Add(tab.Url, tab.Title);
         }
         UpdateTabVisual(tab);
@@ -1539,6 +1545,7 @@ public partial class MainWindow : Window
         HandleVaultNavigationCompleted(tab, e.IsSuccess);
         _ = ApplyForceDarkAfterNavigationAsync(tab);
         _ = ApplyNightModeAfterNavigationAsync(tab);
+        try { OnNavigationCompletedFeatures(tab, e.IsSuccess); } catch (Exception ex) { App.Log("FEATURES NAV: " + ex.Message); }
         PersistSession();
     }
 
@@ -1550,7 +1557,7 @@ public partial class MainWindow : Window
         else
         {
             UpdateTitleFromCore(tab);
-            if (!tab.IsPrivate && !string.IsNullOrWhiteSpace(tab.Url)) HistoryStore.UpdateTitle(tab.Url, tab.Title);
+            if (!tab.IsPrivate && !IsEphemeralFeatureTab(tab) && !string.IsNullOrWhiteSpace(tab.Url)) HistoryStore.UpdateTitle(tab.Url, tab.Title);
         }
         UpdateTabVisual(tab);
         if (ReferenceEquals(tab, _activeTab)) UpdateWindowTitle();
@@ -1572,6 +1579,7 @@ public partial class MainWindow : Window
         if (tab.IsClosed) return;
         if (ReferenceEquals(tab, _activeTab)) UpdateNavButtons();
         _ = RefreshUrlFromPageAsync(tab);
+        try { OnHistoryChangedFeatures(tab); } catch { }
     }
 
     private async Task RefreshUrlFromPageAsync(BrowserTab tab)
@@ -1667,7 +1675,8 @@ public partial class MainWindow : Window
             }
             // Новая вкладка наследует приватность исходной: ссылка из приватной вкладки
             // не должна открываться в обычном профиле с сохранённой сессией.
-            _ = CreateTabAsync(uri.AbsoluteUri, activate: true, isPrivate: tab.IsPrivate);
+            // OpenTabFrom запоминает источник для «Созвездий».
+            OpenTabFrom(tab, uri.AbsoluteUri, tab.IsPrivate);
         }
         catch (Exception ex)
         {
@@ -1710,6 +1719,15 @@ public partial class MainWindow : Window
             if (root.TryGetProperty("rb", out var rbEl) && rbEl.ValueKind == JsonValueKind.String && rbEl.GetString() == "gm")
             {
                 HandleGmMessage(tab, root, e.Source, script => { _ = ExecuteScriptSafe(tab, script); });
+                return;
+            }
+
+            // Новые функции: { rb: "feat", ... } принимаются только от обычной веб-страницы
+            // этого же origin (не от newtab/internal и не от встроенных фреймов).
+            if (root.TryGetProperty("rb", out var featRb) && featRb.ValueKind == JsonValueKind.String && featRb.GetString() == "feat")
+            {
+                if (_featuresReady && !tab.IsNewTab && !tab.IsInternal && IsWebUrl(tab.Url) && IsSamePageOrigin(tab, e.Source))
+                    HandleFeatureWebMessage(tab, root);
                 return;
             }
 
@@ -1808,6 +1826,7 @@ public partial class MainWindow : Window
 
     private void HandleSettingsMessage(JsonElement root, BrowserTab? source = null)
     {
+        try { HandleFeatureSettingsMessage(root); } catch (Exception ex) { App.Log("FEATURES SETTINGS: " + ex.Message); }
         var changed = false;
         var oldVertical = _settings.VerticalTabs;
         var oldTabPosition = _settings.TabPosition;
@@ -2296,6 +2315,7 @@ public partial class MainWindow : Window
     {
         if (tab.IsClosed || !tab.CoreReady || !tab.IsNewTab) return;
         await ExecuteScriptSafe(tab, $"window.__astraApplySettings && window.__astraApplySettings({SettingsJson()});");
+        await PushFeatureFlagsAsync(tab);
         await ExecuteScriptSafe(tab, $"window.__astraProtect && window.__astraProtect({_blockedTotal});");
         await PushNewTabTopAsync(tab);
         if (tab.IsClosed || !tab.CoreReady) return;

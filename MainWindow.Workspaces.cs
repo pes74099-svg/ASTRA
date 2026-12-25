@@ -165,7 +165,8 @@ public partial class MainWindow
         var seenUnpinned = false;
         foreach (var tab in _tabs)
         {
-            if (tab.IsClosed || tab.IsPrivate) continue;
+            // Приватные, временные (Комета) и служебные вкладки новых функций в сессию не попадают.
+            if (tab.IsClosed || tab.IsPrivate || IsEphemeralFeatureTab(tab)) continue;
             if (ReferenceEquals(tab, _activeTab)) activeIndex = urls.Count;
             if (tab.IsPinned && !seenUnpinned) pinnedCount++;
             else seenUnpinned = true;

@@ -1,0 +1,612 @@
+namespace Astra.Services;
+
+/// <summary>
+/// Небольшой страничный скрипт для новых функций (Орбита, Комета, «Где я остановился»,
+/// Режим миссии, Радар изменений). Собирается только из включённых функций: выключенная
+/// функция не попадает в документ и не занимает память. Работает только в верхнем
+/// документе http/https, внутренние страницы ASTRA пропускает. Весь интерфейс живёт
+/// в закрытом Shadow DOM, поэтому сайт не может прочитать названия вкладок, цель миссии
+/// или сохранённый текст и не может перехватить стили оверлеев.
+/// </summary>
+public static class FeatureScripts
+{
+    public static string Build(FeatureFlags flags)
+    {
+        if (!flags.AnyPageScript) return "";
+        var js = new System.Text.StringBuilder(16 * 1024);
+        js.Append(CoreStart);
+        js.Append("\nvar FLAGS = {orbit:").Append(flags.Orbit ? "true" : "false")
+          .Append(", comet:").Append(flags.Comet ? "true" : "false")
+          .Append(", reading:").Append(flags.ContinueReading ? "true" : "false")
+          .Append(", mission:").Append(flags.MissionMode ? "true" : "false")
+          .Append(", radar:").Append(flags.ChangeRadar ? "true" : "false").Append("};\n");
+        if (flags.Orbit) js.Append(OrbitJs);
+        if (flags.Comet) js.Append(CometJs);
+        if (flags.ContinueReading) js.Append(ReadingJs);
+        if (flags.MissionMode) js.Append(MissionJs);
+        if (flags.ChangeRadar) js.Append(RadarJs);
+        js.Append(CommonEnd);
+        return js.ToString();
+    }
+
+    private const string CoreStart = """
+(function () {
+  "use strict";
+  try {
+    if (window.top !== window) return;
+    var h = (location.hostname || "").toLowerCase();
+    if (h === "astra.newtab") return;
+    var pr = location.protocol;
+    if (pr !== "http:" && pr !== "https:") return;
+    // Маркер для диагностики. Не блокирует повторный запуск: при включении новой
+    // функции хост досылает на страницу скрипт только с недостающими функциями.
+    window.__astraFeat = (window.__astraFeat || 0) + 1;
+  } catch (_) { return; }
+
+  function post(type, extra) {
+    try {
+      var m = { rb: "feat", type: type };
+      if (extra) for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) m[k] = extra[k]; }
+      window.chrome.webview.postMessage(m);
+    } catch (_) {}
+  }
+  function el(tag, cls, parent) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (parent && parent.appendChild) parent.appendChild(e);
+    return e;
+  }
+  function rm(node) { try { if (node && node.parentNode) node.parentNode.removeChild(node); } catch (_) {} }
+  function isOurs(t) {
+    try { return !!(t && (t.id === "astra-fx-host" || (t.closest && t.closest("#astra-fx-host")))); } catch (_) { return false; }
+  }
+  var fxHost = null, fxRoot = null;
+  var CSS_TEXT = `
+  .astra-fx { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; box-sizing: border-box; color: #f0ede6; }
+  .astra-fx *, .astra-fx *::before, .astra-fx *::after { box-sizing: border-box; }
+  @keyframes astraFxIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes astraFxPop { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .astra-fx, .astra-fx * { animation: none !important; transition: none !important; } }
+  #astra-fx-orbit { position: fixed; inset: 0; pointer-events: none; animation: astraFxIn 140ms ease both; }
+  #astra-fx-orbit .o-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #c7a76b; box-shadow: 0 0 0 4px rgba(199,167,107,.22); }
+  #astra-fx-orbit .o-item { position: absolute; width: 78px; height: 78px; margin: -39px 0 0 -39px; border-radius: 50%; border: 1px solid rgba(199,167,107,.45); background: rgba(20,19,16,.96); box-shadow: 0 8px 24px rgba(0,0,0,.45); cursor: pointer; pointer-events: auto; padding: 5px 6px 4px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: #f0ede6; text-align: center; overflow: hidden; animation: astraFxPop 160ms ease both; transition: transform 150ms ease, opacity 150ms ease, border-color 150ms ease, background-color 150ms ease; font-family: inherit; }
+  #astra-fx-orbit .o-item:hover { transform: scale(1.09); border-color: #c7a76b; background: rgba(34,31,25,.98); }
+  #astra-fx-orbit .o-letter { font-size: 19px; line-height: 20px; font-weight: 600; color: #c7a76b; }
+  #astra-fx-orbit .o-title { font-size: 9.5px; line-height: 11px; max-height: 22px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; color: #d8d4cb; }
+  #astra-fx-orbit .o-host { font-size: 8.5px; line-height: 10px; max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #918b80; }
+  #astra-fx-comet { position: fixed; top: 14px; right: 14px; width: 312px; max-width: calc(100vw - 28px); padding: 12px 13px; border-radius: 13px; border: 1px solid rgba(199,167,107,.45); background: rgba(22,21,18,.97); box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: astraFxIn 160ms ease both; pointer-events: auto; }
+  #astra-fx-comet .c-row { display: flex; align-items: center; gap: 10px; }
+  #astra-fx-comet .c-txt { flex: 1; font-size: 12.5px; line-height: 17px; color: #f0ede6; }
+  #astra-fx-comet .c-sub { display: block; margin-top: 2px; font-size: 10.5px; color: #918b80; }
+  #astra-fx-comet .c-btn { flex: none; border: 1px solid rgba(199,167,107,.6); border-radius: 8px; background: rgba(199,167,107,.16); color: #e6c98a; font: 600 12px "Segoe UI Variable Text","Segoe UI",sans-serif; padding: 7px 11px; cursor: pointer; transition: transform 140ms ease, background-color 140ms ease; }
+  #astra-fx-comet .c-btn:hover { background: rgba(199,167,107,.28); transform: translateY(-1px); }
+  #astra-fx-read-btn { position: fixed; left: 18px; bottom: 18px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(199,167,107,.5); border-radius: 999px; background: rgba(22,21,18,.95); color: #e6c98a; font: 600 12px "Segoe UI Variable Text","Segoe UI",sans-serif; padding: 9px 14px; cursor: pointer; box-shadow: 0 8px 22px rgba(0,0,0,.4); animation: astraFxIn 160ms ease both; transition: transform 140ms ease, background-color 140ms ease; pointer-events: auto; }
+  #astra-fx-read-btn:hover { background: rgba(38,34,27,.98); transform: translateY(-1px); }
+  #astra-fx-read-btn .r-dot { width: 7px; height: 7px; border-radius: 50%; background: #c7a76b; }
+  .astra-fx-highlight { outline: 2px solid #c7a76b !important; outline-offset: 5px !important; border-radius: 5px !important; background-color: rgba(199,167,107,.16) !important; transition: background-color 180ms ease, outline-color 180ms ease, opacity 180ms ease !important; }
+  .astra-fx-highlight-fade { background-color: rgba(199,167,107,0) !important; outline-color: rgba(199,167,107,0) !important; }
+  #astra-fx-mission { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: min(520px, 88vw); padding: 8px 13px; border-radius: 999px; border: 1px solid rgba(199,167,107,.45); background: rgba(20,19,16,.96); color: #f0ede6; font: 12px "Segoe UI Variable Text","Segoe UI",sans-serif; box-shadow: 0 8px 22px rgba(0,0,0,.4); animation: astraFxIn 160ms ease both; pointer-events: none; }
+  #astra-fx-mission .m-goal { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+  #astra-fx-mission .m-time { flex: none; font-weight: 600; color: #e6c98a; font-variant-numeric: tabular-nums; }
+  #astra-fx-mission .m-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #c7a76b; }
+  #astra-fx-radar-box { position: fixed; z-index: 1; pointer-events: none; border: 2px solid #c7a76b; background: rgba(199,167,107,.14); border-radius: 4px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); display: none; }
+  #astra-fx-radar-hint { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 13px; border-radius: 999px; border: 1px solid rgba(199,167,107,.5); background: rgba(20,19,16,.97); color: #e6c98a; font: 600 12px "Segoe UI Variable Text","Segoe UI",sans-serif; box-shadow: 0 8px 22px rgba(0,0,0,.4); pointer-events: none; animation: astraFxIn 140ms ease both; }
+  `;
+  function fx() {
+    try {
+      if (fxRoot) return fxRoot;
+      // Общий закрытый Shadow DOM для всех поколений скрипта (при включении новых функций).
+      var shared = window.__astraFxShared;
+      if (shared && shared.root) { fxHost = shared.host; fxRoot = shared.root; return fxRoot; }
+      fxHost = document.createElement("div");
+      fxHost.id = "astra-fx-host";
+      fxHost.setAttribute("data-astra-fx", "1");
+      fxHost.style.cssText = "all:initial;position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;";
+      (document.documentElement || document.body).appendChild(fxHost);
+      try { fxRoot = fxHost.attachShadow ? fxHost.attachShadow({ mode: "closed" }) : fxHost; }
+      catch (_) { fxRoot = fxHost; }
+      if (fxRoot && fxRoot.appendChild) {
+        var st = document.createElement("style");
+        st.textContent = CSS_TEXT;
+        fxRoot.appendChild(st);
+      }
+      window.__astraFxShared = { host: fxHost, root: fxRoot };
+    } catch (_) {}
+    return fxRoot;
+  }
+
+""";
+
+    private const string OrbitJs = """
+  /* ── Орбита: правая кнопка 300 мс → 6 последних вкладок вокруг курсора ── */
+  var orb = { down: false, timer: 0, sx: 0, sy: 0, lx: 0, ly: 0, active: false, root: null, centers: [], suppressUntil: 0 };
+  function orbClearTimer() { if (orb.timer) { clearTimeout(orb.timer); orb.timer = 0; } }
+  function orbClose() {
+    orb.active = false;
+    var r = orb.root; orb.root = null; orb.centers = [];
+    rm(r);
+  }
+  function orbPlace(x, y, items) {
+    var sh = fx();
+    if (!sh) return;
+    if (orb.root) rm(orb.root);
+    var R = 118, pad = 46;
+    var cx = Math.max(R + pad, Math.min(window.innerWidth - R - pad, x));
+    var cy = Math.max(R + pad, Math.min(window.innerHeight - R - pad, y));
+    var root = el("div", "astra-fx", sh);
+    root.id = "astra-fx-orbit";
+    orb.root = root; orb.centers = [];
+    var dot = el("div", "o-dot", root); dot.style.left = cx + "px"; dot.style.top = cy + "px";
+    var n = Math.min(6, items.length);
+    for (var i = 0; i < n; i++) {
+      var it = items[i] || {};
+      var ang = (-90 + i * (360 / n)) * Math.PI / 180;
+      var px = cx + Math.cos(ang) * R, py = cy + Math.sin(ang) * R;
+      var b = el("button", "o-item", root);
+      b.type = "button";
+      b.style.left = px + "px"; b.style.top = py + "px";
+      b.style.animationDelay = (i * 12) + "ms";
+      var host = String(it.host || ""); try { if (!host) host = new URL(it.url || "about:blank").hostname.replace(/^www\./, ""); } catch (_) {}
+      var letter = (it.title || host || "?").trim().charAt(0).toUpperCase() || "?";
+      el("span", "o-letter", b).textContent = letter;
+      el("span", "o-title", b).textContent = (it.title || "Без названия").trim();
+      el("span", "o-host", b).textContent = host;
+      b.title = (it.title || "") + (host ? " — " + host : "");
+      orb.centers.push({ id: String(it.id || ""), x: px, y: py });
+    }
+  }
+  function orbStart() {
+    orb.timer = 0;
+    if (!orb.down) return;
+    orb.active = true;
+    post("orbitShow", { x: orb.lx, y: orb.ly });
+  }
+  function orbHost(d) {
+    if (d.type === "orbitItems") {
+      if (!orb.active) return;
+      if (!d.items || !d.items.length) { orbClose(); orb.suppressUntil = performance.now() + 350; return; }
+      orbPlace(Number(d.x) || orb.lx, Number(d.y) || orb.ly, d.items);
+    }
+  }
+  try {
+    window.addEventListener("mousedown", function (e) {
+      if (!FLAGS.orbit) return;
+      if (e.button !== 2 || e.isTrusted === false) return;
+      if (isOurs(e.target)) return;
+      orb.down = true; orb.sx = orb.lx = e.clientX; orb.sy = orb.ly = e.clientY; orb.active = false;
+      orbClearTimer();
+      orb.timer = setTimeout(orbStart, 300);
+    }, true);
+    window.addEventListener("mousemove", function (e) {
+      if (!FLAGS.orbit) return;
+      if (e.buttons & 2) { orb.lx = e.clientX; orb.ly = e.clientY; }
+      if (orb.down && !orb.active && (Math.abs(e.clientX - orb.sx) > 9 || Math.abs(e.clientY - orb.sy) > 9)) {
+        orb.down = false; orbClearTimer();
+      }
+    }, true);
+    window.addEventListener("mouseup", function (e) {
+      if (e.button !== 2) return;
+      if (orb.active) {
+        var hit = null, best = 48 * 48;
+        for (var i = 0; i < orb.centers.length; i++) {
+          var c = orb.centers[i], dx = e.clientX - c.x, dy = e.clientY - c.y, d2 = dx * dx + dy * dy;
+          if (d2 <= best) { best = d2; hit = c; }
+        }
+        orb.suppressUntil = performance.now() + 400;
+        orb.down = false; orbClearTimer();
+        orbClose();
+        if (hit) post("orbitPick", { id: hit.id });
+        try { e.preventDefault(); e.stopPropagation(); } catch (_) {}
+        return;
+      }
+      orb.down = false; orbClearTimer();
+    }, true);
+    window.addEventListener("contextmenu", function (e) {
+      if (orb.active || performance.now() < orb.suppressUntil) {
+        try { e.preventDefault(); e.stopPropagation(); } catch (_) {}
+      }
+    }, true);
+    window.addEventListener("keydown", function (e) {
+      if (orb.active && e.key === "Escape") {
+        orb.down = false; orbClearTimer(); orb.suppressUntil = performance.now() + 300; orbClose();
+        try { e.preventDefault(); e.stopPropagation(); } catch (_) {}
+      }
+    }, true);
+  } catch (_) {}
+
+""";
+
+    private const string CometJs = """
+  /* ── Комета: предупреждение за 30 секунд и кнопка «Оставить» ── */
+  var comet = { active: false, bar: null, timer: 0, lastActivityPost: 0, until: 0 };
+  function cometHide() {
+    if (comet.timer) { clearInterval(comet.timer); comet.timer = 0; }
+    rm(comet.bar); comet.bar = null;
+  }
+  function cometWarn(sec) {
+    var sh = fx();
+    if (!sh) return;
+    cometHide();
+    comet.until = performance.now() + Math.max(1, sec) * 1000;
+    var bar = el("div", "astra-fx", sh);
+    bar.id = "astra-fx-comet";
+    var row = el("div", "c-row", bar);
+    var txt = el("div", "c-txt", row);
+    var head = document.createTextNode("Комета закроется через " + sec + " с");
+    txt.appendChild(head);
+    var sub = el("span", "c-sub", txt);
+    sub.textContent = "Временная вкладка: история и сессия не сохраняются";
+    var btn = el("button", "c-btn", row); btn.type = "button"; btn.textContent = "Оставить";
+    function tick() {
+      var left = Math.max(0, Math.ceil((comet.until - performance.now()) / 1000));
+      head.nodeValue = left > 0 ? "Комета закроется через " + left + " с" : "Закрываем вкладку…";
+      if (left <= 0 && comet.timer) { clearInterval(comet.timer); comet.timer = 0; }
+    }
+    btn.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      post("cometKeep", {}); cometHide();
+    }, true);
+    comet.bar = bar;
+    tick();
+    comet.timer = setInterval(tick, 250);
+  }
+  function cometActivity() {
+    if (!comet.active) return;
+    var t = performance.now();
+    if (t - comet.lastActivityPost < 4000) return;
+    comet.lastActivityPost = t;
+    post("cometActivity", {});
+  }
+  function cometBusy() {
+    try {
+      var nodes = document.querySelectorAll("input, textarea, select, [contenteditable='true'], [contenteditable='']");
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (n.disabled || n.readOnly) continue;
+        var tag = n.tagName.toLowerCase(), type = (n.getAttribute("type") || "").toLowerCase();
+        if (tag === "input") {
+          if (type === "checkbox" || type === "radio") { if (n.checked) return true; }
+          else if (type !== "hidden" && type !== "button" && type !== "submit" && type !== "reset" && type !== "file") { if ((n.value || "").trim()) return true; }
+        } else if (tag === "textarea") { if ((n.value || "").trim()) return true; }
+        else if (tag === "select") { if (n.selectedIndex > 0) return true; }
+        else if (n.getAttribute && n.getAttribute("contenteditable") !== null) { if ((n.textContent || "").trim()) return true; }
+      }
+      var media = document.querySelectorAll("audio, video");
+      for (var j = 0; j < media.length; j++) {
+        if (!media[j].paused && !media[j].ended && media[j].currentTime > 0.05) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+  window.__astraCometBusy = cometBusy;
+  try {
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach(function (ev) {
+      window.addEventListener(ev, cometActivity, { capture: true, passive: true });
+    });
+    window.addEventListener("scroll", cometActivity, { capture: true, passive: true });
+  } catch (_) {}
+
+""";
+
+    private const string ReadingJs = """
+  /* ── Где я остановился: верхний видимый абзац длинной статьи и «Продолжить чтение» ── */
+  var rd = { saved: null, btn: null, sendTimer: 0, lastSig: "", hlTimer: 0 };
+  function rdNodes() {
+    var out = [];
+    var all = document.querySelectorAll("p, h2, h3, li, blockquote");
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i];
+      if (isOurs(n)) continue;
+      if (n.closest && n.closest("nav, header, footer, aside, form, [aria-hidden='true'], script, style, noscript")) continue;
+      var t = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
+      if (t.length < 40) continue;
+      var r = n.getBoundingClientRect();
+      if (r.width < 40 || r.height < 8) continue;
+      out.push({ el: n, text: t });
+    }
+    return out;
+  }
+  function rdQualifies(nodes) {
+    try {
+      if (window.scrollY < 160 && document.documentElement.scrollHeight < window.innerHeight * 1.8) return false;
+      var len = ((document.body && document.body.innerText) || "").replace(/\s+/g, " ").length;
+      return len >= 2200 && nodes.length >= 4;
+    } catch (_) { return false; }
+  }
+  function rdTop(nodes) {
+    var vh = window.innerHeight || 800;
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].el.getBoundingClientRect();
+      if (r.bottom > 84 && r.top < vh * 0.62) return i;
+    }
+    return nodes.length ? 0 : -1;
+  }
+  function rdSend(force) {
+    try {
+      var nodes = rdNodes();
+      if (!rdQualifies(nodes)) return;
+      var idx = rdTop(nodes);
+      if (idx < 0) return;
+      var text = nodes[idx].text.slice(0, 180);
+      var sig = idx + "|" + text.slice(0, 48) + "|" + Math.round(window.scrollY / 400);
+      if (!force && sig === rd.lastSig) return;
+      rd.lastSig = sig;
+      post("readingPos", { paragraphIndex: idx, paragraphText: text, scrollY: Math.round(window.scrollY) });
+    } catch (_) {}
+  }
+  function rdSchedule(ms) {
+    if (!FLAGS.reading) return;
+    if (rd.sendTimer) return;
+    rd.sendTimer = setTimeout(function () { rd.sendTimer = 0; rdSend(false); }, ms || 800);
+  }
+  function rdHideBtn() { rm(rd.btn); rd.btn = null; }
+  function rdShowBtn() {
+    var sh = fx();
+    if (!sh || rd.btn) return;
+    var b = el("button", "astra-fx", sh);
+    b.id = "astra-fx-read-btn"; b.type = "button";
+    el("span", "r-dot", b);
+    var t = document.createElement("span"); t.textContent = "Продолжить чтение"; b.appendChild(t);
+    var snippet = rd.saved && rd.saved.paragraphText ? ("«" + String(rd.saved.paragraphText).slice(0, 70) + "…»") : "";
+    b.title = "Вернуться к тому месту, где вы остановились" + (snippet ? ": " + snippet : "");
+    b.addEventListener("click", function (e) {
+      e.preventDefault(); e.stopPropagation();
+      rdContinue();
+    }, true);
+    rd.btn = b;
+  }
+  function rdFindParagraph(nodes) {
+    var s = rd.saved || {};
+    var want = String(s.paragraphText || "").slice(0, 36);
+    if (want) {
+      for (var i = 0; i < nodes.length; i++) if (nodes[i].text.indexOf(want) >= 0) return nodes[i].el;
+    }
+    var idx = Math.max(0, Math.min(nodes.length - 1, Number(s.paragraphIndex) || 0));
+    return nodes.length ? nodes[idx].el : null;
+  }
+  function rdContinue() {
+    try {
+      var nodes = rdNodes();
+      var target = rdFindParagraph(nodes);
+      var reduce = false;
+      try { reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (_) {}
+      if (target) {
+        var top = target.getBoundingClientRect().top + window.scrollY - Math.min(150, window.innerHeight * 0.18);
+        try { window.scrollTo({ top: Math.max(0, top), behavior: reduce ? "auto" : "smooth" }); } catch (_) { window.scrollTo(0, Math.max(0, top)); }
+        if (rd.hlTimer) clearTimeout(rd.hlTimer);
+        var prev = document.querySelectorAll(".astra-fx-highlight");
+        for (var i = 0; i < prev.length; i++) prev[i].classList.remove("astra-fx-highlight", "astra-fx-highlight-fade");
+        target.classList.add("astra-fx-highlight");
+        rd.hlTimer = setTimeout(function () {
+          try {
+            target.classList.add("astra-fx-highlight-fade");
+            setTimeout(function () { try { target.classList.remove("astra-fx-highlight", "astra-fx-highlight-fade"); } catch (_) {} }, 200);
+          } catch (_) {}
+          rd.hlTimer = 0;
+        }, 1800);
+      } else if (rd.saved && rd.saved.scrollY > 0) {
+        try { window.scrollTo({ top: rd.saved.scrollY, behavior: reduce ? "auto" : "smooth" }); } catch (_) { window.scrollTo(0, rd.saved.scrollY); }
+      }
+      rdHideBtn();
+      post("readingContinued", {});
+    } catch (_) {}
+  }
+  function rdHost(d) {
+    if (d.type === "readingSaved") {
+      if (d.saved) {
+        rd.saved = { paragraphIndex: Number(d.paragraphIndex) || 0, paragraphText: String(d.paragraphText || ""), scrollY: Number(d.scrollY) || 0, url: String(d.url || location.href) };
+        var ok = false;
+        try { ok = String(d.url || "").replace(/#.*$/, "") === location.href.replace(/#.*$/, ""); } catch (_) {}
+        if (ok && rd.saved.paragraphText) rdShowBtn(); else rdHideBtn();
+      } else { rd.saved = null; rdHideBtn(); }
+    }
+  }
+  try {
+    window.addEventListener("scroll", function () { rdSchedule(800); }, { capture: true, passive: true });
+    window.addEventListener("pagehide", function () { if (rd.lastSig) rdSend(true); }, true);
+    window.addEventListener("beforeunload", function () { if (rd.lastSig) rdSend(true); }, true);
+  } catch (_) {}
+
+""";
+
+    private const string MissionJs = """
+  /* ── Режим миссии: цель и остаток времени на сайтах из списка ── */
+  var ms = { box: null, timer: 0, deadline: 0, goal: "" };
+  function msHide() {
+    if (ms.timer) { clearInterval(ms.timer); ms.timer = 0; }
+    rm(ms.box); ms.box = null;
+  }
+  function msFmt(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    function p(n) { return n < 10 ? "0" + n : String(n); }
+    return h > 0 ? (h + ":" + p(m) + ":" + p(s)) : (p(m) + ":" + p(s));
+  }
+  function msTick() {
+    if (!ms.box) return;
+    var left = Math.max(0, (ms.deadline - performance.now()) / 1000);
+    var te = ms.box.querySelector(".m-time");
+    if (te) te.textContent = left > 0 ? msFmt(left) : "время вышло";
+  }
+  function msShow(goal, remainingSec) {
+    var sh = fx();
+    if (!sh) return;
+    msHide();
+    ms.goal = String(goal || "Цель");
+    ms.deadline = performance.now() + Math.max(0, Number(remainingSec) || 0) * 1000;
+    var box = el("div", "astra-fx", sh);
+    box.id = "astra-fx-mission";
+    el("span", "m-dot", box);
+    var g = el("span", "m-goal", box); g.textContent = "Цель: " + ms.goal;
+    el("span", "m-time", box);
+    ms.box = box;
+    msTick();
+    ms.timer = setInterval(msTick, 1000);
+  }
+  function msHost(d) {
+    if (d.type === "missionState") {
+      if (!d.active) { msHide(); return; }
+      msShow(d.goal, d.remainingSec);
+    } else if (d.type === "missionClear") {
+      msHide();
+    }
+  }
+
+""";
+
+    private const string RadarJs = """
+  /* ── Радар изменений: выбор блока на странице и извлечение текста для проверки ── */
+  var rp = { active: false, box: null, hint: null, target: null, interval: 1, onMove: null, onClick: null, onKey: null, prevCursor: "" };
+  function rpEsc(s) {
+    try { if (window.CSS && CSS.escape) return CSS.escape(s); } catch (_) {}
+    return String(s).replace(/([^a-zA-Z0-9_-])/g, "\\\\$1");
+  }
+  function rpSelector(node) {
+    try {
+      if (!(node instanceof Element)) return "";
+      if (node.id) {
+        var idSel = "#" + rpEsc(node.id);
+        try { if (document.querySelectorAll(idSel).length === 1) return idSel; } catch (_) {}
+      }
+      var parts = [], cur = node, guard = 0;
+      while (cur && cur.nodeType === 1 && cur !== document.documentElement && cur !== document.body && guard++ < 24) {
+        var tag = cur.tagName.toLowerCase(), part = tag;
+        if (cur.id) { part = "#" + rpEsc(cur.id); parts.unshift(part); break; }
+        var cls = ((cur.getAttribute && cur.getAttribute("class")) || "").trim().split(/\s+/).filter(function (c) { return c && c.indexOf("astra-fx") !== 0 && c.length < 40; }).slice(0, 2);
+        if (cls.length) part += "." + cls.map(rpEsc).join(".");
+        var parent = cur.parentElement;
+        if (parent) {
+          var same = [], sibs = parent.children;
+          for (var i = 0; i < sibs.length; i++) if (sibs[i].tagName === cur.tagName) same.push(sibs[i]);
+          if (same.length > 1) part += ":nth-of-type(" + (same.indexOf(cur) + 1) + ")";
+        }
+        parts.unshift(part);
+        var candidate = parts.join(" > ");
+        try { if (document.querySelectorAll(candidate).length === 1) return candidate; } catch (_) {}
+        cur = cur.parentElement;
+      }
+      var sel = parts.join(" > ");
+      return sel || node.tagName.toLowerCase();
+    } catch (_) { return ""; }
+  }
+  function rpRect(node) {
+    if (!rp.box) return;
+    if (!node || isOurs(node)) { rp.box.style.display = "none"; return; }
+    var r = node.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) { rp.box.style.display = "none"; return; }
+    rp.box.style.display = "block";
+    rp.box.style.transform = "translate(" + Math.round(r.left) + "px," + Math.round(r.top) + "px)";
+    rp.box.style.width = Math.round(r.width) + "px";
+    rp.box.style.height = Math.round(r.height) + "px";
+  }
+  function rpStop() {
+    if (!rp.active) return;
+    rp.active = false;
+    try { if (rp.box) rm(rp.box); } catch (_) {}
+    try { if (rp.hint) rm(rp.hint); } catch (_) {}
+    rp.box = null; rp.hint = null;
+    try { document.removeEventListener("mousemove", rp.onMove, true); } catch (_) {}
+    try { document.removeEventListener("click", rp.onClick, true); } catch (_) {}
+    try { document.removeEventListener("keydown", rp.onKey, true); } catch (_) {}
+    try { document.documentElement.style.cursor = rp.prevCursor || ""; } catch (_) {}
+  }
+  function rpStart(interval) {
+    var sh = fx();
+    if (!sh) return;
+    rpStop();
+    rp.active = true; rp.interval = Number(interval) || 1;
+    rp.prevCursor = document.documentElement.style.cursor || "";
+    document.documentElement.style.cursor = "crosshair";
+    var box = el("div", "", sh);
+    box.id = "astra-fx-radar-box"; box.style.display = "none";
+    rp.box = box;
+    var hint = el("div", "astra-fx", sh);
+    hint.id = "astra-fx-radar-hint";
+    hint.textContent = "Кликните по блоку, чтобы следить за изменениями · Esc — отмена";
+    rp.hint = hint;
+    rp.onMove = function (e) {
+      if (!rp.active) return;
+      var t = document.elementFromPoint(e.clientX, e.clientY);
+      if (!t || isOurs(t)) return;
+      rp.target = t; rpRect(t);
+    };
+    rp.onClick = function (e) {
+      if (!rp.active) return;
+      var t = e.target;
+      if (isOurs(t)) return;
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      var node = rp.target && !isOurs(rp.target) ? rp.target : t;
+      var selector = rpSelector(node);
+      var text = "";
+      try { text = ((node.innerText || node.textContent || "") + "").replace(/\s+/g, " ").trim().slice(0, 500); } catch (_) {}
+      var label = (text || selector).slice(0, 72);
+      rpStop();
+      post("radarPicked", { selector: selector, text: text, label: label, interval: rp.interval });
+    };
+    rp.onKey = function (e) {
+      if (!rp.active) return;
+      if (e.key === "Escape") {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        rpStop(); post("radarPickCancel", {});
+      }
+    };
+    document.addEventListener("mousemove", rp.onMove, true);
+    document.addEventListener("click", rp.onClick, true);
+    document.addEventListener("keydown", rp.onKey, true);
+  }
+  window.__astraRadarExtract = function (selector) {
+    try {
+      var node = document.querySelector(selector);
+      if (!node) return JSON.stringify({ found: false, text: "" });
+      var text = ((node.innerText || node.textContent || "") + "").replace(/\s+/g, " ").trim();
+      return JSON.stringify({ found: true, text: text.slice(0, 4000) });
+    } catch (e) {
+      return JSON.stringify({ found: false, text: "" });
+    }
+  };
+
+""";
+
+    private const string CommonEnd = """
+  try {
+    window.chrome.webview.addEventListener("message", function (ev) {
+      var d = ev && ev.data;
+      if (!d || d.__astraFeat !== true) return;
+      try {
+        var t = d.type;
+        if (t === "featuresOff") {
+          // Хост выключил функции: убираем всё нарисованное и замораживаем обработчики до pageFlags.
+          FLAGS.orbit = false; FLAGS.comet = false; FLAGS.reading = false; FLAGS.mission = false; FLAGS.radar = false;
+          try { if (typeof orbClose === "function") { orb.down = false; orb.active = false; orbClose(); } } catch (_) {}
+          try { if (typeof cometHide === "function") cometHide(); } catch (_) {}
+          try { if (typeof rdHideBtn === "function") rdHideBtn(); } catch (_) {}
+          try { if (typeof msHide === "function") msHide(); } catch (_) {}
+          try { if (typeof rpStop === "function") rpStop(); } catch (_) {}
+          return;
+        }
+        if (t === "pageFlags") {
+          var f = d.flags || {};
+          FLAGS.orbit = !!f.orbit; FLAGS.comet = !!f.comet; FLAGS.reading = !!f.continueReading; FLAGS.mission = !!f.missionMode; FLAGS.radar = !!f.changeRadar;
+          if (!FLAGS.orbit) { try { orb.down = false; orb.active = false; orbClose(); } catch (_) {} }
+          if (!FLAGS.comet) { try { comet.active = false; cometHide(); } catch (_) {} }
+          if (!FLAGS.reading) { try { rdHideBtn(); } catch (_) {} }
+          if (!FLAGS.mission) { try { msHide(); } catch (_) {} }
+          if (!FLAGS.radar) { try { rpStop(); } catch (_) {} }
+          return;
+        }
+        if (t === "orbitItems" && typeof orbHost === "function") orbHost(d);
+        if (typeof cometHide === "function") {
+          if (t === "cometState") { comet.active = !!d.active; if (!comet.active) cometHide(); }
+          else if (t === "cometWarn") cometWarn(Number(d.secondsLeft) || 30);
+          else if (t === "cometWarnHide") cometHide();
+        }
+        if (t === "readingSaved" && typeof rdHost === "function") rdHost(d);
+        if (typeof msHost === "function" && (t === "missionState" || t === "missionClear")) msHost(d);
+        if (typeof rpStart === "function" && t === "radarPick") rpStart(d.interval);
+        else if (typeof rpStop === "function" && t === "radarPickCancel") rpStop();
+      } catch (_) {}
+    });
+  } catch (_) {}
+})();
+""";
+}

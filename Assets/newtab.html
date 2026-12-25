@@ -1120,6 +1120,7 @@
       <button class="nav-item" type="button" data-nav="newtab"><svg aria-hidden="true"><use href="#g-home"/></svg><span>Новая вкладка</span></button>
       <button class="nav-item" type="button" data-nav="tiles"><svg aria-hidden="true"><use href="#g-grid"/></svg><span>Ярлыки</span></button>
       <button class="nav-item" type="button" data-nav="advanced"><svg aria-hidden="true"><use href="#g-sliders"/></svg><span>Дополнительно</span></button>
+      <button class="nav-item" type="button" data-nav="features"><svg aria-hidden="true"><use href="#g-grid"/></svg><span>Новые функции</span></button>
     </nav>
     <div class="drawer-main">
       <div class="drawer-search">
@@ -1586,6 +1587,82 @@
               <button type="button" data-mem="2048">2 ГБ</button>
               <button type="button" data-mem="4096">4 ГБ</button>
             </div>
+          </div>
+        </section>
+
+        <section class="set-group" data-section="features" aria-labelledby="setFeatures">
+          <div class="set-head">
+            <div class="set-title" id="setFeatures">Новые функции</div>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Орбита</span>
+              <small>Удерживайте правую кнопку мыши 300 мс на странице — вокруг курсора появятся 6 последних вкладок. Отпускание на вкладке переключает, мимо или Esc — закрывает; короткий клик открывает обычное меню.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="orbit" type="button" role="switch" aria-checked="true" aria-label="Орбита"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Комета</span>
+              <small>Временная вкладка из меню «Вкладки»: не попадает в историю и сессию, закрывается после 10 минут простоя. За 30 секунд появляется кнопка «Оставить»; при звуке, загрузке или заполненной форме вкладка не закрывается.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="comet" type="button" role="switch" aria-checked="true" aria-label="Комета"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Чёрная дыра</span>
+              <small>Выгружает вкладку и сохраняет её адрес, название, значок и дату. Список с поиском — в меню «Вкладки» → «Чёрная дыра»; вкладку можно перетащить на круглую цель.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="blackHole" type="button" role="switch" aria-checked="true" aria-label="Чёрная дыра"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Капсула времени</span>
+              <small>Закрывает вкладку и возвращает её через час, вечером, завтра или в выбранную дату. В срок — уведомление и открытие в фоновой вкладке.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="timeCapsule" type="button" role="switch" aria-checked="true" aria-label="Капсула времени"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Где я остановился</span>
+              <small>В длинных статьях запоминает верхний видимый абзац (до 200 записей) и показывает кнопку «Продолжить чтение»: прокрутка к абзацу и подсветка на 2 секунды.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="continueReading" type="button" role="switch" aria-checked="true" aria-label="Где я остановился"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Режим миссии</span>
+              <small>Цель, время и список сайтов. На этих сайтах показываются цель и остаток времени, у адресной строки — маленький таймер. Досрочный выход — с подтверждением.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="missionMode" type="button" role="switch" aria-checked="true" aria-label="Режим миссии"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Радар изменений</span>
+              <small>«Следить за блоком» в меню страницы или вкладка «Радар изменений»: выбор блока кликом, проверка раз в 1, 6 или 24 часа по одной странице в фоне (до 20 слежек), уведомление «было / стало».</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="changeRadar" type="button" role="switch" aria-checked="true" aria-label="Радар изменений"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Звёздная карта</span>
+              <small>Из меню «Инструменты»: сайты за сегодня точками, переходы линиями (до 100 точек на Canvas). Только локальная история; при закрытии память освобождается.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="starMap" type="button" role="switch" aria-checked="true" aria-label="Звёздная карта"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Созвездия</span>
+              <small>Если из одной вкладки открыто 3 и больше новых вкладок, ASTRA спросит «Собрать в группу?». Используются существующие группы; без согласия вкладки не перемещаются, закреплённые не трогаются.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="constellations" type="button" role="switch" aria-checked="true" aria-label="Созвездия"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Многопоточные загрузки</span>
+              <small>Большие файлы (от 20 МБ) скачиваются в 4–8 потоков, если сервер поддерживает HTTP Range; иначе — обычным способом.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="multiPartDownloads" type="button" role="switch" aria-checked="true" aria-label="Многопоточные загрузки"><span></span></button>
           </div>
         </section>
 
@@ -2557,6 +2634,46 @@
     setSettings(incoming, true);
   };
 
+  /* ───────────── новые функции: выключатели (хранятся на хосте в features/features.json) ───────────── */
+  const FEATURE_DEFAULTS = { orbit: true, comet: true, blackHole: true, timeCapsule: true, continueReading: true, missionMode: true, changeRadar: true, starMap: true, constellations: true, multiPartDownloads: true };
+  const FEATURE_LABELS = { orbit: "Орбита", comet: "Комета", blackHole: "Чёрная дыра", timeCapsule: "Капсула времени", continueReading: "Где я остановился", missionMode: "Режим миссии", changeRadar: "Радар изменений", starMap: "Звёздная карта", constellations: "Созвездия", multiPartDownloads: "Многопоточные загрузки" };
+  let featureFlags = Object.assign({}, FEATURE_DEFAULTS);
+  function renderFeatureToggles() {
+    document.querySelectorAll(".feat-toggle").forEach(function (b) {
+      const k = b.dataset.feat;
+      if (!k) return;
+      b.setAttribute("aria-checked", featureFlags[k] !== false ? "true" : "false");
+    });
+  }
+  // Хост присылает флаги при открытии вкладки и после каждого изменения.
+  window.__astraFeatureFlags = function (incoming) {
+    if (!incoming || typeof incoming !== "object") return;
+    const next = {};
+    Object.keys(FEATURE_DEFAULTS).forEach(function (k) {
+      if (typeof incoming[k] === "boolean") next[k] = incoming[k];
+      else if (typeof incoming[k] === "string") next[k] = incoming[k] === "true";
+    });
+    featureFlags = Object.assign({}, featureFlags, next);
+    renderFeatureToggles();
+  };
+  document.querySelectorAll(".feat-toggle").forEach(function (b) {
+    b.addEventListener("click", function () {
+      const k = b.dataset.feat;
+      if (!k) return;
+      featureFlags[k] = !(featureFlags[k] !== false);
+      renderFeatureToggles();
+      if (HAS_HOST) {
+        try {
+          const features = {};
+          Object.keys(FEATURE_DEFAULTS).forEach(function (key) { features[key] = featureFlags[key] !== false; });
+          window.chrome.webview.postMessage({ type: "settings", features: features });
+        } catch (e) {}
+      }
+      if (typeof showSettingsToast === "function") showSettingsToast((FEATURE_LABELS[k] || k) + ": " + (featureFlags[k] ? "включено" : "выключено"));
+    });
+  });
+  renderFeatureToggles();
+
   const RESET_DEFAULTS = {
     theme: "dark", accent: "#c7a76b", appIcon: "classic", anim: true, density: "normal", nightMode: false, forceDark: false,
     tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true,
@@ -3155,9 +3272,10 @@
     cleardata: "очистка данных clear data выход закрытие браузера cookies кэш cache история history данные сайтов",
     newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб набор символов glyph glyphs charset alphabet цифры математика брайль блоки руны знаки символы частота fps 60 45 30 плавность снег snow сугробы drifts снегоуборщик plow анимации",
     tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
-    advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти"
+    advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти",
+    features: "новые функции функции орбита комета чёрная дыра капсула времени где я остановился режим миссии радар изменений звёздная карта созвездия загрузки orbit comet blackhole timecapsule reading mission radar starmap constellations downloads"
   };
-  const NAV_SECTIONS = ["appearance", "toolbar", "search", "privacy", "cleardata", "newtab", "tiles", "advanced"];
+  const NAV_SECTIONS = ["appearance", "toolbar", "search", "privacy", "cleardata", "newtab", "tiles", "advanced", "features"];
   const drawerNav = document.getElementById("drawerNav");
   let activeSection = "appearance";
   function uiMotionAllowed() {

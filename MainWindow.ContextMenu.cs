@@ -326,7 +326,7 @@ public partial class MainWindow
             entries.Add(new PageContextEntry
             {
                 Glyph = "↗", AccentGlyph = true, Text = "Открыть в новой вкладке", Hint = "ASTRA",
-                Action = () => _ = CreateTabAsync(url, activate: true)
+                Action = () => OpenTabFrom(tab, url)
             });
             entries.Add(new PageContextEntry
             {
@@ -359,7 +359,7 @@ public partial class MainWindow
                 entries.Add(new PageContextEntry
                 {
                     Glyph = "▣", AccentGlyph = true, Text = "Открыть изображение в новой вкладке",
-                    Action = () => _ = CreateTabAsync(src, activate: true)
+                    Action = () => OpenTabFrom(tab, src)
                 });
                 entries.Add(new PageContextEntry
                 {
@@ -389,7 +389,7 @@ public partial class MainWindow
                 entries.Add(new PageContextEntry
                 {
                     Glyph = "↗", AccentGlyph = true, Text = "Открыть ссылку из выделения",
-                    Action = () => _ = CreateTabAsync(url, activate: true)
+                    Action = () => OpenTabFrom(tab, url)
                 });
             }
         }
@@ -413,6 +413,8 @@ public partial class MainWindow
         entries.Add(new PageContextEntry { Glyph = "▣", AccentGlyph = true, Text = "Снимок страницы", Hint = "Ctrl+Shift+S", Action = () => _ = CapturePageScreenshotAsync() });
         entries.Add(new PageContextEntry { Glyph = "⎙", AccentGlyph = true, Text = "Сохранить в PDF", Action = () => _ = SavePagePdfAsync() });
         entries.Add(new PageContextEntry { Glyph = "›_", AccentGlyph = true, Text = "Быстрые команды", Hint = "F2", Action = OpenQuickCommands });
+        if (_featuresReady && _featureFlags.ChangeRadar && IsFeatureTabWeb(tab))
+            entries.Add(new PageContextEntry { Glyph = "◈", AccentGlyph = true, Text = "Следить за блоком", Hint = "радар", Action = () => StartRadarPickForTab(tab, _radarPickInterval, false) });
 
         // убираем висячие разделители
         while (entries.Count > 0 && entries[^1].Kind == "separator") entries.RemoveAt(entries.Count - 1);

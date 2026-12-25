@@ -61,7 +61,7 @@ public partial class MainWindow
 
     private void RememberClosedTab(BrowserTab tab)
     {
-        if (tab.IsPrivate || _suppressClosedRemember) return;
+        if (tab.IsPrivate || _suppressClosedRemember || IsEphemeralFeatureTab(tab)) return;
         try
         {
             var url = tab.IsNewTab ? "astra://newtab" : tab.Url;
@@ -380,6 +380,15 @@ public partial class MainWindow
         }
 
         AppendTabGroupMenuItems(tab);
+
+        // Новые функции: чёрная дыра и капсула времени (для обычных веб-вкладок).
+        if (_featuresReady && !tab.IsPrivate && IsWebUrl(tab.Url))
+        {
+            if (_featureFlags.BlackHole)
+                AddTabContextItem("◉", "Отправить в чёрную дыру", "выгрузить", () => SendTabToBlackHole(tab));
+            if (_featureFlags.TimeCapsule)
+                AddTabContextItem("◷", "Капсула времени…", "вернуть позже", () => OpenTimeCapsuleSheet(tab));
+        }
 
         AddTabContextSeparator();
         AddTabContextItem("↗", "Копировать адрес", "", () => CopyTabUrl(tab));

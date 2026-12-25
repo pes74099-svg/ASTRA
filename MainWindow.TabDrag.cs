@@ -172,6 +172,9 @@ public partial class MainWindow
         if (_tabDragKind == TabDragKind.Tab)
         {
             if (_tabDragTab?.TabVisual != null) _tabDragTab.TabVisual.Opacity = 0.55;
+            // Круглая цель «Чёрной дыры» появляется только при перетаскивании вкладки.
+            if (_tabDragTab != null && _featuresReady && _featureFlags.BlackHole && IsWebUrl(_tabDragTab.Url))
+                try { ShowBlackHoleDropTarget(); } catch { }
         }
         else if (_tabDragKind == TabDragKind.Group && _tabDragGroup != null &&
                  _groupWrappers.TryGetValue(_tabDragGroup.Id, out var wrap))
@@ -192,6 +195,9 @@ public partial class MainWindow
             target = null;
         _tabDropTarget = target;
         RenderTabDropTarget(target);
+        // Если курсор над круглой целью «Чёрной дыры», обычные линии перетаскивания прячем.
+        if (_tabDragKind == TabDragKind.Tab && _tabDragTab != null && UpdateBlackHoleDropHover(p))
+            ClearTabDragOverlay();
     }
 
     private void CommitTabDrag()
@@ -202,7 +208,13 @@ public partial class MainWindow
         var group = _tabDragGroup;
         var target = _tabDropTarget;
         var wasActive = _tabDragActive;
+        var dropToBlackHole = kind == TabDragKind.Tab && tab != null && _blackHoleDropTarget != null && _blackHoleDragHot;
         CleanupTabDrag(restoreVisuals: true);
+        if (dropToBlackHole)
+        {
+            if (tab != null && !tab.IsClosed) SendTabToBlackHole(tab);
+            return;
+        }
         if (!wasActive || target == null || target.NoChange) return;
 
         if (kind == TabDragKind.Tab && tab != null && !tab.IsClosed)
@@ -271,6 +283,7 @@ public partial class MainWindow
         _tabDragActive = false;
         _tabDropTarget = null;
         ClearTabDragOverlay();
+        HideBlackHoleDropTarget();
         if (anchor != null && anchor.IsMouseCaptured)
         {
             try { anchor.ReleaseMouseCapture(); } catch { }

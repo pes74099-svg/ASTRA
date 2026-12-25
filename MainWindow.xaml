@@ -734,6 +734,10 @@
           </Border>
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="MissionPill" Style="{StaticResource PillButtonStyle}" Visibility="Collapsed" Margin="0,0,4,0"
+                    Foreground="{DynamicResource AccentInkBrush}" ToolTip="Режим миссии" Click="MissionPill_Click" AutomationProperties.Name="Режим миссии">
+              <TextBlock x:Name="MissionPillText" Text="◎" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </Button>
             <Button x:Name="TranslateBtn" Style="{StaticResource IconButtonStyle}" ToolTip="Перевести страницу" Click="TranslateBtn_Click" AutomationProperties.Name="Перевести страницу">
               <Canvas Width="16" Height="15">
                 <TextBlock Canvas.Left="1" Canvas.Top="1" Text="A" FontSize="9.5" FontWeight="SemiBold"
@@ -1120,6 +1124,39 @@
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuMemoryLimitHint" Text="выкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
                 </Grid>
               </Button>
+              <Button x:Name="MenuCometBtn" Style="{StaticResource MenuCardStyle}" Click="MenuComet_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="✦" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Комета" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Временная вкладка без истории и сессии" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="10 мин" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="MenuBlackHoleBtn" Style="{StaticResource MenuCardStyle}" Click="MenuBlackHole_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◉" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Чёрная дыра" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Выгруженные вкладки: адрес, название, значок" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuBlackHoleHint" Text="пусто" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="MenuCapsuleBtn" Style="{StaticResource MenuCardStyle}" Click="MenuCapsule_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◷" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Капсула времени" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Закрыть вкладку и вернуть её позже" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="час · вечер · завтра" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
                 </StackPanel>
                 <StackPanel x:Name="MenuPanelRead" Visibility="Collapsed">
               <Button Style="{StaticResource MenuCardStyle}" Click="MenuReader_Click">
@@ -1321,6 +1358,39 @@
                     <TextBlock Text="Команды правой кнопкой по странице" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
                   </StackPanel>
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuGesturesHint" Text="вкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="MenuMissionBtn" Style="{StaticResource MenuCardStyle}" Click="MenuMission_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◎" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Режим миссии" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Цель и таймер на выбранных сайтах" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuMissionHint" Text="выкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="MenuRadarBtn" Style="{StaticResource MenuCardStyle}" Click="MenuRadar_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◈" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Радар изменений" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Следить за блоком страницы и узнавать об изменениях" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuRadarHint" Text="нет" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="MenuStarMapBtn" Style="{StaticResource MenuCardStyle}" Click="MenuStarMap_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="✧" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Звёздная карта" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Сайты за сегодня точками и переходами" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="локально" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
                 </Grid>
               </Button>
                 </StackPanel>
