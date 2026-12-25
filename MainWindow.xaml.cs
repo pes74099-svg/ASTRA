@@ -53,6 +53,8 @@ public partial class MainWindow : Window
         public string DetectedLang { get; set; } = "";
         public string TranslateLang { get; set; } = "";
         public bool TranslateBusy { get; set; }
+        /// <summary>Отмена фонового перевода при смене языка, показе оригинала или переходе.</summary>
+        public CancellationTokenSource? TranslateCts { get; set; }
         public bool ReaderAvailable { get; set; }
         public bool ReaderActive { get; set; }
         // ── расширения, пароли и вкладки: состояние, привязанное к вкладке ──
@@ -1414,6 +1416,7 @@ public partial class MainWindow : Window
         tab.DetectedLang = "";
         tab.TranslateLang = "";
         tab.TranslateBusy = false;
+        CancelTranslate(tab);
         tab.ReaderAvailable = false;
         tab.ReaderActive = false;
         tab.BlockedCount = 0;
@@ -1630,6 +1633,7 @@ public partial class MainWindow : Window
             var reader = doc.RootElement.TryGetProperty("reader", out var r) && r.ValueKind == JsonValueKind.True;
             tab.DetectedLang = lang;
             tab.ReaderAvailable = reader;
+            if (!string.IsNullOrEmpty(lang) && lang != "ru") TranslationService.WarmUp();
             if (ReferenceEquals(tab, _activeTab)) UpdateTranslateUi();
         }
         catch { /* страница могла не поддерживать скрипты */ }
@@ -2802,8 +2806,9 @@ public partial class MainWindow : Window
             if (can && t != null)
             {
                 var active = !string.IsNullOrEmpty(t.TranslateLang);
-                TranslateBtn.SetResourceReference(Control.ForegroundProperty, active ? "AccentInkBrush" : "Text2Brush");
-                TranslateBtn.ToolTip = active ? "Перевод включён · изменить язык" : "Перевести страницу";
+                var busy = t.TranslateBusy;
+                TranslateBtn.SetResourceReference(Control.ForegroundProperty, active || busy ? "AccentInkBrush" : "Text2Brush");
+                TranslateBtn.ToolTip = busy ? "Перевод страницы…" : active ? "Перевод включён · изменить язык" : "Перевести страницу";
             }
             else if (!can)
             {
@@ -2853,6 +2858,7 @@ public partial class MainWindow : Window
         if (ConsumeTriggerToggleClose(TranslatePopup)) return;
         if (TranslatePopup.IsOpen) { TranslatePopup.IsOpen = false; return; }
         if (!CanTranslateActive()) return;
+        TranslationService.WarmUp();
         UpdateTranslatePopup();
         TranslatePopup.IsOpen = true;
     }
@@ -2865,7 +2871,18 @@ public partial class MainWindow : Window
         if (t == null || string.IsNullOrEmpty(lang)) return;
         t.TranslateBusy = true;
         t.TranslateLang = "";
+        if (ReferenceEquals(t, _activeTab)) UpdateTranslateUi();
+        ShowPageToast(t, "Перевод страницы…");
         _ = ExecuteScriptSafe(t, $"window.__astraTranslate && window.__astraTranslate({JsonSerializer.Serialize(lang)});");
+    }
+
+    private static void CancelTranslate(BrowserTab tab)
+    {
+        var cts = tab.TranslateCts;
+        tab.TranslateCts = null;
+        if (cts == null) return;
+        try { cts.Cancel(); } catch { }
+        try { cts.Dispose(); } catch { }
     }
 
     private void TranslateOriginalBtn_Click(object sender, RoutedEventArgs e)
@@ -2900,18 +2917,44 @@ public partial class MainWindow : Window
         var id = idEl.GetInt32();
         var lang = root.TryGetProperty("lang", out var langEl) && langEl.ValueKind == JsonValueKind.String ? (langEl.GetString() ?? "ru") : "ru";
         var texts = textsEl.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
+        if (texts.Length > 5000) texts = texts[..5000];
+
+        // Новый запрос отменяет предыдущий перевод этой вкладки.
+        CancelTranslate(tab);
+        var cts = new CancellationTokenSource();
+        tab.TranslateCts = cts;
+        tab.TranslateBusy = true;
+        tab.TranslateLang = "";
+        if (ReferenceEquals(tab, _activeTab)) UpdateTranslateUi();
+        var token = cts.Token;
+
         _ = Task.Run(async () =>
         {
             try
             {
-                var (ok, translated, error) = await TranslationService.TranslateAsync(texts, lang);
-                var resultJson = JsonSerializer.Serialize(new { ok, texts = ok ? translated : Array.Empty<string>(), error });
-                _ = Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    if (!tab.IsClosed && tab.CoreReady)
-                        _ = ExecuteScriptSafe(tab, $"window.__astraTranslateResult && window.__astraTranslateResult({id}, {resultJson});");
-                }));
+                await TranslationService.TranslateStreamingAsync(texts, lang,
+                    async items =>
+                    {
+                        if (token.IsCancellationRequested) return;
+                        var pairs = items.Select(x => new object?[] { x.index, x.text }).ToArray();
+                        var chunkJson = JsonSerializer.Serialize(pairs);
+                        // Дожидаемся выполнения скрипта в странице, чтобы пачки и финал шли по порядку.
+                        var op = Dispatcher.InvokeAsync(() => ExecuteScriptSafe(tab,
+                            $"window.__astraTranslateChunk && window.__astraTranslateChunk({id}, {chunkJson});"));
+                        await op.Task.Unwrap().ConfigureAwait(false);
+                    },
+                    async (ok, error) =>
+                    {
+                        if (token.IsCancellationRequested) return;
+                        var okJs = ok ? "true" : "false";
+                        var errJson = JsonSerializer.Serialize(error ?? "");
+                        var op = Dispatcher.InvokeAsync(() => ExecuteScriptSafe(tab,
+                            $"window.__astraTranslateDone && window.__astraTranslateDone({id}, {okJs}, {errJson});"));
+                        await op.Task.Unwrap().ConfigureAwait(false);
+                    },
+                    token);
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 try { App.Log("TRANSLATE TASK: " + ex.Message); } catch { }
@@ -2924,6 +2967,7 @@ public partial class MainWindow : Window
         var active = root.TryGetProperty("active", out var a) && a.ValueKind == JsonValueKind.True;
         var lang = root.TryGetProperty("lang", out var l) && l.ValueKind == JsonValueKind.String ? (l.GetString() ?? "") : "";
         var error = root.TryGetProperty("error", out var er) && er.ValueKind == JsonValueKind.String ? (er.GetString() ?? "") : "";
+        if (!active) CancelTranslate(tab);
         tab.TranslateBusy = false;
         tab.TranslateLang = active ? lang : "";
         if (ReferenceEquals(tab, _activeTab))
@@ -4045,8 +4089,44 @@ public partial class MainWindow : Window
         UpdateMediaUi();
         UpdateReadAloudUi();
         UpdateGesturesUi();
-        try { MenuScroll.MaxHeight = Math.Max(230, ActualHeight - 112); } catch { }
+        ApplyMenuTab();
+        try
+        {
+            // Окно меню шире прежнего: правый край держим по кнопке, высоту — по окну.
+            MenuPopup.HorizontalOffset = Math.Min(-8, MenuBtn.ActualWidth - 480 + 4);
+            MenuScroll.MaxHeight = Math.Max(140, ActualHeight - 200);
+        }
+        catch { }
         MenuPopup.IsOpen = true;
+    }
+
+    private string _menuTab = "main";
+
+    private void MenuTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement el && el.Tag is string id) _menuTab = id;
+        ApplyMenuTab();
+    }
+
+    /// <summary>Переключает раздел меню: «Главное», «Вкладки», «Чтение», «Вид», «Инструменты», «Данные».</summary>
+    private void ApplyMenuTab()
+    {
+        var id = _menuTab is "main" or "tabs" or "read" or "view" or "tools" or "data" ? _menuTab : "main";
+        _menuTab = id;
+        if (MenuTabMain == null || MenuPanelMain == null) return;
+        MenuTabMain.IsChecked = id == "main";
+        MenuTabTabs.IsChecked = id == "tabs";
+        MenuTabRead.IsChecked = id == "read";
+        MenuTabView.IsChecked = id == "view";
+        MenuTabTools.IsChecked = id == "tools";
+        MenuTabData.IsChecked = id == "data";
+        MenuPanelMain.Visibility = id == "main" ? Visibility.Visible : Visibility.Collapsed;
+        MenuPanelTabs.Visibility = id == "tabs" ? Visibility.Visible : Visibility.Collapsed;
+        MenuPanelRead.Visibility = id == "read" ? Visibility.Visible : Visibility.Collapsed;
+        MenuPanelView.Visibility = id == "view" ? Visibility.Visible : Visibility.Collapsed;
+        MenuPanelTools.Visibility = id == "tools" ? Visibility.Visible : Visibility.Collapsed;
+        MenuPanelData.Visibility = id == "data" ? Visibility.Visible : Visibility.Collapsed;
+        try { MenuScroll?.ScrollToVerticalOffset(0); } catch { }
     }
 
     private void MenuNewTab_Click(object sender, RoutedEventArgs e)

@@ -400,6 +400,98 @@
     </Style>
     <Style x:Key="MiniIconButtonStyle" TargetType="Button" BasedOn="{StaticResource AddrIconButtonStyle}"/>
 
+    <!-- Карточка пункта меню: иконка, название, пояснение снизу и состояние справа -->
+    <Style x:Key="MenuCardStyle" TargetType="Button">
+      <Setter Property="MinHeight" Value="46"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="9,6">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.38"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Вкладка меню -->
+    <Style x:Key="MenuTabStyle" TargetType="RadioButton">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="Margin" Value="0,0,2,0"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentButtonTextBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Кнопка нижней панели меню -->
+    <Style x:Key="MenuFootStyle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="7,5">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="{DynamicResource PressBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style TargetType="ToolTip">
       <Setter Property="Background" Value="{DynamicResource PanelBg}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -876,338 +968,445 @@
 
       <!-- ───────── Меню ───────── -->
       <Popup x:Name="MenuPopup" PlacementTarget="{Binding ElementName=MenuBtn}" Placement="Bottom"
-             HorizontalOffset="-204" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
-        <Border Width="236" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource ChromeBorder}"
-                BorderThickness="1" CornerRadius="10" Padding="5" Margin="0,0,6,8">
+             HorizontalOffset="-444" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+        <Border Width="480" Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource ChromeBorder}"
+                BorderThickness="1" CornerRadius="12" Padding="0" Margin="0,0,6,8">
           <Border.Effect>
             <DropShadowEffect BlurRadius="14" ShadowDepth="2" Direction="270" Opacity="0.22" Color="#000000"/>
           </Border.Effect>
-          <ScrollViewer x:Name="MenuScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuNewTab_Click">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="22"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="+" FontSize="15" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Новая вкладка" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+T" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuQuickCommands_Click" ToolTip="Все команды браузера в одном списке (F2 / Ctrl+K)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="›_" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Быстрые команды" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="F2" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuHistory_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="↺" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="История" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+H" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuDownloads_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="↓" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Загрузки" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+J" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuWorkspaces_Click" ToolTip="Рабочие пространства: именованные наборы вкладок (Ctrl+Shift+K)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="▦" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Рабочие пространства" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuWorkspaceHint" Grid.Column="2" Text="Основное" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" MaxWidth="88" TextTrimming="CharacterEllipsis"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuClosedTabs_Click" ToolTip="Недавно закрытые вкладки — список сохраняется между запусками">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="↺" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Недавно закрытые" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuClosedHint" Grid.Column="2" Text="пусто" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuPip_Click" ToolTip="Картинка в картинке: видео поверх других окон (Ctrl+Shift+P)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⧉" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Мини-плеер" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuPipHint" Grid.Column="2" Text="Ctrl+Shift+P" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuVideoSpeed_Click" ToolTip="Скорость воспроизведения видео на этом сайте (Ctrl+Shift+U)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="»" FontSize="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Скорость видео" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuVideoSpeedHint" Grid.Column="2" Text="1×" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuReadAloud_Click" ToolTip="Прочитать страницу вслух (Ctrl+Shift+O)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="♪" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Читать вслух" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuReadAloudHint" Grid.Column="2" Text="выкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuQrCode_Click" ToolTip="QR-код адреса страницы: показать и сохранить PNG">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="▩" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="QR-код страницы" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="PNG" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuGestures_Click" ToolTip="Жесты мышью правой кнопкой по странице">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="↔" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Жесты мышью" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuGesturesHint" Grid.Column="2" Text="вкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuExtensions_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⬡" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Расширения" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="скрипты" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuPasswords_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⚿" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Пароли" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="хранилище" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuImport_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⇄" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Импорт данных" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="из браузеров" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuPrivate_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="◐" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Приватная вкладка" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+N" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuBookmarksBar_Click" ToolTip="Ctrl+Shift+B — сменить режим панели закладок">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuBookmarksCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Visible"/>
-                <TextBlock Grid.Column="1" Text="Панель закладок" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuBookmarksHint" Grid.Column="2" Text="на новой" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuVerticalTabs_Click" ToolTip="Ctrl+Shift+E — вертикальные вкладки в боковой панели слева">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuVerticalTabsCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Вкладки слева" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+E" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuReadLater_Click" ToolTip="Ctrl+Shift+L — добавить или убрать страницу из списка для чтения">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuReadLaterCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Читать позже" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+L" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuReadingList_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="▤" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Список для чтения" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuReadingHint" Grid.Column="2" Text="пусто" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button x:Name="MenuSidebarBtn" Style="{StaticResource MenuItemStyle}" Click="MenuSidebar_Click" ToolTip="Ctrl+B — боковая панель: закладки, история, список для чтения">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuSidebarCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Боковая панель" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+B" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuReader_Click" ToolTip="Ctrl+Alt+R — режим чтения: тема, размер текста и ширина страницы">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="▤" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Режим чтения" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuReaderHint" Grid.Column="2" Text="Ctrl+Alt+R" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuResources_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="◫" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Ресурсы и вкладки" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="память" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuAutoSleep_Click" ToolTip="Автосон: фоновые вкладки засыпают и освобождают память">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuAutoSleepCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Автосон вкладок" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuAutoSleepHint" Grid.Column="2" Text="15 мин" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuMemoryLimit_Click" ToolTip="Лимит памяти: усыплять фоновые вкладки при превышении лимита">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="◨" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Лимитер памяти" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="MenuMemoryLimitHint" Grid.Column="2" Text="выкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuForceDark_Click" ToolTip="Тёмная тема для сайтов: перекрашивает светлые страницы">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuForceDarkCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Тёмная тема для сайтов" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="тёмный" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuNightMode_Click" ToolTip="Ночной фильтр: тёплый оттенок страниц">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuNightModeCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Ночной фильтр" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="тёплый" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuSplit_Click" ToolTip="Разделённый экран: две страницы рядом (Ctrl+Shift+X)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuSplitCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Разделённый экран" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+X" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuNotes_Click" ToolTip="Заметки «Мой поток» в боковой панели (Ctrl+Shift+M)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="MenuNotesCheck" Grid.Column="0" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <TextBlock Grid.Column="1" Text="Мой поток" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+M" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuClearData_Click" ToolTip="Очистка данных: история, кэш, куки (Ctrl+Shift+Delete)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⌫" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Очистить данные" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+Del" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuScreenshot_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="▣" FontSize="12" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Снимок страницы" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+S" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuRegionScreenshot_Click" ToolTip="Выделить область страницы и сохранить её как PNG (Ctrl+Shift+4)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⬚" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Снимок области" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+Shift+4" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuPdf_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⎙" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Сохранить в PDF" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="PDF" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuPrint_Click" ToolTip="Напечатать текущую страницу (Ctrl+P)">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⎙" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Печать…" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+P" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuSavePage_Click">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="⤓" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Сохранить страницу" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Ctrl+S" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border x:Name="GmMenuSeparator" Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4" Visibility="Collapsed"/>
-            <StackPanel x:Name="GmMenuPanel"/>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuSettings_Click">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="22"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="◎" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Настройки ASTRA" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="Тема · поиск" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuAbout_Click">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="22"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="✦" FontSize="11" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="О браузере ASTRA" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="1.2.4" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
-            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,4"/>
-            <Button Style="{StaticResource MenuItemStyle}" Click="MenuExit_Click">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="22"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="×" FontSize="14" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="Выход" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
-              </Grid>
-            </Button>
+            <StackPanel Orientation="Horizontal" Margin="8,8,8,4">
+              <RadioButton x:Name="MenuTabMain" Style="{StaticResource MenuTabStyle}" GroupName="MenuTabs" Content="Главное" Tag="main" Click="MenuTab_Click" IsChecked="True"/>
+              <RadioButton x:Name="MenuTabTabs" Style="{StaticResource MenuTabStyle}" GroupName="MenuTabs" Content="Вкладки" Tag="tabs" Click="MenuTab_Click"/>
+              <RadioButton x:Name="MenuTabRead" Style="{StaticResource MenuTabStyle}" GroupName="MenuTabs" Content="Чтение" Tag="read" Click="MenuTab_Click"/>
+              <RadioButton x:Name="MenuTabView" Style="{StaticResource MenuTabStyle}" GroupName="MenuTabs" Content="Вид" Tag="view" Click="MenuTab_Click"/>
+              <RadioButton x:Name="MenuTabTools" Style="{StaticResource MenuTabStyle}" GroupName="MenuTabs" Content="Инструменты" Tag="tools" Click="MenuTab_Click"/>
+              <RadioButton x:Name="MenuTabData" Style="{StaticResource MenuTabStyle}" GroupName="MenuTabs" Content="Данные" Tag="data" Click="MenuTab_Click"/>
+            </StackPanel>
+            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,2,8,2"/>
+            <ScrollViewer x:Name="MenuScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <StackPanel Margin="5,3,5,4">
+                <StackPanel x:Name="MenuPanelMain">
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuNewTab_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="+" FontSize="16" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Новая вкладка" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Открыть чистую новую вкладку" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+T" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuQuickCommands_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="›_" FontSize="12" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Быстрые команды" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Найти функцию, вкладку или закладку" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="F2" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuHistory_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="↺" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="История" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Посещённые страницы и поиск по ним" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+H" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuDownloads_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="↓" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Загрузки" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Скачанные файлы, прогресс и скорость" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+J" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuPrivate_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◐" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Приватная вкладка" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Без сохранения истории и куки" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+Shift+N" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+                </StackPanel>
+                <StackPanel x:Name="MenuPanelTabs" Visibility="Collapsed">
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuWorkspaces_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▦" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Рабочие пространства" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Наборы вкладок для разных задач" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuWorkspaceHint" Text="Основное" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuClosedTabs_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⟲" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Недавно закрытые" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Вернуть недавно закрытую вкладку" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuClosedHint" Text="пусто" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuVerticalTabs_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◧" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Вкладки слева" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Вертикальный список вкладок у края" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuVerticalTabsCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock Text="Ctrl+Shift+E" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuSplit_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◫" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Разделённый экран" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Две страницы рядом в одном окне" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuSplitCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock Text="Ctrl+Shift+X" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuResources_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▥" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Ресурсы и вкладки" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Память браузера и управление вкладками" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuAutoSleep_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="☾" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Автосон вкладок" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Фоновые вкладки засыпают ради памяти" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuAutoSleepCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock x:Name="MenuAutoSleepHint" Text="15 мин" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuMemoryLimit_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◨" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Лимитер памяти" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Усыплять фоновые при превышении лимита" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuMemoryLimitHint" Text="выкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+                </StackPanel>
+                <StackPanel x:Name="MenuPanelRead" Visibility="Collapsed">
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuReader_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▤" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Режим чтения" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Статья без лишнего: шрифт и ширина" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+Alt+R" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuReadLater_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◷" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Читать позже" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Добавить страницу в список чтения" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuReadLaterCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock Text="Ctrl+Shift+L" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuReadingList_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="≡" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Список для чтения" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Сохранённые страницы на потом" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuReadingHint" Text="пусто" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuReadAloud_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="♪" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Читать вслух" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Озвучить текст страницы голосом" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuReadAloudHint" Text="выкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuPip_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⧉" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Мини-плеер" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Видео поверх других окон" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuPipHint" Text="Ctrl+Shift+P" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuVideoSpeed_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="»" FontSize="14" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Скорость видео" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Ускорить или замедлить видео на сайте" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuVideoSpeedHint" Text="1×" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+                </StackPanel>
+                <StackPanel x:Name="MenuPanelView" Visibility="Collapsed">
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuBookmarksBar_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▭" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Панель закладок" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Показывать закладки под адресной строкой" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuBookmarksCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Visible" Margin="0,0,5,0"/><TextBlock x:Name="MenuBookmarksHint" Text="на новой" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button x:Name="MenuSidebarBtn" Style="{StaticResource MenuCardStyle}" Click="MenuSidebar_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▯" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Боковая панель" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Закладки, история и чтение сбоку" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuSidebarCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock Text="Ctrl+B" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuNotes_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="✎" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Заметки «Мой поток»" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Быстрые заметки на боковой панели" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuNotesCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock Text="Ctrl+Shift+M" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuForceDark_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◑" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Тёмная тема для сайтов" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Перекрашивать светлые сайты в тёмные" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuForceDarkCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuNightMode_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="☼" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Ночной фильтр" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Тёплый оттенок экрана для вечера" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuNightModeCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/></StackPanel>
+                </Grid>
+              </Button>
+                </StackPanel>
+                <StackPanel x:Name="MenuPanelTools" Visibility="Collapsed">
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuQrCode_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▩" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="QR-код страницы" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Показать и сохранить QR-код адреса" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="PNG" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuScreenshot_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="▣" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Снимок страницы" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Сохранить видимую часть в PNG" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+Shift+S" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuRegionScreenshot_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⬚" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Снимок области" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Выделить область и сохранить в PNG" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+Shift+4" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuPdf_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◰" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Сохранить в PDF" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Сохранить страницу в PDF-файл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuPrint_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⎙" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Печать" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Напечатать текущую страницу" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+P" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuSavePage_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⤓" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Сохранить страницу" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Сохранить HTML-файл страницы" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+S" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuGestures_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="↔" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Жесты мышью" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Команды правой кнопкой по странице" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuGesturesHint" Text="вкл" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+                </StackPanel>
+                <StackPanel x:Name="MenuPanelData" Visibility="Collapsed">
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuExtensions_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⬡" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Расширения" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Пользовательские скрипты и их настройки" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+                  <Border x:Name="GmMenuSeparator" Height="1" Background="{DynamicResource ChromeBorder}" Margin="9,3,9,3" Visibility="Collapsed"/>
+                  <StackPanel x:Name="GmMenuPanel"/>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuPasswords_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⚿" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Пароли" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Сохранённые логины и пароли" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuImport_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⇄" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Импорт данных" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Перенести закладки, историю и пароли" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuCardStyle}" Click="MenuClearData_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="⌫" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Очистить данные" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Удалить историю, куки и кэш" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="Ctrl+Shift+Del" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+            <Border Height="1" Background="{DynamicResource ChromeBorder}" Margin="8,2,8,0"/>
+            <UniformGrid Columns="3" Margin="6,5,6,6">
+              <Button Style="{StaticResource MenuFootStyle}" Click="MenuSettings_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◎" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="Настройки" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Тема, поиск и параметры" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuFootStyle}" Click="MenuAbout_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="✦" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="О браузере" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Версия 1.2.4" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+              <Button Style="{StaticResource MenuFootStyle}" Click="MenuExit_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="×" FontSize="15" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="Выход" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Закрыть ASTRA" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </UniformGrid>
           </StackPanel>
-          </ScrollViewer>
         </Border>
       </Popup>
-
       <!-- ───────── Перевод страницы ───────── -->
       <Popup x:Name="TranslatePopup" PlacementTarget="{Binding ElementName=TranslateBtn}" Placement="Bottom"
              StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade" VerticalOffset="4">

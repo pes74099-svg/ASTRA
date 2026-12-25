@@ -996,33 +996,60 @@ public static class BrowserScripts
     };
   } catch (_) {}
 
-  /* ── 8. Перевод страницы ── */
+  /* ── 8. Перевод страницы (быстрый: одна заявка, потоковые пачки, кэш в хосте) ── */
   try {
     if (!window.__astraTrans) {
       var pending = Object.create(null);
       var reqSeq = 0;
-      window.__astraTrans = { active: false, lang: "", nodes: [] };
+      var transGen = 0;
+      window.__astraTrans = { active: false, lang: "", nodes: [], gen: 0 };
+
+      window.__astraTranslateChunk = function (id, items) {
+        var p = pending[id];
+        if (!p || p.gen !== transGen || !items || !items.length) return;
+        for (var i = 0; i < items.length; i++) {
+          var pair = items[i];
+          if (!pair || pair.length < 2) continue;
+          var it = p.items[pair[0]];
+          var tr = pair[1];
+          if (!it || typeof tr !== "string" || !tr.length) continue;
+          it.translated = tr;
+          try { if (it.node.isConnected) it.node.nodeValue = tr; } catch (_) {}
+        }
+      };
+
+      window.__astraTranslateDone = function (id, ok, error) {
+        var p = pending[id];
+        if (!p) return;
+        delete pending[id];
+        if (p.timer) clearTimeout(p.timer);
+        if (ok) p.resolve(true);
+        else p.reject(new Error(error || "translate failed"));
+      };
 
       window.__astraTranslateResult = function (id, res) {
         var p = pending[id];
         if (!p) return;
-        delete pending[id];
-        if (res && res.ok) p.resolve(res.texts || []);
-        else p.reject(new Error((res && res.error) || "translate failed"));
+        if (res && res.ok) {
+          window.__astraTranslateChunk(id, (res.texts || []).map(function (t, i) { return [i, t]; }));
+          window.__astraTranslateDone(id, true, "");
+        } else {
+          window.__astraTranslateDone(id, false, (res && res.error) || "translate failed");
+        }
       };
 
-      function requestTranslate(texts, lang) {
+      function requestTranslate(texts, lang, gen, items) {
         return new Promise(function (resolve, reject) {
           var id = ++reqSeq;
-          pending[id] = { resolve: resolve, reject: reject };
+          var timer = setTimeout(function () {
+            if (pending[id]) { delete pending[id]; reject(new Error("timeout")); }
+          }, 60000);
+          pending[id] = { resolve: resolve, reject: reject, gen: gen, items: items, timer: timer };
           try {
             window.chrome.webview.postMessage({ type: "translateRequest", id: id, lang: lang, texts: texts });
           } catch (e) {
-            delete pending[id]; reject(e); return;
+            delete pending[id]; clearTimeout(timer); reject(e);
           }
-          setTimeout(function () {
-            if (pending[id]) { delete pending[id]; reject(new Error("timeout")); }
-          }, 22000);
         });
       }
 
@@ -1050,20 +1077,47 @@ public static class BrowserScripts
           }
         });
         var n;
-        while ((n = walker.nextNode()) && out.length < 240) {
+        while ((n = walker.nextNode()) && out.length < 2400) {
           if ((n.nodeValue || "").trim().length >= 2) out.push(n);
         }
         return out;
       }
 
+      // Сначала переводим видимые на экране блоки, затем остальную страницу.
+      function prioritizeVisible(nodes) {
+        var vis = [], rest = [];
+        var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+        var cache = typeof Map !== "undefined" ? new Map() : null;
+        for (var i = 0; i < nodes.length; i++) {
+          var el = nodes[i].parentElement;
+          var r = null;
+          if (el) {
+            if (cache) {
+              r = cache.get(el);
+              if (r === undefined) { try { r = el.getBoundingClientRect(); } catch (_) { r = null; } cache.set(el, r); }
+            } else {
+              try { r = el.getBoundingClientRect(); } catch (_) { r = null; }
+            }
+          }
+          if (r && r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw) vis.push(nodes[i]);
+          else rest.push(nodes[i]);
+        }
+        return vis.concat(rest);
+      }
+
       window.__astraShowOriginal = function () {
+        transGen++;
+        for (var id in pending) {
+          try { clearTimeout(pending[id].timer); pending[id].reject(new Error("cancelled")); } catch (_) {}
+        }
+        pending = Object.create(null);
         var st = window.__astraTrans;
         if (st && st.nodes && st.nodes.length) {
           for (var i = 0; i < st.nodes.length; i++) {
             try { if (st.nodes[i].node.isConnected) st.nodes[i].node.nodeValue = st.nodes[i].original; } catch (_) {}
           }
         }
-        window.__astraTrans = { active: false, lang: "", nodes: [] };
+        window.__astraTrans = { active: false, lang: "", nodes: [], gen: transGen };
         try { window.chrome.webview.postMessage({ type: "translateState", active: false, lang: "" }); } catch (_) {}
         return true;
       };
@@ -1071,39 +1125,31 @@ public static class BrowserScripts
       window.__astraTranslate = async function (lang) {
         lang = String(lang || "ru");
         try { if (window.__astraTrans && window.__astraTrans.active) window.__astraShowOriginal(); } catch (_) {}
-        var nodes = collectTextNodes();
+        // Новый запуск отменяет незавершённые прошлые запросы этой страницы.
+        for (var pid in pending) {
+          try { clearTimeout(pending[pid].timer); pending[pid].reject(new Error("cancelled")); } catch (_) {}
+        }
+        pending = Object.create(null);
+        var gen = ++transGen;
+        var nodes = prioritizeVisible(collectTextNodes());
         if (!nodes.length) {
           try { window.chrome.webview.postMessage({ type: "translateState", active: false, lang: "", error: "Нет текста для перевода" }); } catch (_) {}
           return false;
         }
         var items = nodes.map(function (n) { return { node: n, original: n.nodeValue, translated: n.nodeValue }; });
-        var i = 0;
+        var texts = items.map(function (it) { return it.original; });
         try {
-          while (i < items.length) {
-            var batch = [], chars = 0;
-            while (i < items.length && batch.length < 16 && (batch.length === 0 || chars + items[i].original.length <= 850)) {
-              batch.push(items[i]);
-              chars += items[i].original.length;
-              i++;
-            }
-            var texts = batch.map(function (b) { return b.original; });
-            var out = await requestTranslate(texts, lang);
-            for (var k = 0; k < batch.length; k++) {
-              var tr = out[k];
-              if (typeof tr === "string" && tr.length) {
-                batch[k].translated = tr;
-                try { if (batch[k].node.isConnected) batch[k].node.nodeValue = tr; } catch (_) {}
-              }
-            }
-          }
-          window.__astraTrans = { active: true, lang: lang, nodes: items };
+          await requestTranslate(texts, lang, gen, items);
+          if (gen !== transGen) return false;
+          window.__astraTrans = { active: true, lang: lang, nodes: items, gen: gen };
           try { window.chrome.webview.postMessage({ type: "translateState", active: true, lang: lang }); } catch (_) {}
           return true;
         } catch (e) {
+          if (gen !== transGen) return false;
           for (var j = 0; j < items.length; j++) {
             try { if (items[j].node.isConnected) items[j].node.nodeValue = items[j].original; } catch (_) {}
           }
-          window.__astraTrans = { active: false, lang: "", nodes: [] };
+          window.__astraTrans = { active: false, lang: "", nodes: [], gen: gen };
           try { window.chrome.webview.postMessage({ type: "translateState", active: false, lang: "", error: String((e && e.message) || "ошибка") }); } catch (_) {}
           return false;
         }
