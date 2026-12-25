@@ -2,9 +2,11 @@
 
 Дата снимка: 25.12.2026. Это реестр **уже работающих** функций ASTRA 1.2.4 (включая 9 новых функций, проверенных 25.12.2026). Используется как чек-лист регрессии: новый код не должен ломать ни один пункт ниже.
 
+Проект: `C:\project A.S.T.R.A` (перенесён из `C:\orbit\astra` 25.12.2026; сборки, QA-профили и артефакты — на `D:`).
+
 ## Как проверялось
 
-- Release-сборка из текущих исходников: `dotnet build C:\orbit\astra\Astra.csproj -c Release -o D:\build\astra-opt\out-next -p:TreatWarningsAsErrors=true` — 0 предупреждений, 0 ошибок.
+- Release-сборка из текущих исходников: `dotnet build "C:\project A.S.T.R.A\Astra.csproj" -c Release -o D:\build\astra-opt\out-next -p:TreatWarningsAsErrors=true` — 0 предупреждений, 0 ошибок.
 - Запуск только на **копии данных пользователя**: `D:\build\astra-opt\qa-stable-copy` (файлы профиля скопированы из `%APPDATA%\ASTRA`, без WebView2-кэша); `ASTRA_ISOLATED=1`, `ASTRA_PORTABLE=0`, `ASTRA_DATA_DIR`, `ASTRA_DOWNLOAD_DIR`, `ASTRA_CDP_PORT=9333`, `ASTRA_QA_OFFSCREEN=1`. Оригинальный `%APPDATA%\ASTRA` не изменялся.
 - Живой smoke 25.12.2026 (`D:\build\astra-opt\tmp\qa-baseline-tasks.mjs`, финальный перезапуск после правки выбора цели): **8/8**, JS-исключений 0. Проверены: новая вкладка (поиск, 7 плиток, снег, глаз), переход на внешнюю страницу, запись в историю, страницы `astra://history`, `astra://downloads`, `astra://reading`, открытие вкладки по Ctrl+T. Скрипт теперь сам сбрасывает сессию в копии профиля на одну новую вкладку (до правки восстановленная `astra://reading` перехватывала CDP-target, и прогон давал 7/8).
 - Живой QA 9 новых функций 25.12.2026 (`D:\build\astra-opt\tmp\qa-features9-core.mjs`, `qa-features9.json`): **36/36**, 3 фазы (свежий профиль; перезапуск с предзаполненными данными; выключение/включение Орбиты на лету), JS-исключений 0.
