@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Astra.Services;
+using Microsoft.Web.WebView2.Core;
 
 namespace Astra;
 
@@ -19,6 +20,8 @@ public partial class MainWindow
     private bool _switchingWorkspace;
     private bool _suppressClosedRemember;
     private bool _workspaceRenameGuard;
+    private string _workspaceContainerClearArmedId = "";
+    private DateTime _workspaceContainerClearArmedUntil;
 
     private void InitWorkspaces()
     {
@@ -551,13 +554,57 @@ public partial class MainWindow
             var on = ws != null && !string.IsNullOrEmpty(ws.ContainerId);
             if (WorkspaceContainerCheck != null) WorkspaceContainerCheck.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             if (WorkspaceContainerSub != null) WorkspaceContainerSub.Text = on ? "Включён · отдельные cookies и входы" : "Общий профиль браузера";
+            if (WorkspaceClearContainerBtn != null)
+                WorkspaceClearContainerBtn.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (WorkspaceClearContainerSub != null)
+            {
+                var id = ws != null ? SanitizeContainerId(ws.ContainerId) : "";
+                var armed = on && id.Length > 0 &&
+                            string.Equals(_workspaceContainerClearArmedId, id, StringComparison.OrdinalIgnoreCase) &&
+                            DateTime.UtcNow <= _workspaceContainerClearArmedUntil;
+                WorkspaceClearContainerSub.Text = armed
+                    ? "Нажмите ещё раз для подтверждения"
+                    : "cookies, кэш и данные сайтов";
+            }
         }
         catch { }
+    }
+
+    private async void WorkspaceClearContainerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_workspaces.Count == 0) return;
+        var ws = ActiveWorkspace();
+        var id = SanitizeContainerId(ws.ContainerId);
+        if (id.Length == 0) return;
+        var now = DateTime.UtcNow;
+        if (!string.Equals(_workspaceContainerClearArmedId, id, StringComparison.OrdinalIgnoreCase) ||
+            now > _workspaceContainerClearArmedUntil)
+        {
+            _workspaceContainerClearArmedId = id;
+            _workspaceContainerClearArmedUntil = now.AddSeconds(5);
+            UpdateWorkspaceContainerUi();
+            return;
+        }
+        _workspaceContainerClearArmedId = "";
+        _workspaceContainerClearArmedUntil = DateTime.MinValue;
+        var kinds = CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.AllSite |
+                    CoreWebView2BrowsingDataKinds.DiskCache | CoreWebView2BrowsingDataKinds.CacheStorage;
+        var result = await ClearSingleContainerAsync(id, kinds);
+        UpdateWorkspaceContainerUi();
+        var t = _activeTab;
+        if (t != null && !t.IsClosed)
+            ShowPageToast(t, result > 0
+                ? "Данные изолированного профиля очищены"
+                : result == 0
+                    ? "Данные профиля будут очищены при следующем открытии вкладки"
+                    : "Не удалось очистить данные профиля");
     }
 
     private void RenderWorkspacePopup()
     {
         if (WorkspaceListPanel == null) return;
+        _workspaceContainerClearArmedId = "";
+        _workspaceContainerClearArmedUntil = DateTime.MinValue;
         if (WorkspaceNameBox != null && !WorkspaceNameBox.IsKeyboardFocusWithin)
             WorkspaceNameBox.Text = ActiveWorkspace().Name;
         RenderWorkspaceList();

@@ -119,31 +119,38 @@ public partial class MainWindow
 
     private async Task<(List<SiteDataInfo> Sites, int TotalCookies, string Error)> GetSiteDataSnapshotAsync()
     {
-        var core = FindReadyCore();
-        if (core == null) return (new List<SiteDataInfo>(), 0, "Нет активной вкладки WebView2");
-        try
+        var profiles = CollectReadyProfiles();
+        if (profiles.Count == 0) return (new List<SiteDataInfo>(), 0, "Нет активной вкладки WebView2");
+        var grouped = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var total = 0;
+        var errors = new List<string>();
+        foreach (var (containerId, core) in profiles)
         {
-            var cookies = await ReadAllCookiesAsync(core);
-            var grouped = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var c in cookies)
+            try
             {
-                var site = SiteKeyForHost(NormalizeCookieDomain(c.Domain));
-                if (site.Length == 0) continue;
-                grouped[site] = grouped.TryGetValue(site, out var count) ? count + 1 : 1;
+                var cookies = await ReadAllCookiesAsync(core);
+                total += cookies.Count;
+                foreach (var c in cookies)
+                {
+                    var site = SiteKeyForHost(NormalizeCookieDomain(c.Domain));
+                    if (site.Length == 0) continue;
+                    grouped[site] = grouped.TryGetValue(site, out var count) ? count + 1 : 1;
+                }
             }
-            var sites = grouped
-                .OrderByDescending(kv => kv.Value)
-                .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
-                .Take(500)
-                .Select(kv => new SiteDataInfo { Site = kv.Key, Cookies = kv.Value })
-                .ToList();
-            return (sites, cookies.Count, "");
+            catch (Exception ex)
+            {
+                errors.Add(ex.Message);
+                App.Log("SITE DATA LIST [" + (containerId.Length > 0 ? containerId : "default") + "]: " + ex.Message);
+            }
         }
-        catch (Exception ex)
-        {
-            App.Log("SITE DATA LIST: " + ex.Message);
-            return (new List<SiteDataInfo>(), 0, ex.Message);
-        }
+        var sites = grouped
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(500)
+            .Select(kv => new SiteDataInfo { Site = kv.Key, Cookies = kv.Value })
+            .ToList();
+        var error = total == 0 && grouped.Count == 0 && errors.Count > 0 ? string.Join("; ", errors.Take(2)) : "";
+        return (sites, total, error);
     }
 
     private static string OriginForHost(string scheme, string host)
@@ -218,8 +225,8 @@ public partial class MainWindow
             await PushClearStateAsync(tab, "Некорректный адрес сайта", ok: false);
             return;
         }
-        var core = FindReadyCore();
-        if (core == null)
+        var profiles = CollectReadyProfiles();
+        if (profiles.Count == 0)
         {
             await PushClearStateAsync(tab, "Не удалось получить доступ к данным сайтов", ok: false);
             return;
@@ -228,47 +235,51 @@ public partial class MainWindow
         var removed = 0;
         var storageCleared = 0;
         var errors = 0;
-        try
+        // Чистим сайт во всех открытых профилях: общий профиль и каждый контейнер отдельно.
+        foreach (var (containerId, core) in profiles)
         {
-            var cookies = await ReadAllCookiesAsync(core);
-            var matching = cookies
-                .Where(c => string.Equals(SiteKeyForHost(NormalizeCookieDomain(c.Domain)), site, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            var manager = core.Profile.CookieManager;
-            foreach (var c in matching)
+            try
             {
-                try
+                var cookies = await ReadAllCookiesAsync(core);
+                var matching = cookies
+                    .Where(c => string.Equals(SiteKeyForHost(NormalizeCookieDomain(c.Domain)), site, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                var manager = core.Profile.CookieManager;
+                foreach (var c in matching)
                 {
-                    manager.DeleteCookiesWithDomainAndPath(c.Name, c.Domain, c.Path);
-                    removed++;
+                    try
+                    {
+                        manager.DeleteCookiesWithDomainAndPath(c.Name, c.Domain, c.Path);
+                        removed++;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors++;
+                        App.Log("SITE DATA COOKIE: " + ex.Message);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    errors++;
-                    App.Log("SITE DATA COOKIE: " + ex.Message);
-                }
-            }
 
-            foreach (var origin in BuildSiteOrigins(site, matching))
-            {
-                if (tab.IsClosed) break;
-                try
+                foreach (var origin in BuildSiteOrigins(site, matching))
                 {
-                    var payload = JsonSerializer.Serialize(new { origin, storageTypes = "all" });
-                    await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin", payload);
-                    storageCleared++;
-                }
-                catch (Exception ex)
-                {
-                    errors++;
-                    App.Log("SITE DATA ORIGIN " + origin + ": " + ex.Message);
+                    if (tab.IsClosed) break;
+                    try
+                    {
+                        var payload = JsonSerializer.Serialize(new { origin, storageTypes = "all" });
+                        await core.CallDevToolsProtocolMethodAsync("Storage.clearDataForOrigin", payload);
+                        storageCleared++;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors++;
+                        App.Log("SITE DATA ORIGIN " + origin + ": " + ex.Message);
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            errors++;
-            App.Log("SITE DATA CLEAR " + site + ": " + ex.Message);
+            catch (Exception ex)
+            {
+                errors++;
+                App.Log("SITE DATA CLEAR [" + (containerId.Length > 0 ? containerId : "default") + "] " + site + ": " + ex.Message);
+            }
         }
 
         var ok = errors == 0 || removed > 0 || storageCleared > 0;
@@ -290,16 +301,17 @@ public partial class MainWindow
     private async Task HandleClearAllSiteDataAsync(BrowserTab tab)
     {
         if (tab.IsClosed) return;
-        var core = FindReadyCore();
-        if (core == null)
+        if (CollectReadyProfiles().Count == 0 && CollectContainerIds().Count == 0)
         {
             await PushClearStateAsync(tab, "Не удалось получить доступ к данным сайтов", ok: false);
             return;
         }
         var ok = true;
+        var siteKinds = CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.AllSite;
         try
         {
-            await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.AllSite);
+            var result = await ClearAllProfilesAsync(siteKinds);
+            ok = result.ok;
         }
         catch (Exception ex)
         {
@@ -384,17 +396,23 @@ public partial class MainWindow
             return;
         }
 
-        var core = FindReadyCore();
-        if (core != null)
+        if (CollectReadyProfiles().Count > 0 || CollectContainerIds().Count > 0)
         {
             try
             {
-                var clearTask = core.Profile.ClearBrowsingDataAsync(webKinds);
+                // ClearAllProfilesAsync сначала пишет маркеры всем профилям, поэтому даже
+                // при таймауте очистка добьётся до первой навигации при следующем запуске.
+                var clearTask = ClearAllProfilesAsync(webKinds);
                 var finished = await Task.WhenAny(clearTask, Task.Delay(6000));
                 if (finished == clearTask)
-                    await clearTask;
+                {
+                    var result = await clearTask;
+                    if (!result.ok) App.Log("CLEAR ON EXIT: " + result.error);
+                }
                 else
+                {
                     App.Log("CLEAR ON EXIT: таймаут WebView2");
+                }
             }
             catch (Exception ex)
             {
@@ -403,6 +421,9 @@ public partial class MainWindow
         }
         else
         {
+            // Профилей нет в памяти — всё равно помечаем, чтобы очистить при следующем запуске.
+            MarkDefaultPendingClear(webKinds);
+            MarkAllContainersPending(webKinds);
             App.Log("CLEAR ON EXIT: WebView2 ещё не готов");
         }
         App.Log("CLEAR ON EXIT done: " + string.Join(", ", parts));
@@ -424,8 +445,7 @@ public partial class MainWindow
         if (webKinds == 0) return;
         try
         {
-            var core = FindReadyCore();
-            if (core != null) _ = core.Profile.ClearBrowsingDataAsync(webKinds);
+            _ = ClearAllProfilesAsync(webKinds);
         }
         catch (Exception ex)
         {

@@ -140,7 +140,15 @@ public partial class MainWindow
         clearOnExit = _settings.ClearOnExit,
         clearOnExitSiteData = _settings.ClearOnExitSiteData,
         clearOnExitCache = _settings.ClearOnExitCache,
-        clearOnExitHistory = _settings.ClearOnExitHistory
+        clearOnExitHistory = _settings.ClearOnExitHistory,
+        shortcuts = _settings.Shortcuts,
+        shortcutCatalog = ShortcutCatalog.Definitions.Select(d => new
+        {
+            action = d.Action,
+            label = d.Label,
+            group = d.Group,
+            defaultChord = d.DefaultChord
+        }).ToList()
     });
 
     private void ApplyResetSettings(string scope)
@@ -159,18 +167,20 @@ public partial class MainWindow
         var oldHidden = string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>());
         var oldSidebar = SidebarSignature();
         var oldReader = ReaderSignature();
+        var oldShortcuts = JsonSerializer.Serialize(_settings.Shortcuts);
 
         SettingsStore.ResetSection(_settings, scope);
         SettingsStore.Sanitize(_settings);
         SettingsStore.Save(_settings);
 
+        if (oldShortcuts != JsonSerializer.Serialize(_settings.Shortcuts)) PushShortcutsToAllTabs();
         SyncActiveSiteTint();
         ApplyChromeTheme();
         ApplyDensity();
         if (oldAppIcon != _settings.AppIcon) ApplyAppIcon();
         if (oldHidden != string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>())) ApplyToolbarVisibility();
         if (oldTabPosition != _settings.TabPosition) ApplyVerticalTabs(false);
-        else if (oldTabTree != _settings.TabTree && _settings.VerticalTabs) RefreshTabStripOrder();
+        else if (oldTabTree != _settings.TabTree) RefreshTabStripOrder();
         if (oldSidebar != SidebarSignature()) ApplySidebar(false);
         if (oldReader != ReaderSignature()) _ = PushReaderConfigToAllTabsAsync();
         if (oldForceDark != _settings.ForceDarkPages)
@@ -212,6 +222,7 @@ public partial class MainWindow
             case "newtab":
             case "advanced":
             case "tiles":
+            case "shortcuts":
                 ApplyResetSettings(scope);
                 break;
             case "all":

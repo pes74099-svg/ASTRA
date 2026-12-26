@@ -20,6 +20,274 @@ namespace Astra;
 public partial class MainWindow
 {
     private static readonly Regex ContainerIdRegex = new("[^a-z0-9_-]", RegexOptions.Compiled);
+    private readonly Dictionary<string, CoreWebView2BrowsingDataKinds> _pendingContainerClears = new(StringComparer.OrdinalIgnoreCase);
+    private CoreWebView2BrowsingDataKinds _pendingDefaultClear;
+
+    private string ContainerClearMarkerPath(string id) =>
+        Path.Combine(SettingsStore.WebViewDataDir, "containers", SanitizeContainerId(id) + ".clear");
+
+    private string DefaultClearMarkerPath => Path.Combine(SettingsStore.WebViewDataDir, "default.clear");
+
+    /// <summary>Отложенная очистка общего профиля: выполнится до первой навигации новой обычной вкладки.</summary>
+    private void MarkDefaultPendingClear(CoreWebView2BrowsingDataKinds kinds)
+    {
+        if (kinds == 0) return;
+        try
+        {
+            Directory.CreateDirectory(SettingsStore.WebViewDataDir);
+            File.WriteAllText(DefaultClearMarkerPath, ((int)kinds).ToString());
+        }
+        catch (Exception ex)
+        {
+            App.Log("DEFAULT CLEAR MARK: " + ex.Message);
+        }
+        _pendingDefaultClear |= kinds;
+    }
+
+    private void ClearDefaultClearMarker()
+    {
+        _pendingDefaultClear = 0;
+        try
+        {
+            if (File.Exists(DefaultClearMarkerPath)) File.Delete(DefaultClearMarkerPath);
+        }
+        catch { }
+    }
+
+    private CoreWebView2BrowsingDataKinds TakePendingDefaultClear()
+    {
+        var bits = (int)_pendingDefaultClear;
+        try
+        {
+            if (File.Exists(DefaultClearMarkerPath) && int.TryParse(File.ReadAllText(DefaultClearMarkerPath).Trim(), out var raw))
+                bits |= raw;
+        }
+        catch { }
+        return (CoreWebView2BrowsingDataKinds)bits;
+    }
+
+    /// <summary>Все известные контейнеры: загруженные окружения, пространства, вкладки и папки профилей.</summary>
+    private HashSet<string> CollectContainerIds()
+    {
+        var allIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in _containerEnvs.Keys) allIds.Add(SanitizeContainerId(id));
+        foreach (var ws in _workspaces)
+        {
+            var id = SanitizeContainerId(ws.ContainerId);
+            if (id.Length > 0) allIds.Add(id);
+        }
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || t.IsPrivate) continue;
+            var id = SanitizeContainerId(t.ContainerId);
+            if (id.Length > 0) allIds.Add(id);
+        }
+        try
+        {
+            var containersDir = Path.Combine(SettingsStore.WebViewDataDir, "containers");
+            if (Directory.Exists(containersDir))
+            {
+                foreach (var dir in Directory.GetDirectories(containersDir))
+                {
+                    var id = SanitizeContainerId(Path.GetFileName(dir));
+                    if (id.Length > 0) allIds.Add(id);
+                }
+            }
+        }
+        catch { }
+        allIds.Remove("");
+        return allIds;
+    }
+
+    private void MarkAllContainersPending(CoreWebView2BrowsingDataKinds kinds)
+    {
+        if (kinds == 0) return;
+        foreach (var id in CollectContainerIds()) MarkContainerPendingClear(id, kinds);
+    }
+
+    /// <summary>Открытые не-приватные профили (по одному CoreWebView2 на контейнер; пустой id — общий профиль).</summary>
+    private List<(string ContainerId, CoreWebView2 Core)> CollectReadyProfiles()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<(string ContainerId, CoreWebView2 Core)>();
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || t.IsPrivate || !t.CoreReady) continue;
+            var id = SanitizeContainerId(t.ContainerId);
+            if (!seen.Add(id)) continue;
+            try { list.Add((id, t.Core)); } catch { }
+        }
+        return list;
+    }
+
+    private CoreWebView2? FindReadyDefaultCore()
+    {
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || t.IsPrivate || !t.CoreReady) continue;
+            if (SanitizeContainerId(t.ContainerId).Length != 0) continue;
+            try { return t.Core; } catch { }
+        }
+        return null;
+    }
+
+    /// <summary>Запоминает отложенную очистку контейнера: она выполнится перед первой навигацией новой вкладки в нём.</summary>
+    private void MarkContainerPendingClear(string id, CoreWebView2BrowsingDataKinds kinds)
+    {
+        id = SanitizeContainerId(id);
+        if (id.Length == 0 || kinds == 0) return;
+        try
+        {
+            var path = ContainerClearMarkerPath(id);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, ((int)kinds).ToString());
+        }
+        catch (Exception ex)
+        {
+            App.Log("CONTAINER CLEAR MARK: " + ex.Message);
+        }
+        _pendingContainerClears[id] = kinds;
+    }
+
+    private void ClearContainerClearMarker(string id)
+    {
+        id = SanitizeContainerId(id);
+        if (id.Length == 0) return;
+        _pendingContainerClears.Remove(id);
+        try
+        {
+            var path = ContainerClearMarkerPath(id);
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch { }
+    }
+
+    private CoreWebView2BrowsingDataKinds TakePendingContainerClear(string id)
+    {
+        id = SanitizeContainerId(id);
+        if (id.Length == 0) return 0;
+        var bits = 0;
+        if (_pendingContainerClears.TryGetValue(id, out var mem)) bits |= (int)mem;
+        try
+        {
+            var path = ContainerClearMarkerPath(id);
+            if (File.Exists(path) && int.TryParse(File.ReadAllText(path).Trim(), out var raw))
+                bits |= raw;
+        }
+        catch { }
+        return (CoreWebView2BrowsingDataKinds)bits;
+    }
+
+    /// <summary>
+    /// Очищает данные в изолированных профилях пространств. Открытые вкладки контейнеров
+    /// чистятся сразу через их CoreWebView2.Profile; для остальных контейнеров (и загруженных
+    /// окружений без вкладок) ставится маркер — очистка произойдёт до первой навигации.
+    /// </summary>
+    private async Task<int> ClearContainerProfilesAsync(CoreWebView2BrowsingDataKinds kinds)
+    {
+        if (kinds == 0) return 0;
+        // Сначала помечаем все известные контейнеры: даже если приложение закроется
+        // или очистка открытой вкладки не успеет, маркер добьёт очистку до первой навигации.
+        MarkAllContainersPending(kinds);
+
+        var handled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cleared = 0;
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || t.IsPrivate || !t.CoreReady) continue;
+            var id = SanitizeContainerId(t.ContainerId);
+            if (id.Length == 0 || !handled.Add(id)) continue;
+            try
+            {
+                await t.Core.Profile.ClearBrowsingDataAsync(kinds);
+                ClearContainerClearMarker(id);
+                cleared++;
+                App.Log("CLEAR CONTAINER data id=" + id);
+            }
+            catch (Exception ex)
+            {
+                App.Log("CLEAR CONTAINER ERROR id=" + id + ": " + ex.Message);
+            }
+        }
+        App.Log("CLEAR CONTAINERS immediate=" + cleared + " pending=" + _pendingContainerClears.Count);
+        return cleared;
+    }
+
+    /// <summary>
+    /// Очистка данных во всех профилях: общий профиль (сразу или отложенным маркером)
+    /// и все изолированные контейнеры. Возвращает ok=false, если общий профиль не удалось очистить сразу.
+    /// </summary>
+    private async Task<(bool ok, string error)> ClearAllProfilesAsync(CoreWebView2BrowsingDataKinds kinds)
+    {
+        if (kinds == 0) return (true, "");
+        // Маркеры ставим до любых ожиданий: даже при таймауте/закрытии очистка добьётся при следующем запуске.
+        MarkDefaultPendingClear(kinds);
+        MarkAllContainersPending(kinds);
+
+        var ok = true;
+        var error = "";
+        var defaultCore = FindReadyDefaultCore();
+        if (defaultCore != null)
+        {
+            try
+            {
+                await defaultCore.Profile.ClearBrowsingDataAsync(kinds);
+                ClearDefaultClearMarker();
+                App.Log("CLEAR DEFAULT data ok=1");
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                error = ex.Message;
+                App.Log("CLEAR DEFAULT data error: " + ex.Message);
+            }
+        }
+        else
+        {
+            App.Log("CLEAR DEFAULT data pending (нет открытой вкладки общего профиля)");
+        }
+        try
+        {
+            await ClearContainerProfilesAsync(kinds);
+        }
+        catch (Exception ex)
+        {
+            ok = false;
+            if (error.Length == 0) error = ex.Message;
+            App.Log("CLEAR CONTAINERS error: " + ex.Message);
+        }
+        return (ok, error);
+    }
+
+    /// <summary>
+    /// Очистка данных одного контейнера (кнопка в попапе рабочих пространств).
+    /// 1 — очищено сразу через открытую вкладку, 0 — отложено до первой навигации, -1 — ошибка.
+    /// </summary>
+    private async Task<int> ClearSingleContainerAsync(string containerId, CoreWebView2BrowsingDataKinds kinds)
+    {
+        var id = SanitizeContainerId(containerId);
+        if (id.Length == 0 || kinds == 0) return -1;
+        MarkContainerPendingClear(id, kinds);
+        foreach (var t in _tabs.ToList())
+        {
+            if (t.IsClosed || t.IsPrivate || !t.CoreReady) continue;
+            if (!string.Equals(SanitizeContainerId(t.ContainerId), id, StringComparison.OrdinalIgnoreCase)) continue;
+            try
+            {
+                await t.Core.Profile.ClearBrowsingDataAsync(kinds);
+                ClearContainerClearMarker(id);
+                App.Log("CLEAR CONTAINER data id=" + id);
+                return 1;
+            }
+            catch (Exception ex)
+            {
+                App.Log("CLEAR CONTAINER ERROR id=" + id + ": " + ex.Message);
+                return -1;
+            }
+        }
+        App.Log("CLEAR CONTAINER pending id=" + id);
+        return 0;
+    }
 
     private static string SanitizeContainerId(string? value)
     {
@@ -192,6 +460,46 @@ public partial class MainWindow
         catch (Exception ex)
         {
             App.Log("CONFIGURE CORE ERROR: " + ex);
+        }
+        if (tab.IsClosed || _isClosing) return false;
+
+        if (!tab.IsPrivate)
+        {
+            var containerId = SanitizeContainerId(tab.ContainerId);
+            if (containerId.Length > 0)
+            {
+                var pendingClear = TakePendingContainerClear(containerId);
+                if (pendingClear != 0)
+                {
+                    try
+                    {
+                        await tab.Core.Profile.ClearBrowsingDataAsync(pendingClear);
+                        App.Log("CONTAINER CLEAR before navigate id=" + containerId);
+                    }
+                    catch (Exception ex)
+                    {
+                        App.Log("CONTAINER CLEAR ERROR id=" + containerId + ": " + ex.Message);
+                    }
+                    ClearContainerClearMarker(containerId);
+                }
+            }
+            else
+            {
+                var pendingDefault = TakePendingDefaultClear();
+                if (pendingDefault != 0)
+                {
+                    try
+                    {
+                        await tab.Core.Profile.ClearBrowsingDataAsync(pendingDefault);
+                        App.Log("DEFAULT CLEAR before navigate ok=1");
+                    }
+                    catch (Exception ex)
+                    {
+                        App.Log("DEFAULT CLEAR ERROR: " + ex.Message);
+                    }
+                    ClearDefaultClearMarker();
+                }
+            }
         }
         if (tab.IsClosed || _isClosing) return false;
 

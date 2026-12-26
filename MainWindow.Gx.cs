@@ -823,11 +823,12 @@ public partial class MainWindow
         }
 
         string? webError = null;
-        if (webKinds != 0 && tab.CoreReady && !tab.IsClosed)
+        if (webKinds != 0)
         {
             try
             {
-                await tab.Core.Profile.ClearBrowsingDataAsync(webKinds);
+                var result = await ClearAllProfilesAsync(webKinds);
+                if (!result.ok) webError = result.error;
             }
             catch (Exception ex)
             {

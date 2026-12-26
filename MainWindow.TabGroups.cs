@@ -378,7 +378,7 @@ public partial class MainWindow
 
         var target = ActiveTabStrip;
         var vertical = _settings.VerticalTabs;
-        var tree = vertical && _settings.TabTree;
+        var tree = _settings.TabTree;
         var builtGroups = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var t in _tabs)

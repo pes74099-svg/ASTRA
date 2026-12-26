@@ -44,44 +44,10 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
-        var mods = Keyboard.Modifiers;
-        if ((mods & ModifierKeys.Alt) != 0) return;
-        var ctrl = (mods & ModifierKeys.Control) != 0;
-        var shift = (mods & ModifierKeys.Shift) != 0;
-        if (!ctrl && !shift && e.Key == Key.F2)
+        if (TryHandleShortcutKey(e))
         {
             e.Handled = true;
-            OpenQuickCommands();
-        }
-        else if (ctrl && !shift && e.Key == Key.K)
-        {
-            e.Handled = true;
-            OpenQuickCommands();
-        }
-        else if (ctrl && !shift && e.Key == Key.B)
-        {
-            e.Handled = true;
-            ToggleSidebar();
-        }
-        else if (ctrl && shift && e.Key == Key.D4)
-        {
-            e.Handled = true;
-            StartRegionScreenshot();
-        }
-        else if (mods == ModifierKeys.None && e.Key == Key.F11)
-        {
-            e.Handled = true;
-            ToggleFullscreenMode();
-        }
-        else if (ctrl && !shift && e.Key == Key.P)
-        {
-            e.Handled = true;
-            PrintActivePage();
-        }
-        else if (ctrl && (e.Key == Key.F5 || (shift && e.Key == Key.R)))
-        {
-            e.Handled = true;
-            _ = HardReloadActiveTabAsync();
+            return;
         }
     }
 

@@ -23,6 +23,7 @@ public partial class MainWindow
         public int InsertIndex;
         public Rect? LineRoot;
         public Rect? HighlightRoot;
+        public string SplitEdge = "";
         public Color Color;
     }
 
@@ -38,6 +39,7 @@ public partial class MainWindow
 
     private TabDragKind _tabDragKind;
     private BrowserTab? _tabDragTab;
+    private BrowserTab? _tabDragPrevActive;
     private TabGroupState? _tabDragGroup;
     private FrameworkElement? _tabDragAnchor;
     private Point _tabDragStartPoint;
@@ -50,12 +52,13 @@ public partial class MainWindow
 
     // ───────────────────────────── начало и завершение жеста ─────────────────────────────
 
-    private void BeginTabDragCandidate(BrowserTab tab, FrameworkElement anchor, MouseButtonEventArgs e)
+    private void BeginTabDragCandidate(BrowserTab tab, FrameworkElement anchor, MouseButtonEventArgs e, BrowserTab? previousActive = null)
     {
         if (tab.IsClosed || _tabDragKind != TabDragKind.None) return;
         HideTabPreview();
         _tabDragKind = TabDragKind.Tab;
         _tabDragTab = tab;
+        _tabDragPrevActive = previousActive;
         _tabDragGroup = null;
         _tabDragAnchor = anchor;
         _tabDragStartPoint = e.GetPosition(RootGrid);
@@ -188,7 +191,10 @@ public partial class MainWindow
     {
         TabDropTarget? target;
         if (_tabDragKind == TabDragKind.Tab && _tabDragTab != null && !_tabDragTab.IsClosed)
-            target = ComputeTabDropTarget(_tabDragTab, p);
+        {
+            var splitEdge = ComputeSplitDropEdge(_tabDragTab, p);
+            target = splitEdge.Length > 0 ? BuildSplitDropTarget(splitEdge) : ComputeTabDropTarget(_tabDragTab, p);
+        }
         else if (_tabDragKind == TabDragKind.Group && _tabDragGroup != null && FindTabGroup(_tabDragGroup.Id) != null)
             target = ComputeGroupDropTarget(_tabDragGroup, p);
         else
@@ -205,14 +211,21 @@ public partial class MainWindow
         if (_tabDragKind == TabDragKind.None) return;
         var kind = _tabDragKind;
         var tab = _tabDragTab;
+        var prevActive = _tabDragPrevActive;
         var group = _tabDragGroup;
         var target = _tabDropTarget;
         var wasActive = _tabDragActive;
+        var splitEdge = target?.SplitEdge ?? "";
         var dropToBlackHole = kind == TabDragKind.Tab && tab != null && _blackHoleDropTarget != null && _blackHoleDragHot;
         CleanupTabDrag(restoreVisuals: true);
         if (dropToBlackHole)
         {
             if (tab != null && !tab.IsClosed) SendTabToBlackHole(tab);
+            return;
+        }
+        if (wasActive && kind == TabDragKind.Tab && tab != null && !tab.IsClosed && splitEdge.Length > 0)
+        {
+            _ = DropTabToSplitEdgeAsync(tab, splitEdge, prevActive);
             return;
         }
         if (!wasActive || target == null || target.NoChange) return;
@@ -278,6 +291,7 @@ public partial class MainWindow
         }
         _tabDragKind = TabDragKind.None;
         _tabDragTab = null;
+        _tabDragPrevActive = null;
         _tabDragGroup = null;
         _tabDragAnchor = null;
         _tabDragActive = false;

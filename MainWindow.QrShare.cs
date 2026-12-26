@@ -131,7 +131,7 @@ public partial class MainWindow
             var file = DownloadManager.NextFilePath(SafeFileStem(tab) + "-qr.png");
             using (var fs = File.Create(file))
                 encoder.Save(fs);
-            _downloads.AddLocalFile(file, url);
+            _downloads.AddLocalFile(file, url, tab.IsPrivate || IsEphemeralFeatureTab(tab));
             if (!tab.IsClosed) ShowPageToast(tab, "QR-код сохранён в Загрузки (PNG)");
         }
         catch (ArgumentException)

@@ -93,7 +93,7 @@ public partial class MainWindow
             var bytes = Convert.FromBase64String(data);
             var file = DownloadManager.NextFilePath(SafeFileStem(tab) + "_area.png");
             await File.WriteAllBytesAsync(file, bytes);
-            _downloads.AddLocalFile(file, tab.Url);
+            _downloads.AddLocalFile(file, tab.Url, tab.IsPrivate || IsEphemeralFeatureTab(tab));
             if (!tab.IsClosed && ReferenceEquals(tab, _activeTab)) ShowPageToast(tab, "Снимок области сохранён в Загрузки");
         }
         catch (Exception ex)

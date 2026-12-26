@@ -108,6 +108,8 @@ public sealed class AppSettings
     public bool MouseGestures { get; set; } = true;
     /// <summary>Скорость чтения вслух (0.5–2.0).</summary>
     public double ReadAloudRate { get; set; } = 1.0;
+    /// <summary>Переназначенные горячие клавиши: действие → сочетание (пустая строка — отключено).</summary>
+    public Dictionary<string, string> Shortcuts { get; set; } = new();
     /// <summary>Переопределения разрешений сайтов: ключ "host|kind" → "allow" | "block".</summary>
     public Dictionary<string, string> SitePermissions { get; set; } = new();
     /// <summary>Firefox-подобный режим «только HTTPS»: http-переходы поднимаются до https (localhost исключён).</summary>
@@ -632,6 +634,7 @@ public static class SettingsStore
         }
         s.VideoSpeeds = speeds;
         s.ReadAloudRate = double.IsFinite(s.ReadAloudRate) ? Math.Clamp(Math.Round(s.ReadAloudRate, 2), 0.5, 2.0) : 1.0;
+        s.Shortcuts = ShortcutCatalog.SanitizeOverrides(s.Shortcuts);
         s.SitePermissions ??= new Dictionary<string, string>();
         var perms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in s.SitePermissions)
@@ -703,6 +706,9 @@ public static class SettingsStore
                 s.SidebarWidth = d.SidebarWidth; s.ReaderTheme = d.ReaderTheme; s.ReaderFontSize = d.ReaderFontSize;
                 s.ReaderWidth = d.ReaderWidth;
                 break;
+            case "shortcuts":
+                s.Shortcuts = new();
+                break;
             case "all":
                 var ws = s.ActiveWorkspaceId;
                 var extra = s.Extra;
@@ -730,6 +736,7 @@ public static class SettingsStore
                 s.NetworkLimitKbps = 0; s.ClearOnExit = false; s.ClearOnExitSiteData = true; s.ClearOnExitCache = true; s.ClearOnExitHistory = false;
                 s.ActiveWorkspaceId = ws; s.Extra = extra; s.ZoomLevels = zoom; s.VideoSpeeds = speeds; s.SitePermissions = perms;
                 s.MutedSites = muted; s.DoNotTranslateSites = dnt; s.UserscriptsEnabled = userScripts; s.MouseGestures = gestures; s.ReadAloudRate = readAloud;
+                s.Shortcuts = new();
                 break;
         }
     }

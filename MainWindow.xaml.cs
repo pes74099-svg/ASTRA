@@ -71,6 +71,10 @@ public partial class MainWindow : Window
         public bool ManualMute { get; set; }
         /// <summary>Id документ-скрипта с текущей конфигурацией защиты (cookie-баннеры, ping-маяки).</summary>
         public string? PrivacyConfigScriptId { get; set; }
+        /// <summary>Id документ-скрипта с текущей картой горячих клавиш.</summary>
+        public string? ShortcutScriptId { get; set; }
+        /// <summary>Секрет вкладки для сообщений shortcut от внедрённого скрипта (страница его не читает).</summary>
+        public string ShortcutToken { get; set; } = "";
         public bool IsPinned { get; set; }
         /// <summary>Id группы вкладок («острова»); пустая строка — вкладка вне группы.</summary>
         public string GroupId { get; set; } = "";
@@ -802,6 +806,7 @@ public partial class MainWindow : Window
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.InitScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.RegionScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.ThemeColorScript);
+        await InstallShortcutScriptAsync(tab);
         await ApplyTabInjectionsAsync(tab);
         await ConfigureFeatureCoreAsync(tab, core);
         await InitCorePrivacyAsync(tab);
@@ -1845,8 +1850,7 @@ public partial class MainWindow : Window
                     break;
 
                 case "shortcut":
-                    if (root.TryGetProperty("action", out var actEl) && actEl.ValueKind == JsonValueKind.String)
-                        HandleShortcut(actEl.GetString() ?? "");
+                    HandleShortcutWebMessage(tab, root, e.Source);
                     break;
 
                 case "themeColor":
@@ -1929,6 +1933,7 @@ public partial class MainWindow : Window
         var oldEngine = _settings.Engine;
         var oldCustomEngines = JsonSerializer.Serialize(_settings.CustomSearchEngines);
         var oldAppIcon = _settings.AppIcon;
+        var oldShortcuts = JsonSerializer.Serialize(_settings.Shortcuts);
         if (root.TryGetProperty("theme", out var th) && th.ValueKind == JsonValueKind.String)
         {
             var v = th.GetString();
@@ -2202,6 +2207,15 @@ public partial class MainWindow : Window
             var v = ceh.GetBoolean();
             if (_settings.ClearOnExitHistory != v) { _settings.ClearOnExitHistory = v; changed = true; }
         }
+        if (root.TryGetProperty("shortcuts", out var sc) && sc.ValueKind == JsonValueKind.Object)
+        {
+            var next = ShortcutCatalog.ParseOverrides(sc);
+            if (JsonSerializer.Serialize(next) != JsonSerializer.Serialize(_settings.Shortcuts))
+            {
+                _settings.Shortcuts = next;
+                changed = true;
+            }
+        }
         if (!changed) return;
 
         // Единая валидация: поисковые системы, скрытые кнопки, положение вкладок, снег и т. д.
@@ -2230,7 +2244,8 @@ public partial class MainWindow : Window
         }
         ApplyPrivacySideEffects(oldCookieBanner, oldBlockPings, oldNetLimit, oldBatterySaver);
         if (_settings.SiteThemeColor != oldSiteThemeColor) SyncActiveSiteTint();
-        if (_settings.TabTree != oldTabTree && _settings.VerticalTabs) RefreshTabStripOrder();
+        if (_settings.TabTree != oldTabTree) RefreshTabStripOrder();
+        if (JsonSerializer.Serialize(_settings.Shortcuts) != oldShortcuts) PushShortcutsToAllTabs();
         ApplyChromeTheme();
         if (_settings.Engine != oldEngine || JsonSerializer.Serialize(_settings.CustomSearchEngines) != oldCustomEngines)
             App.Log("SEARCH ENGINE set=" + _settings.Engine + " custom=" + _settings.CustomSearchEngines.Count);
@@ -3651,6 +3666,7 @@ public partial class MainWindow : Window
             Content = treeChevron
         };
         treeToggle.Click += (_, e) => { e.Handled = true; ToggleTabTreeCollapsed(tab); };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(treeToggle, "TreeToggle");
         Grid.SetColumn(treeToggle, 0);
         grid.Children.Add(treeToggle);
 
@@ -3739,6 +3755,7 @@ public partial class MainWindow : Window
         border.MouseLeftButtonDown += (_, e) =>
         {
             if (e.ChangedButton != MouseButton.Left) return;
+            var prevActive = _activeTab;
             SetActiveTab(tab, false);
             if (e.ClickCount >= 2)
             {
@@ -3746,7 +3763,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
             }
-            BeginTabDragCandidate(tab, border, e);
+            BeginTabDragCandidate(tab, border, e, prevActive);
             e.Handled = true;
         };
         border.MouseLeftButtonUp += (_, e) =>
@@ -3848,7 +3865,7 @@ public partial class MainWindow : Window
         // Закреплённая вкладка сжимается до одной иконки и остаётся слева.
         var vertical = _settings.VerticalTabs;
         var group = GroupOfTab(tab);
-        var treeMode = vertical && _settings.TabTree;
+        var treeMode = _settings.TabTree;
         var treeDepth = treeMode ? Math.Min(6, TreeDepth(tab)) : 0;
         if (tab.IsPinned)
         {
@@ -3906,9 +3923,10 @@ public partial class MainWindow : Window
         {
             if (group != null)
             {
+                var groupIndent = treeDepth > 0 ? Math.Min(36, treeDepth * 10) : 0;
                 tab.TabVisual.Width = 176;
                 tab.TabVisual.Height = 32;
-                tab.TabVisual.Margin = new Thickness(0, 0, 2, 0);
+                tab.TabVisual.Margin = new Thickness(groupIndent, 0, 2, 0);
                 tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Left;
                 tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
                 tab.FaviconColumn.Width = new GridLength(30);
@@ -3917,9 +3935,10 @@ public partial class MainWindow : Window
             }
             else
             {
-                tab.TabVisual.Width = 190;
+                var topIndent = treeDepth > 0 ? Math.Min(48, treeDepth * 12) : 0;
+                tab.TabVisual.Width = 190 - topIndent;
                 tab.TabVisual.Height = 32;
-                tab.TabVisual.Margin = new Thickness(0, 4, 2, 4);
+                tab.TabVisual.Margin = new Thickness(topIndent, 4, 2, 4);
                 tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Left;
                 tab.TabVisual.VerticalAlignment = VerticalAlignment.Bottom;
                 tab.FaviconColumn.Width = new GridLength(32);

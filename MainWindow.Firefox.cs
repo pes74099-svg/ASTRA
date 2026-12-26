@@ -339,7 +339,7 @@ public partial class MainWindow
             }
             var file = DownloadManager.NextFilePath(SafeFileStem(tab) + ".mhtml");
             await File.WriteAllTextAsync(file, data, new System.Text.UTF8Encoding(false));
-            _downloads.AddLocalFile(file, tab.Url);
+            _downloads.AddLocalFile(file, tab.Url, tab.IsPrivate || IsEphemeralFeatureTab(tab));
             if (!tab.IsClosed && ReferenceEquals(tab, _activeTab)) ShowPageToast(tab, "Страница сохранена в Загрузки (MHTML)");
         }
         catch (Exception ex)
@@ -496,7 +496,7 @@ public partial class MainWindow
             var bytes = Convert.FromBase64String(data);
             var file = DownloadManager.NextFilePath(SafeFileStem(tab) + ".png");
             await File.WriteAllBytesAsync(file, bytes);
-            _downloads.AddLocalFile(file, tab.Url);
+            _downloads.AddLocalFile(file, tab.Url, tab.IsPrivate || IsEphemeralFeatureTab(tab));
             if (ReferenceEquals(tab, _activeTab)) ShowPageToast(tab, "Снимок страницы сохранён в Загрузки");
         }
         catch (Exception ex)
@@ -526,7 +526,7 @@ public partial class MainWindow
                 if (!tab.IsClosed && ReferenceEquals(tab, _activeTab)) ShowPageToast(tab, "Не удалось сохранить страницу в PDF");
                 return;
             }
-            _downloads.AddLocalFile(file, tab.Url);
+            _downloads.AddLocalFile(file, tab.Url, tab.IsPrivate || IsEphemeralFeatureTab(tab));
             if (!tab.IsClosed && ReferenceEquals(tab, _activeTab)) ShowPageToast(tab, "Страница сохранена в PDF (папка Загрузки)");
         }
         catch (Exception ex)

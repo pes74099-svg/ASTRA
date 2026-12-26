@@ -81,7 +81,7 @@ public partial class MainWindow
             if (!seen.Add(p.Id)) break;
             if (p.TreeCollapsed) { p.TreeCollapsed = false; changed = true; }
         }
-        if (changed && _settings.VerticalTabs) RefreshTabStripOrder();
+        if (changed) RefreshTabStripOrder();
     }
 
     /// <summary>
@@ -160,7 +160,7 @@ public partial class MainWindow
             }
         }
         tab.TreeCollapsed = collapse;
-        if (_settings.VerticalTabs) RefreshTabStripOrder();
+        RefreshTabStripOrder();
         PersistSession();
     }
 

@@ -694,6 +694,10 @@
   .engine-form input:focus { border-color: var(--accent-ink); }
   .engine-form .form-actions { display: flex; justify-content: flex-end; gap: 6px; }
   .engine-form .btn { height: 30px; padding: 0 12px; font-size: 12px; }
+  .shortcut-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+  .shortcut-keys { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); white-space: nowrap; }
+  .shortcut-keys.off { color: var(--muted); font-family: inherit; }
+  .shortcut-list .eng-act.capturing { color: var(--accent-ink); border-color: var(--accent-ink); }
   .range-row { display: flex; align-items: center; gap: 10px; }
   .range-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--accent-ink); }
   .drawer-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 22px 13px; border-top: 1px solid var(--line); font-size: 10.5px; letter-spacing: .05em; color: var(--faint); }
@@ -1116,6 +1120,7 @@
     <nav class="drawer-nav" id="drawerNav" aria-label="Разделы настроек">
       <button class="nav-item active" type="button" data-nav="appearance" aria-current="page"><svg aria-hidden="true"><use href="#g-palette"/></svg><span>Внешний вид</span></button>
       <button class="nav-item" type="button" data-nav="toolbar"><svg aria-hidden="true"><use href="#g-tabs"/></svg><span>Панель и вкладки</span></button>
+      <button class="nav-item" type="button" data-nav="shortcuts"><svg aria-hidden="true"><use href="#g-sliders"/></svg><span>Горячие клавиши</span></button>
       <button class="nav-item" type="button" data-nav="search"><svg aria-hidden="true"><use href="#g-search"/></svg><span>Поиск</span></button>
       <button class="nav-item" type="button" data-nav="privacy"><svg aria-hidden="true"><use href="#g-shield"/></svg><span>Приватность и сеть</span></button>
       <button class="nav-item" type="button" data-nav="cleardata"><svg aria-hidden="true"><use href="#g-clear"/></svg><span>Очистка данных</span></button>
@@ -1231,10 +1236,10 @@
           </div>
           <div class="opt opt-row">
             <div>
-              <span class="opt-label">Дерево вкладок в боковой панели</span>
-              <small>Вкладки, открытые по ссылке, становятся дочерними; ветки можно сворачивать и закрывать</small>
+              <span class="opt-label">Дерево вкладок</span>
+              <small>Работает и в верхней ленте, и в боковой панели: вкладки, открытые по ссылке, становятся дочерними; ветки можно сворачивать и закрывать</small>
             </div>
-            <button class="switch" id="tabTreeToggle" type="button" role="switch" aria-checked="true" aria-label="Дерево вкладок в боковой панели"><span></span></button>
+            <button class="switch" id="tabTreeToggle" type="button" role="switch" aria-checked="true" aria-label="Дерево вкладок"><span></span></button>
           </div>
           <div class="opt">
             <span class="opt-label" id="bookmarksLabelOpt">Панель закладок</span>
@@ -1259,6 +1264,19 @@
             <span class="opt-label">Кнопки на панели инструментов</span>
             <small>Нажмите на кнопку, чтобы скрыть или показать её. Действия остаются доступны из меню, быстрых команд и с клавиатуры.</small>
             <div class="btn-grid" id="toolbarButtonsGrid" role="group" aria-label="Кнопки на панели инструментов" style="margin-top:9px"></div>
+          </div>
+        </section>
+
+        <section class="set-group" data-section="shortcuts" aria-labelledby="setShortcuts">
+          <div class="set-head">
+            <div class="set-title" id="setShortcuts">Горячие клавиши</div>
+            <button class="link-btn set-reset" type="button" data-reset="shortcuts">Сбросить раздел</button>
+          </div>
+          <div class="opt">
+            <span class="opt-label">Сочетания браузера</span>
+            <small>Нажмите «Изменить» и введите новое сочетание. Esc — отмена, Backspace или Delete без модификаторов — отключить клавишу. F2 и Ctrl+F5 остаются запасными, если не назначены другим действиям.</small>
+            <div class="shortcut-list" id="shortcutsList" style="margin-top:9px"></div>
+            <div class="dialog-error" id="shortcutError" role="alert" hidden style="margin:0"></div>
           </div>
         </section>
 
@@ -1752,7 +1770,7 @@
     </div>
   </div>
   <footer class="drawer-foot">
-    <span>ASTRA 1.2.4 · новая вкладка</span>
+    <span>ASTRA 1.2.5 · новая вкладка</span>
     <button class="link-btn" id="resetAllSettings" type="button">Сбросить все настройки…</button>
   </footer>
 </aside>
@@ -2047,6 +2065,107 @@
     if (!isFinite(n)) return fallback;
     return Math.min(hi, Math.max(lo, n));
   }
+  function normalizeShortcutChord(raw) {
+    const s = String(raw === undefined || raw === null ? "" : raw).trim().toLowerCase();
+    if (!s) return "";
+    const parts = s.split("+").map(function (x) { return x.trim(); }).filter(Boolean);
+    const special = { tab: 1, delete: 1, backspace: 1, enter: 1, escape: 1, space: 1, plus: 1, minus: 1, pageup: 1, pagedown: 1, home: 1, end: 1, insert: 1, arrowup: 1, arrowdown: 1, arrowleft: 1, arrowright: 1 };
+    let ctrl = false, alt = false, shift = false, key = "";
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      if (p === "ctrl" || p === "control") ctrl = true;
+      else if (p === "alt") alt = true;
+      else if (p === "shift") shift = true;
+      else if (p === "meta" || p === "win") return "";
+      else if (p.length === 1 && /[a-z0-9]/.test(p)) key = p;
+      else if (p === "=" || p === "+") key = "plus";
+      else if (p === "-" || p === "_") key = "minus";
+      else if (p === "esc") key = "escape";
+      else if (p === "del") key = "delete";
+      else if (p === "return") key = "enter";
+      else if (special[p] || /^f([1-9]|1[0-9]|2[0-4])$/.test(p)) key = p;
+      else return "";
+    }
+    if (!key) return "";
+    const isF = /^f([1-9]|1[0-9]|2[0-4])$/.test(key);
+    if (!ctrl && !alt && !shift && !isF) return "";
+    const out = [];
+    if (ctrl) out.push("ctrl");
+    if (alt) out.push("alt");
+    if (shift) out.push("shift");
+    out.push(key);
+    return out.join("+");
+  }
+  function formatShortcutChord(chord) {
+    const c = normalizeShortcutChord(chord);
+    if (!c) return "не задано";
+    const names = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", plus: "+", minus: "-", delete: "Delete", tab: "Tab", space: "Space", escape: "Esc", pageup: "PageUp", pagedown: "PageDown", arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→" };
+    return c.split("+").map(function (p) {
+      if (names[p]) return names[p];
+      return p.length === 1 ? p.toUpperCase() : p.charAt(0).toUpperCase() + p.slice(1);
+    }).join("+");
+  }
+  function shortcutKeyTokenFromEvent(e) {
+    const code = String(e.code || "");
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+    const dm = /^Digit([0-9])$/.exec(code);
+    if (dm) return dm[1];
+    if (code === "Equal" || code === "NumpadAdd") return "plus";
+    if (code === "Minus" || code === "NumpadSubtract") return "minus";
+    if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code.toLowerCase();
+    const k = String(e.key || "").toLowerCase();
+    if (k === "+" || k === "=") return "plus";
+    if (k === "-" || k === "_") return "minus";
+    if (k === " ") return "space";
+    if (k === "esc") return "escape";
+    if (k === "del") return "delete";
+    return k;
+  }
+  function shortcutChordFromEvent(e) {
+    if (e.metaKey) return "";
+    const key = shortcutKeyTokenFromEvent(e);
+    if (!key) return "";
+    const parts = [];
+    if (e.ctrlKey) parts.push("ctrl");
+    if (e.altKey) parts.push("alt");
+    if (e.shiftKey) parts.push("shift");
+    parts.push(key);
+    return normalizeShortcutChord(parts.join("+"));
+  }
+  function normalizeShortcutMap(v) {
+    const out = {};
+    if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+    Object.keys(v).forEach(function (k) {
+      const action = String(k || "").trim().toLowerCase();
+      if (!action || action.length > 40) return;
+      const raw = v[k];
+      if (raw === undefined || raw === null) return;
+      if (raw === "") { out[action] = ""; return; }
+      const chord = normalizeShortcutChord(raw);
+      if (chord) out[action] = chord;
+    });
+    return out;
+  }
+  function normalizeShortcutCatalog(v) {
+    if (!Array.isArray(v)) return [];
+    const out = [];
+    const seen = {};
+    v.forEach(function (d) {
+      if (!d || typeof d !== "object" || out.length >= 60) return;
+      const action = String(d.action || "").trim().toLowerCase();
+      if (!action || seen[action]) return;
+      const def = normalizeShortcutChord(d.defaultChord);
+      if (!def) return;
+      seen[action] = 1;
+      out.push({
+        action: action,
+        label: String(d.label || action).slice(0, 80),
+        group: String(d.group || "").slice(0, 40),
+        defaultChord: def
+      });
+    });
+    return out;
+  }
 
   const saved = readLS(LS_SETTINGS, {});
   const initialAnim = PARAMS.has("anim") ? normalizeAnim(PARAMS.get("anim")) : normalizeAnim(saved.anim !== undefined ? saved.anim : saved.newTabAnimations);
@@ -2105,7 +2224,9 @@
     readerTheme: normalizeReaderTheme(saved.readerTheme),
     readerFontSize: Math.round(clampNum(saved.readerFontSize, 14, 26, 17)),
     readerWidth: Math.round(clampNum(saved.readerWidth, 520, 1100, 720)),
-    memoryLimitMb: Math.round(clampNum(saved.memoryLimitMb, 0, 131072, 0))
+    memoryLimitMb: Math.round(clampNum(saved.memoryLimitMb, 0, 131072, 0)),
+    shortcuts: normalizeShortcutMap(saved.shortcuts),
+    shortcutCatalog: []
   };
   state.verticalTabs = state.tabPosition !== "top";
   window.__astraState = state;
@@ -2331,6 +2452,132 @@
     }
     syncIconPicker();
   }
+  let shortcutCaptureAction = "";
+  let shortcutCaptureHandler = null;
+  function shortcutEffectiveChord(action) {
+    if (Object.prototype.hasOwnProperty.call(state.shortcuts, action)) return state.shortcuts[action];
+    const def = (state.shortcutCatalog || []).find(function (d) { return d.action === action; });
+    return def ? def.defaultChord : "";
+  }
+  function finishShortcutCapture() {
+    if (shortcutCaptureHandler) {
+      try { window.removeEventListener("keydown", shortcutCaptureHandler, true); } catch (e) {}
+    }
+    shortcutCaptureHandler = null;
+    shortcutCaptureAction = "";
+    window.__astraRegionActive = false;
+    renderShortcutsList();
+  }
+  function cancelShortcutCapture() {
+    if (!shortcutCaptureAction && !shortcutCaptureHandler) return;
+    finishShortcutCapture();
+  }
+  function setShortcutForAction(action, chord) {
+    const next = Object.assign({}, state.shortcuts);
+    const def = (state.shortcutCatalog || []).find(function (d) { return d.action === action; });
+    const clean = chord ? normalizeShortcutChord(chord) : "";
+    if (!clean) next[action] = "";
+    else if (def && clean === def.defaultChord) delete next[action];
+    else next[action] = clean;
+    setSettings({ shortcuts: next });
+    showSettingsToast(clean ? "Сочетание сохранено: " + formatShortcutChord(clean) : "Сочетание отключено");
+  }
+  function resetShortcutForAction(action) {
+    const next = Object.assign({}, state.shortcuts);
+    delete next[action];
+    setSettings({ shortcuts: next });
+    const def = (state.shortcutCatalog || []).find(function (d) { return d.action === action; });
+    showSettingsToast("Сочетание сброшено: " + (def ? formatShortcutChord(def.defaultChord) : "по умолчанию"));
+  }
+  function startShortcutCapture(action) {
+    cancelShortcutCapture();
+    const errEl = document.getElementById("shortcutError");
+    if (errEl) errEl.hidden = true;
+    shortcutCaptureAction = action;
+    // Пока идёт запись сочетания, глобальные горячие клавиши ASTRA не должны срабатывать.
+    window.__astraRegionActive = true;
+    shortcutCaptureHandler = function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.key === "Escape") { finishShortcutCapture(); return; }
+      const modsCount = (ev.ctrlKey ? 1 : 0) + (ev.altKey ? 1 : 0) + (ev.shiftKey ? 1 : 0);
+      if ((ev.key === "Backspace" || ev.key === "Delete") && modsCount === 0) {
+        setShortcutForAction(action, "");
+        finishShortcutCapture();
+        return;
+      }
+      const chord = shortcutChordFromEvent(ev);
+      if (!chord) return;
+      let clash = "";
+      (state.shortcutCatalog || []).forEach(function (d) {
+        if (d.action !== action && shortcutEffectiveChord(d.action) === chord) clash = d.label;
+      });
+      if (clash) {
+        if (errEl) { errEl.textContent = "Сочетание " + formatShortcutChord(chord) + " уже занято: " + clash; errEl.hidden = false; }
+        return;
+      }
+      setShortcutForAction(action, chord);
+      finishShortcutCapture();
+    };
+    window.addEventListener("keydown", shortcutCaptureHandler, true);
+    renderShortcutsList();
+  }
+  function renderShortcutsList() {
+    const listEl = document.getElementById("shortcutsList");
+    if (!listEl) return;
+    const catalog = state.shortcutCatalog || [];
+    listEl.textContent = "";
+    if (!catalog.length) {
+      const wait = document.createElement("div");
+      wait.className = "opt";
+      wait.style.padding = "4px 0";
+      wait.innerHTML = "<small>Каталог горячих клавиш загружается…</small>";
+      listEl.appendChild(wait);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    catalog.forEach(function (def) {
+      const row = document.createElement("div");
+      row.className = "engine-row shortcut-row";
+      row.dataset.shortcutRow = def.action;
+      const info = document.createElement("div");
+      info.className = "eng-info";
+      const name = document.createElement("span");
+      name.className = "eng-name";
+      name.textContent = def.label;
+      const group = document.createElement("span");
+      group.className = "eng-url";
+      group.textContent = def.group || "";
+      info.appendChild(name);
+      info.appendChild(group);
+      row.appendChild(info);
+      const chord = shortcutEffectiveChord(def.action);
+      const keys = document.createElement("span");
+      keys.className = "shortcut-keys" + (chord ? "" : " off");
+      keys.textContent = formatShortcutChord(chord);
+      row.appendChild(keys);
+      const hasOverride = Object.prototype.hasOwnProperty.call(state.shortcuts, def.action);
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "eng-act" + (shortcutCaptureAction === def.action ? " capturing" : "");
+      editBtn.dataset.shortcutAction = def.action;
+      editBtn.textContent = shortcutCaptureAction === def.action ? "Нажмите…" : (chord ? "Изменить" : "Задать");
+      editBtn.addEventListener("click", function () { startShortcutCapture(def.action); });
+      row.appendChild(editBtn);
+      if (hasOverride) {
+        const resetBtn = document.createElement("button");
+        resetBtn.type = "button";
+        resetBtn.className = "eng-act";
+        resetBtn.dataset.shortcutReset = def.action;
+        resetBtn.title = "Вернуть сочетание по умолчанию";
+        resetBtn.textContent = "↺";
+        resetBtn.addEventListener("click", function () { resetShortcutForAction(def.action); });
+        row.appendChild(resetBtn);
+      }
+      frag.appendChild(row);
+    });
+    listEl.appendChild(frag);
+  }
   function buildSettingsHeavyUi() {
     if (settingsHeavyBuilt) return;
     settingsHeavyBuilt = true;
@@ -2338,6 +2585,7 @@
     renderEngineList();
     renderToolbarButtons();
     renderIconPicker();
+    renderShortcutsList();
   }
   function renderEngineList() {
     const listEl = document.getElementById("engineList");
@@ -2528,6 +2776,7 @@
       renderEngineList();
       renderToolbarButtons();
       renderIconPicker();
+      renderShortcutsList();
     } else {
       syncIconPicker();
     }
@@ -2658,7 +2907,8 @@
           clearOnExit: state.clearOnExit,
           clearOnExitSiteData: state.clearOnExitSiteData,
           clearOnExitCache: state.clearOnExitCache,
-          clearOnExitHistory: state.clearOnExitHistory
+          clearOnExitHistory: state.clearOnExitHistory,
+          shortcuts: state.shortcuts
         });
       } catch (e) {}
     };
@@ -2725,6 +2975,9 @@
     if (patch.readerFontSize !== undefined) state.readerFontSize = Math.round(clampNum(patch.readerFontSize, 14, 26, 17));
     if (patch.readerWidth !== undefined) state.readerWidth = Math.round(clampNum(patch.readerWidth, 520, 1100, 720));
     if (patch.memoryLimitMb !== undefined) state.memoryLimitMb = Math.round(clampNum(patch.memoryLimitMb, 0, 131072, 0));
+    if (patch.shortcuts !== undefined) state.shortcuts = normalizeShortcutMap(patch.shortcuts);
+    if (patch.shortcutCatalog !== undefined) state.shortcutCatalog = normalizeShortcutCatalog(patch.shortcutCatalog);
+    if (document.getElementById("shortcutsList")) renderShortcutsList();
     applyThemeToDom();
     if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
     if (window.__astraSnowSync) window.__astraSnowSync();
@@ -2789,7 +3042,7 @@
     httpsOnly: false, privacySignals: true, cookieBanner: true, blockPings: false, networkLimitKbps: 0, batterySaver: false,
     clearOnExit: false, clearOnExitSiteData: true, clearOnExitCache: true, clearOnExitHistory: false,
     sidebarOpen: false, sidebarMode: "bookmarks", sidebarSide: "left", sidebarWidth: 320,
-    readerTheme: "auto", readerFontSize: 17, readerWidth: 720
+    readerTheme: "auto", readerFontSize: 17, readerWidth: 720, shortcuts: {}
   };
   const RESET_SCOPES = {
     appearance: ["theme", "accent", "appIcon", "density", "nightMode", "forceDark"],
@@ -2798,7 +3051,8 @@
     privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
     cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
     newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabEyeMode", "newTabEyeSize", "newTabEyeGlyphSet", "newTabEyeFps", "newTabAnimations", "anim", "newTabSnow", "snow", "snowFlakes", "snowDrifts", "snowDriftSearch", "snowDriftTiles", "snowDriftAddress", "snowDriftBottom", "snowErase", "snowDensity"],
-    advanced: ["sidebarOpen", "sidebarMode", "sidebarSide", "sidebarWidth", "readerTheme", "readerFontSize", "readerWidth"]
+    advanced: ["sidebarOpen", "sidebarMode", "sidebarSide", "sidebarWidth", "readerTheme", "readerFontSize", "readerWidth"],
+    shortcuts: ["shortcuts"]
   };
   window.__astraAfterHostReset = function (scope) {
     if (scope && typeof scope === "object") scope = scope.scope;
@@ -3379,9 +3633,10 @@
     newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб набор символов glyph glyphs charset alphabet цифры математика брайль блоки руны знаки символы частота fps 60 45 30 плавность снег snow сугробы drifts снегоуборщик plow анимации снег snow снежинки flakes сугробы drifts густота density стирание erase адресная строка плитки",
     tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
     advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти",
+    shortcuts: "горячие клавиши клавиатура сочетания shortcuts hotkeys клавиши переназначить изменить ctrl alt shift f2",
     features: "новые функции функции орбита комета чёрная дыра капсула времени подглядывание предпросмотр shift клик ластик элементов скрыть элемент eraser стикеры заметки заметка sticker notes машина времени история миниатюры снимки скриншоты timemachine thumbnails history где я остановился режим миссии радар изменений звёздная карта созвездия загрузки orbit comet blackhole peek preview timecapsule reading mission radar starmap constellations downloads"
   };
-  const NAV_SECTIONS = ["appearance", "toolbar", "search", "privacy", "cleardata", "newtab", "tiles", "advanced", "features"];
+  const NAV_SECTIONS = ["appearance", "toolbar", "shortcuts", "search", "privacy", "cleardata", "newtab", "tiles", "advanced", "features"];
   const drawerNav = document.getElementById("drawerNav");
   let activeSection = "appearance";
   function uiMotionAllowed() {
@@ -3500,6 +3755,7 @@
   }
   function closeDrawer() {
     if (!drawerOpen) return;
+    cancelShortcutCapture();
     closeEngineForm();
     drawerOpen = false;
     scrim.classList.remove("open");

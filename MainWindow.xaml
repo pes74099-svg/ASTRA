@@ -1475,7 +1475,7 @@
                   <TextBlock Grid.Column="0" Text="✦" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,1,0,0"/>
                   <StackPanel Grid.Column="1">
                     <TextBlock Text="О браузере" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Версия 1.2.4" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                    <TextBlock Text="Версия 1.2.5" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                   </StackPanel>
                 </Grid>
               </Button>
@@ -1847,6 +1847,18 @@
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                   <TextBlock Text="Изолированный профиль" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                   <TextBlock x:Name="WorkspaceContainerSub" Text="Общий профиль браузера" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+              </Grid>
+            </Button>
+            <Button x:Name="WorkspaceClearContainerBtn" Style="{StaticResource MenuItemStyle}" Height="40" Margin="0,0,0,8" Visibility="Collapsed"
+                    Click="WorkspaceClearContainerBtn_Click"
+                    ToolTip="Удалить cookies, кэш и данные сайтов только из изолированного профиля этого пространства. Общий профиль и другие пространства не затрагиваются.">
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="⌫" FontSize="13" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                  <TextBlock Text="Очистить данные профиля" FontSize="12.5" Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                  <TextBlock x:Name="WorkspaceClearContainerSub" Text="cookies, кэш и данные сайтов" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
                 </StackPanel>
               </Grid>
             </Button>

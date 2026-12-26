@@ -192,7 +192,9 @@ public partial class App : Application
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { FlushLog(); } catch { } };
         try
         {
-            Log("START v1.2 portable=" + (Services.SettingsStore.IsPortable ? "1" : "0") +
+            var ver = typeof(App).Assembly.GetName().Version;
+            var verText = ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.2.5";
+            Log("START v" + verText + " portable=" + (Services.SettingsStore.IsPortable ? "1" : "0") +
                 " dataDir=" + Services.SettingsStore.DataDir);
         }
         catch { }

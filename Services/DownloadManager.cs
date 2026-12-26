@@ -28,6 +28,9 @@ public sealed class DownloadItem
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string SourceUrl { get; set; } = "";
 
+    // Приватная загрузка видна в текущем сеансе, но не пишется в downloads.json.
+    [JsonIgnore] public bool IsPrivate { get; set; }
+
     // Скорость и время считаются только в памяти и не попадают в downloads.json.
     [JsonIgnore] public double SpeedBps { get; set; }
     [JsonIgnore] public long SampleTick { get; set; }
@@ -218,7 +221,8 @@ public sealed partial class DownloadManager
         {
             Directory.CreateDirectory(SettingsStore.DataDir);
             TrimHistory();
-            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(_items, JsonOpts));
+            var persisted = _items.Where(x => !x.IsPrivate).ToList();
+            AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(persisted, JsonOpts));
         }
         catch (Exception ex)
         {
@@ -293,10 +297,10 @@ public sealed partial class DownloadManager
                 try { deferral?.Complete(); } catch { }
             }
         }
-        StartWebViewDownload(op, e, sourceUrl);
+        StartWebViewDownload(op, e, sourceUrl, isPrivate);
     }
 
-    private void StartWebViewDownload(CoreWebView2DownloadOperation op, CoreWebView2DownloadStartingEventArgs e, string sourceUrl = "")
+    private void StartWebViewDownload(CoreWebView2DownloadOperation op, CoreWebView2DownloadStartingEventArgs e, string sourceUrl = "", bool isPrivate = false)
     {
         string? reserved = null;
         DownloadItem? item = null;
@@ -323,6 +327,7 @@ public sealed partial class DownloadManager
             {
                 Url = op.Uri ?? "",
                 SourceUrl = string.IsNullOrWhiteSpace(sourceUrl) ? "" : sourceUrl,
+                IsPrivate = isPrivate,
                 FileName = Path.GetFileName(full),
                 FilePath = full,
                 TotalBytes = (op.TotalBytesToReceive ?? 0) > 0 ? (long)(op.TotalBytesToReceive ?? 0) : -1,
@@ -360,7 +365,7 @@ public sealed partial class DownloadManager
     }
 
     /// <summary>Регистрирует локально сохранённый файл (снимок страницы, PDF) в истории загрузок.</summary>
-    public void AddLocalFile(string filePath, string url)
+    public void AddLocalFile(string filePath, string url, bool isPrivate = false)
     {
         try
         {
@@ -370,6 +375,7 @@ public sealed partial class DownloadManager
             var item = new DownloadItem
             {
                 Url = url ?? "",
+                IsPrivate = isPrivate,
                 FileName = info.Name,
                 FilePath = filePath,
                 TotalBytes = info.Exists ? info.Length : 0,
