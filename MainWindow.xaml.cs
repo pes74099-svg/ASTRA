@@ -176,6 +176,7 @@ public partial class MainWindow : Window
         InitTabPreviews();
         InitPrivacyFeatures();
         InitFeatures();
+        InitSnowChrome();
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -437,6 +438,7 @@ public partial class MainWindow : Window
         _windowMinimized = WindowState == WindowState.Minimized;
         UpdateWindowStateUi();
         PauseActiveLiving(_windowMinimized);
+        RefreshSnowChrome();
         UpdateBackgroundActivity();
     }
 
@@ -2160,6 +2162,7 @@ public partial class MainWindow : Window
         if (_settings.Engine != oldEngine || JsonSerializer.Serialize(_settings.CustomSearchEngines) != oldCustomEngines)
             App.Log("SEARCH ENGINE set=" + _settings.Engine + " custom=" + _settings.CustomSearchEngines.Count);
         BroadcastSettingsToNewTabs();
+        RefreshSnowChrome();
     }
 
     private void HandleShortcut(string action)
@@ -3900,6 +3903,7 @@ public partial class MainWindow : Window
         var text = AddressResolver.DisplayUrl(_activeTab?.Url);
         if (AddressBox.Text != text) AddressBox.Text = text;
         AddressPlaceholder.Visibility = string.IsNullOrEmpty(AddressBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        QueueSnowChromeRefresh();
     }
 
     private void UpdateWindowTitle()

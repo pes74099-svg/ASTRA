@@ -970,6 +970,11 @@
       </Grid>
       <!-- ───────── /MainArea ───────── -->
 
+      <!-- ───────── Снег 1.2.4 на элементах интерфейса: адресная строка ───────── -->
+      <Canvas x:Name="SnowChromeLayer" Grid.Column="0" Grid.ColumnSpan="3" Panel.ZIndex="60" IsHitTestVisible="False" ClipToBounds="True">
+        <Image x:Name="SnowChromeAddressImage" Stretch="None" IsHitTestVisible="False" Visibility="Collapsed"/>
+      </Canvas>
+
       <!-- ───────── Меню ───────── -->
       <Popup x:Name="MenuPopup" PlacementTarget="{Binding ElementName=MenuBtn}" Placement="Bottom"
              HorizontalOffset="-444" VerticalOffset="6" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">

@@ -180,6 +180,7 @@ public partial class MainWindow
         UpdateReadingUi();
         UpdateWorkspaceUi();
         BroadcastSettingsToNewTabs();
+        RefreshSnowChrome();
 
         var resetJson = JsonSerializer.Serialize(new { scope });
         foreach (var t in _tabs.ToList())
