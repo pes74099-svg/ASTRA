@@ -1675,6 +1675,20 @@
           </div>
           <div class="opt opt-row">
             <div>
+              <span class="opt-label">Подглядывание</span>
+              <small>Shift+клик по ссылке открывает страницу в плавающем окне поверх текущей вкладки. Esc закрывает, кнопка «Открыть во вкладке» превращает предпросмотр в обычную вкладку (приватность исходной вкладки сохраняется).</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="peek" type="button" role="switch" aria-checked="true" aria-label="Подглядывание"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Ластик элементов</span>
+              <small>В меню страницы выберите «Стереть элемент» и кликните по нему — он скроется и запомнится для сайта. Внизу страницы появится «Отменить»; вернуть все скрытые элементы можно там же в меню страницы. В приватных вкладках ничего не сохраняется.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="eraser" type="button" role="switch" aria-checked="true" aria-label="Ластик элементов"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
               <span class="opt-label">Где я остановился</span>
               <small>В длинных статьях запоминает верхний видимый абзац (до 200 записей) и показывает кнопку «Продолжить чтение»: прокрутка к абзацу и подсветка на 2 секунды.</small>
             </div>
@@ -2710,8 +2724,8 @@
   };
 
   /* ───────────── новые функции: выключатели (хранятся на хосте в features/features.json) ───────────── */
-  const FEATURE_DEFAULTS = { orbit: true, comet: true, blackHole: true, timeCapsule: true, continueReading: true, missionMode: true, changeRadar: true, starMap: true, constellations: true, multiPartDownloads: true };
-  const FEATURE_LABELS = { orbit: "Орбита", comet: "Комета", blackHole: "Чёрная дыра", timeCapsule: "Капсула времени", continueReading: "Где я остановился", missionMode: "Режим миссии", changeRadar: "Радар изменений", starMap: "Звёздная карта", constellations: "Созвездия", multiPartDownloads: "Многопоточные загрузки" };
+  const FEATURE_DEFAULTS = { orbit: true, comet: true, blackHole: true, timeCapsule: true, peek: true, eraser: true, continueReading: true, missionMode: true, changeRadar: true, starMap: true, constellations: true, multiPartDownloads: true };
+  const FEATURE_LABELS = { orbit: "Орбита", comet: "Комета", blackHole: "Чёрная дыра", timeCapsule: "Капсула времени", peek: "Подглядывание", eraser: "Ластик элементов", continueReading: "Где я остановился", missionMode: "Режим миссии", changeRadar: "Радар изменений", starMap: "Звёздная карта", constellations: "Созвездия", multiPartDownloads: "Многопоточные загрузки" };
   let featureFlags = Object.assign({}, FEATURE_DEFAULTS);
   function renderFeatureToggles() {
     document.querySelectorAll(".feat-toggle").forEach(function (b) {
@@ -3349,7 +3363,7 @@
     newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб набор символов glyph glyphs charset alphabet цифры математика брайль блоки руны знаки символы частота fps 60 45 30 плавность снег snow сугробы drifts снегоуборщик plow анимации снег snow снежинки flakes сугробы drifts густота density стирание erase адресная строка плитки",
     tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
     advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти",
-    features: "новые функции функции орбита комета чёрная дыра капсула времени где я остановился режим миссии радар изменений звёздная карта созвездия загрузки orbit comet blackhole timecapsule reading mission radar starmap constellations downloads"
+    features: "новые функции функции орбита комета чёрная дыра капсула времени подглядывание предпросмотр shift клик ластик элементов скрыть элемент eraser где я остановился режим миссии радар изменений звёздная карта созвездия загрузки orbit comet blackhole peek preview timecapsule reading mission radar starmap constellations downloads"
   };
   const NAV_SECTIONS = ["appearance", "toolbar", "search", "privacy", "cleardata", "newtab", "tiles", "advanced", "features"];
   const drawerNav = document.getElementById("drawerNav");

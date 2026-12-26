@@ -88,6 +88,7 @@ public partial class MainWindow
         TryFeatureInit("Mission", InitMissionFeature);
         TryFeatureInit("Radar", InitRadarFeature);
         TryFeatureInit("Constellations", InitConstellationsFeature);
+        TryFeatureInit("Eraser", InitEraserFeature);
         try
         {
             _featurePowerHandler = (_, e) =>
@@ -149,6 +150,8 @@ public partial class MainWindow
         ContinueReading = f.ContinueReading,
         MissionMode = f.MissionMode,
         ChangeRadar = f.ChangeRadar,
+        Peek = f.Peek,
+        Eraser = f.Eraser,
         BlackHole = false,
         TimeCapsule = false,
         StarMap = false,
@@ -189,7 +192,9 @@ public partial class MainWindow
                 comet = _featureFlags.Comet,
                 continueReading = _featureFlags.ContinueReading,
                 missionMode = _featureFlags.MissionMode,
-                changeRadar = _featureFlags.ChangeRadar
+                changeRadar = _featureFlags.ChangeRadar,
+                peek = _featureFlags.Peek,
+                eraser = _featureFlags.Eraser
             }
         });
     }
@@ -207,7 +212,7 @@ public partial class MainWindow
         {
             if (t.IsClosed || !t.CoreReady) continue;
             if (!_tabPageScripts.TryGetValue(t.Id, out var installed))
-                installed = new FeatureFlags { Orbit = false, Comet = false, ContinueReading = false, MissionMode = false, ChangeRadar = false };
+                installed = new FeatureFlags { Orbit = false, Comet = false, ContinueReading = false, MissionMode = false, ChangeRadar = false, Peek = false, Eraser = false };
             var missing = new FeatureFlags
             {
                 Orbit = current.Orbit && !installed.Orbit,
@@ -215,6 +220,8 @@ public partial class MainWindow
                 ContinueReading = current.ContinueReading && !installed.ContinueReading,
                 MissionMode = current.MissionMode && !installed.MissionMode,
                 ChangeRadar = current.ChangeRadar && !installed.ChangeRadar,
+                Peek = current.Peek && !installed.Peek,
+                Eraser = current.Eraser && !installed.Eraser,
                 BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
             };
             if (!missing.AnyPageScript) continue;
@@ -232,6 +239,8 @@ public partial class MainWindow
                     ContinueReading = installed.ContinueReading || missing.ContinueReading,
                     MissionMode = installed.MissionMode || missing.MissionMode,
                     ChangeRadar = installed.ChangeRadar || missing.ChangeRadar,
+                    Peek = installed.Peek || missing.Peek,
+                    Eraser = installed.Eraser || missing.Eraser,
                     BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
                 };
             }
@@ -259,6 +268,7 @@ public partial class MainWindow
         try { OnNavigationCompletedReading(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV READING: " + ex.Message); }
         try { OnNavigationCompletedMission(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV MISSION: " + ex.Message); }
         try { OnNavigationCompletedRadar(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV RADAR: " + ex.Message); }
+        try { _ = SyncEraserRulesToTabAsync(tab); } catch { }
     }
 
     private void OnHistoryChangedFeatures(BrowserTab tab)
@@ -294,6 +304,7 @@ public partial class MainWindow
         try { OnTabClosedComet(tab); } catch { }
         try { OnTabClosedConstellations(tab); } catch { }
         try { OnTabClosedRadar(tab); } catch { }
+        try { if (ReferenceEquals(tab, _peekSourceTab)) ClosePeek(); } catch { }
     }
 
     private void CleanupFeatures()
@@ -307,6 +318,7 @@ public partial class MainWindow
         try { StopMissionTimer(); } catch { }
         try { StopRadarFeature(); } catch { }
         try { CloseFeatureSheet(); } catch { }
+        try { ClosePeek(); } catch { }
         try { CloseFeatureMenu(); } catch { }
         try { _featureToast?.Close(); } catch { }
         _featureToast = null;
@@ -344,6 +356,15 @@ public partial class MainWindow
                 case "radarPicked":
                 case "radarPickCancel":
                     if (_featureFlags.ChangeRadar) HandleRadarMessage(tab, type, root);
+                    break;
+                case "peekOpen":
+                    if (_featureFlags.Peek) HandlePeekMessage(tab, root);
+                    break;
+                case "eraserHide":
+                    if (_featureFlags.Eraser) HandleEraserHide(tab, root);
+                    break;
+                case "eraserUndo":
+                    if (_featureFlags.Eraser) HandleEraserUndo(tab, root);
                     break;
             }
         }
@@ -417,6 +438,8 @@ public partial class MainWindow
         if (Read("starMap", _featureFlags.StarMap, out var vStarMap)) _featureFlags.StarMap = vStarMap;
         if (Read("constellations", _featureFlags.Constellations, out var vConst)) _featureFlags.Constellations = vConst;
         if (Read("multiPartDownloads", _featureFlags.MultiPartDownloads, out var vDl)) _featureFlags.MultiPartDownloads = vDl;
+        if (Read("peek", _featureFlags.Peek, out var vPeek)) _featureFlags.Peek = vPeek;
+        if (Read("eraser", _featureFlags.Eraser, out var vEraser)) _featureFlags.Eraser = vEraser;
         if (JsonSerializer.Serialize(old) == JsonSerializer.Serialize(_featureFlags)) return;
         FeatureStore.SaveNow("features", _featureFlags);
         ApplyFeatureFlagsChange(old);
@@ -429,10 +452,13 @@ public partial class MainWindow
         _ = PushFeatureFlagsToNewTabsAsync();
         var pageTurnedOn = (_featureFlags.Orbit && !old.Orbit) || (_featureFlags.Comet && !old.Comet) ||
                            (_featureFlags.ContinueReading && !old.ContinueReading) || (_featureFlags.MissionMode && !old.MissionMode) ||
-                           (_featureFlags.ChangeRadar && !old.ChangeRadar);
+                           (_featureFlags.ChangeRadar && !old.ChangeRadar) || (_featureFlags.Peek && !old.Peek) ||
+                           (_featureFlags.Eraser && !old.Eraser);
         var pageChanged = old.Orbit != _featureFlags.Orbit || old.Comet != _featureFlags.Comet ||
                           old.ContinueReading != _featureFlags.ContinueReading || old.MissionMode != _featureFlags.MissionMode ||
-                          old.ChangeRadar != _featureFlags.ChangeRadar;
+                          old.ChangeRadar != _featureFlags.ChangeRadar || old.Peek != _featureFlags.Peek ||
+                          old.Eraser != _featureFlags.Eraser;
+        if (!_featureFlags.Peek) { try { ClosePeek(); } catch { } }
         if (pageTurnedOn) _ = UpgradePageScriptsThenRefreshAsync(); else if (pageChanged) _ = RefreshAllFeaturePagesAsync();
         try { OnFeatureFlagsChangedConstellations(); } catch { }
         if (!_featureFlags.Orbit) { try { ResetOrbitSession(); } catch { } }
@@ -485,6 +511,7 @@ public partial class MainWindow
         try { if (_cometTabs.ContainsKey(tab.Id)) SendCometState(tab); } catch { }
         try { await RefreshMissionForTabAsync(tab); } catch { }
         try { await SendReadingStateForTabAsync(tab); } catch { }
+        try { await SyncEraserRulesToTabAsync(tab); } catch { }
     }
 
     private async Task PushFeatureFlagsToNewTabsAsync()

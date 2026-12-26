@@ -18,9 +18,11 @@ public sealed class FeatureFlags
     public bool StarMap { get; set; } = true;
     public bool Constellations { get; set; } = true;
     public bool MultiPartDownloads { get; set; } = true;
+    public bool Peek { get; set; } = true;
+    public bool Eraser { get; set; } = true;
 
     public bool AnyPageScript =>
-        Orbit || Comet || ContinueReading || MissionMode || ChangeRadar;
+        Orbit || Comet || ContinueReading || MissionMode || ChangeRadar || Peek || Eraser;
 
     public FeatureFlags Clone() => (FeatureFlags)MemberwiseClone();
 }
@@ -40,6 +42,14 @@ public sealed class TimeCapsuleEntry
     public string Url { get; set; } = "";
     public string Title { get; set; } = "";
     public long DueAt { get; set; }
+    public long CreatedAt { get; set; }
+}
+
+public sealed class EraserRule
+{
+    public string Site { get; set; } = "";
+    public string Selector { get; set; } = "";
+    public string Label { get; set; } = "";
     public long CreatedAt { get; set; }
 }
 
@@ -159,6 +169,8 @@ public static class FeatureStore
     public static MissionState LoadMission() => LoadOrDefault("mission", () => new MissionState());
 
     public static List<RadarWatch> LoadRadar() => LoadOrDefault("radar", () => new List<RadarWatch>());
+
+    public static List<EraserRule> LoadEraserRules() => LoadOrDefault("eraser", () => new List<EraserRule>());
 
     /// <summary>Ставит JSON в очередь на запись (не блокирует UI-поток).</summary>
     public static void SaveDeferred<T>(string name, T value)

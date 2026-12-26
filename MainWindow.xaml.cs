@@ -901,6 +901,7 @@ public partial class MainWindow : Window
         HideQrPopup();
         HideLinkPreview();
         HideTabPreview();
+        try { ClosePeek(focusBack: false); } catch { }
         // Полноэкранный элемент принадлежит конкретной вкладке: при переходе на вкладку
         // без него выходим из полноэкранного режима, а если новая вкладка уже развёрнута
         // каким-то плеером — остаёмся/входим в него без мигания панелями.
@@ -963,6 +964,7 @@ public partial class MainWindow : Window
             HideQrPopup();
             HideLinkPreview();
             HideTabPreview();
+            try { ClosePeek(); } catch { }
             if (TabContextPopup != null && TabContextPopup.IsOpen) TabContextPopup.IsOpen = false;
             if (GroupEditPopup != null && GroupEditPopup.IsOpen) GroupEditPopup.IsOpen = false;
         }

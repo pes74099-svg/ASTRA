@@ -328,6 +328,12 @@ public partial class MainWindow
                 Glyph = "↗", AccentGlyph = true, Text = "Открыть в новой вкладке", Hint = "ASTRA",
                 Action = () => OpenTabFrom(tab, url)
             });
+            if (_featuresReady && _featureFlags.Peek && IsFeatureTabWeb(tab))
+                entries.Add(new PageContextEntry
+                {
+                    Glyph = "◉", AccentGlyph = true, Text = "Подглядеть ссылку", Hint = "Shift+клик",
+                    Action = () => OpenPeek(tab, url)
+                });
             entries.Add(new PageContextEntry
             {
                 Glyph = "◐", AccentGlyph = true, Text = "Открыть в приватной вкладке",
@@ -433,6 +439,21 @@ public partial class MainWindow
         entries.Add(new PageContextEntry { Glyph = "▣", AccentGlyph = true, Text = "Снимок страницы", Hint = "Ctrl+Shift+S", Action = () => _ = CapturePageScreenshotAsync() });
         entries.Add(new PageContextEntry { Glyph = "⎙", AccentGlyph = true, Text = "Сохранить в PDF", Action = () => _ = SavePagePdfAsync() });
         entries.Add(new PageContextEntry { Glyph = "›_", AccentGlyph = true, Text = "Быстрые команды", Hint = "F2", Action = OpenQuickCommands });
+        if (_featuresReady && _featureFlags.Eraser && IsFeatureTabWeb(tab))
+        {
+            entries.Add(new PageContextEntry
+            {
+                Glyph = "⌫", AccentGlyph = true, Text = "Стереть элемент", Hint = "ластик",
+                Action = () => StartEraserPickForTab(tab)
+            });
+            var eraserCount = EraserRuleCountForTab(tab);
+            if (eraserCount > 0)
+                entries.Add(new PageContextEntry
+                {
+                    Glyph = "↺", AccentGlyph = true, Text = "Вернуть скрытые элементы (" + eraserCount + ")",
+                    Action = () => ClearEraserRulesForSite(tab)
+                });
+        }
         if (_featuresReady && _featureFlags.ChangeRadar && IsFeatureTabWeb(tab))
             entries.Add(new PageContextEntry { Glyph = "◈", AccentGlyph = true, Text = "Следить за блоком", Hint = "радар", Action = () => StartRadarPickForTab(tab, _radarPickInterval, false) });
 
