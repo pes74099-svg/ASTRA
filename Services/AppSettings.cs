@@ -51,9 +51,6 @@ public sealed class AppSettings
     public int NewTabEyeFps { get; set; } = 60;
     public bool NewTabSnow { get; set; } = true;
     public bool NewTabAnimations { get; set; } = true;
-    public bool SnowDrifts { get; set; } = false;
-    public bool SnowPlow { get; set; } = false;
-    public string SnowIntensity { get; set; } = "normal";
     // ── боковая панель Firefox-типа ──
     public bool SidebarOpen { get; set; } = false;
     public string SidebarMode { get; set; } = "bookmarks";
@@ -550,7 +547,6 @@ public static class SettingsStore
         s.NewTabEyeSize = NormalizeEyeSize(s.NewTabEyeSize);
         s.NewTabEyeGlyphSet = NormalizeEyeGlyphSet(s.NewTabEyeGlyphSet);
         s.NewTabEyeFps = NormalizeEyeFps(s.NewTabEyeFps);
-        s.SnowIntensity = s.SnowIntensity is "light" or "heavy" ? s.SnowIntensity : "normal";
         s.SidebarMode = s.SidebarMode is "history" or "reading" ? s.SidebarMode : "bookmarks";
         s.SidebarSide = s.SidebarSide == "right" ? "right" : "left";
         s.SidebarWidth = double.IsFinite(s.SidebarWidth) ? Math.Clamp(Math.Round(s.SidebarWidth), 220, 560) : 320;
@@ -649,8 +645,7 @@ public static class SettingsStore
                 s.NewTabTiles = d.NewTabTiles; s.NewTabEye = d.NewTabEye; s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize;
                 s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet; s.NewTabEyeFps = d.NewTabEyeFps;
                 s.NewTabSnow = d.NewTabSnow;
-                s.NewTabAnimations = d.NewTabAnimations; s.Anim = d.Anim; s.SnowDrifts = d.SnowDrifts; s.SnowPlow = d.SnowPlow;
-                s.SnowIntensity = d.SnowIntensity;
+                s.NewTabAnimations = d.NewTabAnimations; s.Anim = d.Anim;
                 break;
             case "advanced":
                 s.SidebarOpen = d.SidebarOpen; s.SidebarMode = d.SidebarMode; s.SidebarSide = d.SidebarSide;
@@ -673,7 +668,7 @@ public static class SettingsStore
                 s.NewTabClock = true; s.NewTabDate = true; s.NewTabSearch = true; s.NewTabTiles = true; s.NewTabEye = true;
                 s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize; s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet;
                 s.NewTabEyeFps = d.NewTabEyeFps;
-                s.NewTabSnow = true; s.NewTabAnimations = true; s.SnowDrifts = false; s.SnowPlow = false; s.SnowIntensity = "normal";
+                s.NewTabSnow = true; s.NewTabAnimations = true;
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
                 s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;
                 s.BookmarksBarMode = d.BookmarksBarMode; s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;

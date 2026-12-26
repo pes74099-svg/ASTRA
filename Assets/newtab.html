@@ -96,7 +96,7 @@
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
   /* ───────────── звёздное поле ───────────── */
-  #starCanvas, #snowCanvas {
+  #starCanvas {
     position: fixed;
     inset: 0;
     width: 100%;
@@ -105,7 +105,6 @@
     display: block;
     pointer-events: none;
   }
-  #snowCanvas { z-index: 0; }
 
   /* ───────────── основная колонка ───────────── */
   .wrap {
@@ -1036,7 +1035,6 @@
 </svg>
 
 <canvas id="starCanvas" aria-hidden="true"></canvas>
-<canvas id="snowCanvas" aria-hidden="true"></canvas>
 
 <main class="wrap">
   <header class="brand" aria-label="ASTRA">
@@ -1471,35 +1469,6 @@
             </div>
             <button class="switch" id="newTabAnimationsToggle" type="button" role="switch" aria-checked="true" aria-label="Анимации"><span></span></button>
           </div>
-          <div class="opt opt-row">
-            <div>
-              <span class="opt-label">Снег на новой вкладке</span>
-              <small>Лёгкие частицы, реагируют на курсор</small>
-            </div>
-            <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="true" aria-label="Снег на новой вкладке"><span></span></button>
-          </div>
-          <div class="opt opt-row" id="snowDriftsRow">
-            <div>
-              <span class="opt-label">Сугробы</span>
-              <small>Снег постепенно собирается в сугробы у нижнего края и так же незаметно тает</small>
-            </div>
-            <button class="switch" id="snowDriftsToggle" type="button" role="switch" aria-checked="false" aria-label="Сугробы"><span></span></button>
-          </div>
-          <div class="opt opt-row" id="snowPlowRow">
-            <div>
-              <span class="opt-label">Снегоуборочная машина</span>
-              <small>Иногда проезжает и убирает сугробы. По умолчанию выключена</small>
-            </div>
-            <button class="switch" id="snowPlowToggle" type="button" role="switch" aria-checked="false" aria-label="Снегоуборочная машина"><span></span></button>
-          </div>
-          <div class="opt">
-            <span class="opt-label" id="snowIntensityLabel">Интенсивность снега</span>
-            <div class="seg" id="snowIntensitySeg" role="group" aria-labelledby="snowIntensityLabel">
-              <button type="button" data-snow="light">Мало</button>
-              <button type="button" data-snow="normal">Обычно</button>
-              <button type="button" data-snow="heavy">Много</button>
-            </div>
-          </div>
         </section>
 
         <section class="set-group" data-section="tiles" aria-labelledby="setTiles">
@@ -1796,9 +1765,6 @@
   function normalizeAnim(v) {
     return !(v === false || v === 0 || v === "0" || v === "false" || v === "off");
   }
-  function normalizeSnow(v) {
-    return !(v === false || v === 0 || v === "0" || v === "false" || v === "off");
-  }
   function normalizeSwitch(v, fallback) {
     if (v === undefined || v === null) return fallback;
     return !(v === false || v === 0 || v === "0" || v === "false" || v === "off");
@@ -1814,9 +1780,6 @@
     const n = Number(v);
     if (!isFinite(n) || n <= 0) return 0;
     return Math.min(102400, Math.round(n));
-  }
-  function normalizeSnowIntensity(v) {
-    return (v === "light" || v === "heavy") ? v : "normal";
   }
   const EYE_MODE_META = {
     smooth: { label: "Плавный", hint: "Мягкая инерция: взгляд плавно догоняет курсор и замирает" },
@@ -1985,10 +1948,6 @@
     hiddenToolbarButtons: normalizeStringArray(saved.hiddenToolbarButtons),
     tabPosition: normalizeTabPosition(PARAMS.get("tabPosition") || saved.tabPosition, normalizeSwitch(saved.verticalTabs, false)),
     verticalTabs: false,
-    snow: normalizeSnow(saved.snow !== undefined ? saved.snow : saved.newTabSnow),
-    snowDrifts: normalizeSwitch(saved.snowDrifts, false),
-    snowPlow: normalizeSwitch(saved.snowPlow, false),
-    snowIntensity: normalizeSnowIntensity(saved.snowIntensity),
     newTabClock: normalizeBool(saved.newTabClock, true),
     newTabDate: normalizeBool(saved.newTabDate, true),
     newTabSearch: normalizeBool(saved.newTabSearch, true),
@@ -2404,7 +2363,6 @@
     setSegActive("bookmarksSeg", "bm", state.bookmarksBar);
     setSegActive("sleepSeg", "sleep", String(state.autoSleep));
     setSegActive("netLimitSeg", "netlimit", String(state.netLimit));
-    setSegActive("snowIntensitySeg", "snow", state.snowIntensity);
     setSegActive("eyeModeSeg", "eyemode", state.newTabEyeMode);
     {
       const em = EYE_MODE_META[state.newTabEyeMode] || EYE_MODE_META.smooth;
@@ -2461,8 +2419,7 @@
       ["cookieBannerToggle", state.cookieBanner], ["blockPingsToggle", state.blockPings],
       ["batterySaverToggle", state.batterySaver], ["clearOnExitToggle", state.clearOnExit],
       ["clearExitSiteToggle", state.clearOnExitSiteData], ["clearExitCacheToggle", state.clearOnExitCache],
-      ["clearExitHistoryToggle", state.clearOnExitHistory], ["snowToggle", state.snow],
-      ["snowDriftsToggle", state.snowDrifts], ["snowPlowToggle", state.snowPlow],
+      ["clearExitHistoryToggle", state.clearOnExitHistory],
       ["newTabClockToggle", state.newTabClock], ["newTabDateToggle", state.newTabDate],
       ["newTabSearchToggle", state.newTabSearch], ["newTabTilesToggle", state.newTabTiles],
       ["newTabEyeToggle", state.newTabEye], ["newTabAnimationsToggle", state.anim],
@@ -2471,8 +2428,7 @@
       const el = document.getElementById(pair[0]);
       if (el) el.setAttribute("aria-checked", pair[1] ? "true" : "false");
     });
-    [["snowDriftsRow", state.snow], ["snowPlowRow", state.snow && state.snowDrifts],
-     ["eyeModeRow", state.newTabEye], ["eyeFpsRow", state.newTabEye],
+    [["eyeModeRow", state.newTabEye], ["eyeFpsRow", state.newTabEye],
      ["eyeGlyphRow", state.newTabEye], ["eyeSizeRow", state.newTabEye],
      ["clearExitSiteRow", state.clearOnExitSiteData], ["clearExitCacheRow", state.clearOnExitCache],
      ["clearExitHistoryRow", state.clearOnExitHistory]].forEach(function (pair) {
@@ -2504,7 +2460,6 @@
     state.newTabAnimations = state.anim;
     writeLS(LS_SETTINGS, state);
     if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
-    if (window.__astraSetSnow) window.__astraSetSnow(state.snow);
     if (window.__astraLivingPalette) window.__astraLivingPalette();
     if (!HAS_HOST || pendingHostPush) return;
     pendingHostPush = true;
@@ -2532,12 +2487,7 @@
           newTabEyeSize: state.newTabEyeSize,
           newTabEyeGlyphSet: state.newTabEyeGlyphSet,
           newTabEyeFps: state.newTabEyeFps,
-          newTabSnow: state.snow,
           newTabAnimations: state.anim,
-          snow: state.snow,
-          snowDrifts: state.snowDrifts,
-          snowPlow: state.snowPlow,
-          snowIntensity: state.snowIntensity,
           sidebarOpen: state.sidebarOpen,
           sidebarMode: state.sidebarMode,
           sidebarSide: state.sidebarSide,
@@ -2584,10 +2534,6 @@
     if (patch.tabPosition !== undefined) state.tabPosition = normalizeTabPosition(patch.tabPosition, false);
     else if (patch.verticalTabs !== undefined) state.tabPosition = normalizeSwitch(patch.verticalTabs, false) ? "left" : "top";
     state.verticalTabs = state.tabPosition !== "top";
-    if (patch.snow !== undefined || patch.newTabSnow !== undefined) state.snow = normalizeSnow(patch.snow !== undefined ? patch.snow : patch.newTabSnow);
-    if (patch.snowDrifts !== undefined) state.snowDrifts = normalizeSwitch(patch.snowDrifts, false);
-    if (patch.snowPlow !== undefined) state.snowPlow = normalizeSwitch(patch.snowPlow, false);
-    if (patch.snowIntensity !== undefined) state.snowIntensity = normalizeSnowIntensity(patch.snowIntensity);
     if (patch.newTabClock !== undefined) state.newTabClock = normalizeBool(patch.newTabClock, true);
     if (patch.newTabDate !== undefined) state.newTabDate = normalizeBool(patch.newTabDate, true);
     if (patch.newTabSearch !== undefined) state.newTabSearch = normalizeBool(patch.newTabSearch, true);
@@ -2622,7 +2568,6 @@
     if (patch.memoryLimitMb !== undefined) state.memoryLimitMb = Math.round(clampNum(patch.memoryLimitMb, 0, 131072, 0));
     applyThemeToDom();
     if (window.__astraSetAnim) window.__astraSetAnim(state.anim);
-    if (window.__astraSetSnow) window.__astraSetSnow(state.snow);
     if (window.__astraLivingPalette) window.__astraLivingPalette();
     writeLS(LS_SETTINGS, state);
     if (!silent) pushSettings();
@@ -2679,7 +2624,7 @@
     tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true,
     bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
     newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
-    newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeFps: 60, newTabSnow: true, snow: true, snowDrifts: false, snowPlow: false, snowIntensity: "normal",
+    newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeFps: 60,
     httpsOnly: false, privacySignals: true, cookieBanner: true, blockPings: false, networkLimitKbps: 0, batterySaver: false,
     clearOnExit: false, clearOnExitSiteData: true, clearOnExitCache: true, clearOnExitHistory: false,
     sidebarOpen: false, sidebarMode: "bookmarks", sidebarSide: "left", sidebarWidth: 320,
@@ -2691,7 +2636,7 @@
     search: ["engine", "customSearchEngines"],
     privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
     cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
-    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabEyeMode", "newTabEyeSize", "newTabEyeGlyphSet", "newTabEyeFps", "newTabSnow", "snow", "snowDrifts", "snowPlow", "snowIntensity", "anim", "newTabAnimations"],
+    newtab: ["newTabClock", "newTabDate", "newTabSearch", "newTabTiles", "newTabEye", "newTabEyeMode", "newTabEyeSize", "newTabEyeGlyphSet", "newTabEyeFps", "anim", "newTabAnimations"],
     advanced: ["sidebarOpen", "sidebarMode", "sidebarSide", "sidebarWidth", "readerTheme", "readerFontSize", "readerWidth"]
   };
   window.__astraAfterHostReset = function (scope) {
@@ -3463,7 +3408,6 @@
   bindSeg("densitySeg", "density", function (v) { setSettings({ density: v }); });
   bindSeg("tabPositionSeg", "pos", function (v) { setSettings({ tabPosition: v }); });
   bindSeg("engineSeg", "engine", function (v) { setSettings({ engine: v }); });
-  bindSeg("snowIntensitySeg", "snow", function (v) { setSettings({ snowIntensity: v }); });
   bindSeg("eyeModeSeg", "eyemode", function (v) { setSettings({ newTabEyeMode: v }); });
   bindSeg("eyeFpsSeg", "eyefps", function (v) {
     setSettings({ newTabEyeFps: normalizeEyeFps(v) });
@@ -3486,9 +3430,6 @@
   [
     ["animToggle", function () { setSettings({ anim: !state.anim }); }],
     ["newTabAnimationsToggle", function () { setSettings({ anim: !state.anim }); }],
-    ["snowToggle", function () { setSettings({ snow: !state.snow }); }],
-    ["snowDriftsToggle", function () { setSettings({ snowDrifts: !state.snowDrifts }); }],
-    ["snowPlowToggle", function () { setSettings({ snowPlow: !state.snowPlow }); }],
     ["tabPreviewsToggle", function () { setSettings({ tabPreviews: !state.tabPreviews }); }],
     ["nightModeToggle", function () { setSettings({ nightMode: !state.nightMode }); }],
     ["forceDarkToggle", function () { setSettings({ forceDark: !state.forceDark }); }],
@@ -3638,14 +3579,12 @@
      ═══════════════════════════════════════════════════════════════════ */
   (function astraLivingLayer() {
     const sc = document.getElementById("starCanvas");
-    const nc = document.getElementById("snowCanvas");
     const wrap = document.getElementById("eyeWrap");
     const ec = document.getElementById("asciiEye");
-    if (!sc || !nc || !wrap || !ec) return;
+    if (!sc || !wrap || !ec) return;
     const sx = sc.getContext("2d", { alpha: true });
-    const nx = nc.getContext("2d", { alpha: true });
     const ex = ec.getContext("2d", { alpha: true });
-    if (!sx || !nx || !ex) return;
+    if (!sx || !ex) return;
 
     const mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     let userAnim = state.anim !== false;
@@ -3685,11 +3624,9 @@
       return rgbHex(mixRgb(A, B, t));
     }
     let COL, starCol, starAccentCol, accentRgb;
-    let snowCol = "232,238,246", snowAccentCol = "199,167,107";
     // Кэшированные строки цветов и спрайты: не собираем "rgb(...)" и не строим path для каждой частицы каждый кадр.
     let starColCss = "rgb(232,236,242)", starAccentCss = "rgb(199,167,107)";
-    let snowColCss = "rgb(232,238,246)", snowAccentCss = "rgb(199,167,107)";
-    let starSpriteA = null, starSpriteB = null, snowSpriteA = null, snowSpriteB = null, snowStarSpriteA = null, snowStarSpriteB = null;
+    let starSpriteA = null, starSpriteB = null;
     function makeSoftDiscSprite(rgb) {
       try {
         const c = document.createElement("canvas");
@@ -3706,47 +3643,11 @@
         return c;
       } catch (e) { return null; }
     }
-    function makeFlakeSprite(rgb, star) {
-      try {
-        const c = document.createElement("canvas");
-        c.width = 48; c.height = 48;
-        const g = c.getContext("2d");
-        if (!g) return null;
-        if (star) {
-          g.strokeStyle = "rgb(" + rgb + ")";
-          g.lineWidth = 3.8;
-          g.lineCap = "round";
-          g.beginPath();
-          for (let k = 0; k < 3; k++) {
-            const ang = k * Math.PI / 3;
-            const dx = Math.cos(ang) * 19, dy = Math.sin(ang) * 19;
-            g.moveTo(24 - dx, 24 - dy);
-            g.lineTo(24 + dx, 24 + dy);
-          }
-          g.stroke();
-        } else {
-          const grd = g.createRadialGradient(24, 24, 0, 24, 24, 24);
-          grd.addColorStop(0, "rgba(" + rgb + ",1)");
-          grd.addColorStop(.66, "rgba(" + rgb + ",.96)");
-          grd.addColorStop(.86, "rgba(" + rgb + ",.42)");
-          grd.addColorStop(1, "rgba(" + rgb + ",0)");
-          g.fillStyle = grd;
-          g.beginPath(); g.arc(24, 24, 24, 0, 6.2832); g.fill();
-        }
-        return c;
-      } catch (e) { return null; }
-    }
     function rebuildPaletteCache() {
       starColCss = "rgb(" + starCol + ")";
       starAccentCss = "rgb(" + starAccentCol + ")";
-      snowColCss = "rgb(" + snowCol + ")";
-      snowAccentCss = "rgb(" + snowAccentCol + ")";
       starSpriteA = makeSoftDiscSprite(starCol);
       starSpriteB = makeSoftDiscSprite(starAccentCol);
-      snowSpriteA = makeFlakeSprite(snowCol, false);
-      snowSpriteB = makeFlakeSprite(snowAccentCol, false);
-      snowStarSpriteA = makeFlakeSprite(snowCol, true);
-      snowStarSpriteB = makeFlakeSprite(snowAccentCol, true);
     }
     function applyLivingPalette() {
       // Акцент уже нормализован в state.accent — не дёргаем getComputedStyle (принудительный
@@ -3785,8 +3686,6 @@
       }
       COL.logo = mixHex(accentHex, "#ffe8b4", .48);
       COL.logoGlow = mixHex(accentHex, "#ffdf9e", .32);
-      snowCol = light ? "82,82,75" : (body.dataset.theme === "amoled" ? "244,247,252" : "232,238,246");
-      snowAccentCol = accent.join(",");
       rebuildPaletteCache();
     }
     applyLivingPalette();
@@ -3861,367 +3760,6 @@
       }
       sx.globalAlpha = 1;
     }
-
-    // ── снег: один canvas на видимую область, спрайты, до 180 частиц и отдельный цикл 30 fps ──
-    const SNOW_MAX = 180;
-    const SNOW_INTERVAL = 1000 / 30;
-    const SNOW_NO_PLOW = -1e9;
-    // Частицы создаются один раз. При resize и смене интенсивности меняется только
-    // активное количество и координаты уже существующих объектов.
-    const snow = [];
-    (function initSnowParticles() {
-      let seed = 20261219;
-      const rnd = function () {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-      for (let i = 0; i < SNOW_MAX; i++) {
-        const z = .22 + rnd() * .78;
-        snow.push({
-          u: rnd(), v: rnd(), z: z, x: 0, y: 0,
-          r: .95 + z * 2.15,
-          a: .22 + z * .58,
-          vy: 8 + z * 20,
-          amp: 3 + z * 11,
-          freq: .22 + rnd() * .75,
-          ph: rnd() * 6.283,
-          ac: rnd() < .055,
-          star: z > .80 && rnd() < .42
-        });
-      }
-    })();
-    let snowCount = 0, NW = 1, NH = 1, ND = 1;
-    let snowEnabled = state.snow !== false;
-    let snowFade = 0;
-    let snowDriftFade = 0;
-    let snowIntensityApplied = state.snowIntensity;
-    let snowDriftLevel = 0, snowPlowX = SNOW_NO_PLOW;
-    let snowRaf = 0, snowNextTS = 0, snowLastPaintTS = 0, snowDrawCount = 0;
-    let snowResizeRaf = 0, snowDisposed = false;
-    const snowPtr = { x: -9999, y: -9999, active: false };
-    const snowSmooth = function (t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
-    function snowFactor() {
-      return state.snowIntensity === "light" ? .55 : state.snowIntensity === "heavy" ? 1.5 : 1;
-    }
-    function snowPaintOn() { return snowEnabled && state.snow !== false; }
-    function clearSnowCanvas() { if (snowDisposed) return; try { nx.clearRect(0, 0, NW, NH); } catch (e) {} }
-    function snowResize() {
-      if (snowDisposed) return;
-      NW = Math.max(1, innerWidth || 1); NH = Math.max(1, innerHeight || 1);
-      // Учитываем HiDPI с потолком 1.5×: на 4K canvas не раздувается до десятков мегабайт.
-      ND = Math.max(1, Math.min(devicePixelRatio || 1, 1.5));
-      const pw = Math.max(1, Math.round(NW * ND)), ph = Math.max(1, Math.round(NH * ND));
-      if (nc.width !== pw) nc.width = pw;
-      if (nc.height !== ph) nc.height = ph;
-      nx.setTransform(ND, 0, 0, ND, 0, 0);
-      const baseCount = Math.max(48, Math.min(150, Math.round(NW * NH / 13000)));
-      snowCount = Math.max(18, Math.min(SNOW_MAX, Math.round(baseCount * snowFactor())));
-      for (let i = 0; i < SNOW_MAX; i++) {
-        const f = snow[i];
-        f.x = f.u * NW;
-        f.y = f.v * NH;
-      }
-    }
-    // Высота сугроба от общего времени: детерминированно и плавно.
-    // Результат пишется в скаляры, чтобы не создавать объект на каждом кадре.
-    function updateSnowDrift(tsec, reduced, plowOn) {
-      if (state.snowDrifts === false) { snowDriftLevel = 0; snowPlowX = SNOW_NO_PLOW; return; }
-      if (reduced) { snowDriftLevel = .5; snowPlowX = SNOW_NO_PLOW; return; }
-      if (plowOn) {
-        const cycle = 190, growEnd = 150, plowDur = 11;
-        const ph = ((tsec % cycle) + cycle) % cycle;
-        if (ph < growEnd) {
-          snowDriftLevel = .92 * (0.5 - 0.5 * Math.cos(Math.PI * ph / growEnd));
-          snowPlowX = SNOW_NO_PLOW;
-        } else if (ph < growEnd + plowDur) {
-          const p = (ph - growEnd) / plowDur;
-          snowDriftLevel = .92 * (1 - snowSmooth(p));
-          snowPlowX = -86 + p * (NW + 172);
-        } else {
-          snowDriftLevel = 0;
-          snowPlowX = SNOW_NO_PLOW;
-        }
-        return;
-      }
-      const cycle = 600;
-      const ph = ((tsec % cycle) + cycle) % cycle;
-      snowDriftLevel = .92 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph / cycle));
-      snowPlowX = SNOW_NO_PLOW;
-    }
-    function snowDriftTop(x, base, layer) {
-      const k = layer === 0 ? 1 : .68;
-      return NH - base * k - (Math.sin(x * .009 + layer * 1.7) * 7 + Math.sin(x * .021 + layer * .6) * 3.2 + Math.sin(x * .004 + 2.1) * 5) * (base / 34);
-    }
-    function drawSnowDrifts(level, tsec, reduced, fade) {
-      if (level <= .002) return;
-      const light = body.dataset.theme === "light";
-      const col = snowCol;
-      for (let layer = 2; layer >= 0; layer--) {
-        const layerK = layer === 2 ? 1 : layer === 1 ? .72 : .46;
-        const base = 7 + level * (26 + Math.min(18, NH * .028)) * layerK;
-        if (base < 1.2) continue;
-        nx.beginPath();
-        nx.moveTo(0, NH);
-        const step = 12;
-        for (let x = 0; x <= NW + step; x += step) {
-          nx.lineTo(x, snowDriftTop(x, base, layer));
-        }
-        nx.lineTo(NW, NH);
-        nx.closePath();
-        nx.fillStyle = snowColCss;
-        nx.globalAlpha = (light ? .16 : .13) * layerK * fade * Math.min(1, level * 1.6);
-        nx.fill();
-      }
-      // Мягкий блик по гребню и редкие искры на сугробе.
-      if (level > .15) {
-        nx.beginPath();
-        const base = 7 + level * (26 + Math.min(18, NH * .028));
-        for (let x = 0; x <= NW + 12; x += 12) {
-          const y = snowDriftTop(x, base, 2) + 1.2;
-          if (x === 0) nx.moveTo(x, y); else nx.lineTo(x, y);
-        }
-        nx.strokeStyle = snowColCss;
-        nx.lineWidth = 1;
-        nx.globalAlpha = (light ? .18 : .2) * fade;
-        nx.stroke();
-        for (let i = 0; i < 9; i++) {
-          const hx = hash01(i * 13 + 5) * NW;
-          const hy = snowDriftTop(hx, base, 2) - 1 - hash01(i * 7 + 2) * 4;
-          const tw = reduced ? .5 : .35 + .35 * Math.sin(tsec * (1.1 + hash01(i) * 1.4) + i * 2.1);
-          nx.globalAlpha = Math.max(0, tw) * .5 * fade * Math.min(1, level);
-          nx.fillStyle = light ? "rgb(120,140,155)" : "rgb(255,255,255)";
-          nx.beginPath(); nx.arc(hx, hy, .9 + hash01(i * 3) * .7, 0, 6.2832); nx.fill();
-        }
-      }
-      nx.globalAlpha = 1;
-    }
-    function drawSnowPlow(x, tsec, reduced, fade) {
-      const baseY = NH - 5;
-      const bob = reduced ? 0 : Math.sin(tsec * 13) * .7;
-      const y = baseY + bob;
-      nx.save();
-      nx.globalAlpha = .78 * fade;
-      // Отвал спереди (машина едет слева направо).
-      nx.fillStyle = snowColCss;
-      nx.beginPath();
-      nx.moveTo(x + 28, y);
-      nx.lineTo(x + 37, y - 18);
-      nx.lineTo(x + 26, y - 15);
-      nx.lineTo(x + 21, y);
-      nx.closePath();
-      nx.fill();
-      // Кузов и кабина.
-      nx.beginPath();
-      nx.rect(x - 22, y - 19, 38, 14);
-      nx.rect(x - 15, y - 30, 21, 12);
-      nx.fill();
-      // Стёкла (вырез цветом фона панели).
-      nx.globalAlpha = .55 * fade;
-      nx.fillStyle = snowColCss;
-      nx.fillRect(x - 12, y - 28, 6, 7);
-      nx.fillRect(x - 3, y - 28, 6, 7);
-      // Колёса.
-      nx.globalAlpha = .9 * fade;
-      nx.fillStyle = "rgb(20,20,20)";
-      nx.beginPath(); nx.arc(x - 12, y - 3, 4.2, 0, 6.2832); nx.arc(x + 10, y - 3, 4.2, 0, 6.2832); nx.fill();
-      nx.fillStyle = snowColCss;
-      nx.beginPath(); nx.arc(x - 12, y - 3, 1.5, 0, 6.2832); nx.arc(x + 10, y - 3, 1.5, 0, 6.2832); nx.fill();
-      // Проблесковый маячок.
-      const blink = reduced ? 1 : (.45 + .55 * Math.max(0, Math.sin(tsec * 9)));
-      nx.globalAlpha = .85 * blink * fade;
-      nx.fillStyle = "rgb(255,176,64)";
-      nx.beginPath(); nx.arc(x - 6, y - 32, 1.9, 0, 6.2832); nx.fill();
-      // Фары и лёгкий световой конус.
-      nx.globalAlpha = .9 * fade;
-      nx.fillStyle = "rgb(255,244,214)";
-      nx.beginPath(); nx.arc(x + 18, y - 8, 1.5, 0, 6.2832); nx.fill();
-      nx.globalAlpha = .08 * fade;
-      nx.beginPath();
-      nx.moveTo(x + 18, y - 10);
-      nx.lineTo(x + 74, y - 16);
-      nx.lineTo(x + 74, y + 2);
-      nx.lineTo(x + 18, y - 5);
-      nx.closePath();
-      nx.fillStyle = "rgb(255,244,214)";
-      nx.fill();
-      // Лёгкий снежный шлейф позади.
-      if (!reduced) {
-        nx.globalAlpha = .16 * fade;
-        nx.fillStyle = snowColCss;
-        for (let i = 0; i < 5; i++) {
-          const px = x - 24 - i * 9;
-          const py = y - 3 - i * 2 - Math.sin(tsec * 5 + i) * 2;
-          nx.beginPath(); nx.arc(px, py, 2.4 - i * .3, 0, 6.2832); nx.fill();
-        }
-      }
-      nx.restore();
-    }
-    // Аналитическое положение снежинки от общего времени (wall clock): две вкладки
-    // с одинаковым размером окна рисуют одинаковый снег в один и тот же момент.
-    // В кадре нет новых объектов: только скаляры и переиспользуемые спрайты.
-    function drawSnow(dt, tsec, fade) {
-      nx.clearRect(0, 0, NW, NH);
-      if (!snowEnabled || fade <= .001 || snowCount <= 0) return;
-      const reduced = reducedNow;
-      const t = reduced ? 0 : tsec;
-      const mx = snowPtr.active && !reduced ? snowPtr.x : -9999;
-      const my = snowPtr.active && !reduced ? snowPtr.y : -9999;
-      const R = 126;
-      const driftTarget = state.snowDrifts !== false && snowEnabled ? 1 : 0;
-      const fadeStep = Math.min(1, (dt > 0 ? dt : .016) * 2.6);
-      snowDriftFade += (driftTarget - snowDriftFade) * fadeStep;
-      if (Math.abs(driftTarget - snowDriftFade) < .003) snowDriftFade = driftTarget;
-      updateSnowDrift(tsec, reduced, state.snowPlow === true);
-      const driftLevel = snowDriftLevel * snowDriftFade;
-      drawSnowDrifts(driftLevel, tsec, reduced, fade);
-      const spanY = NH + 28, spanX = NW + 28;
-      const driftFloor = NH - (driftLevel * 18);
-      for (let i = 0; i < snowCount; i++) {
-        const f = snow[i];
-        const sprite = f.star ? (f.ac ? snowStarSpriteB : snowStarSpriteA) : (f.ac ? snowSpriteB : snowSpriteA);
-        if (!sprite) continue;
-        let x = f.x + Math.sin(t * f.freq + f.ph) * (f.amp / Math.max(.3, f.freq));
-        let y = f.y + t * f.vy;
-        x = ((x % spanX) + spanX) % spanX - 14;
-        y = ((y % spanY) + spanY) % spanY - 14;
-        if (mx > -9000) {
-          const dx = x - mx, dy = y - my;
-          const d = Math.hypot(dx, dy);
-          if (d > .4 && d < R) {
-            const force = 1 - d / R;
-            x += dx / d * force * 24 * f.z;
-            y += dy / d * force * 24 * f.z;
-          }
-        }
-        if (x < -20 || x > NW + 20 || y < -20 || y > NH + 20) continue;
-        const sz = f.star ? (f.r * 2.4 * (48 / 19) + 1.5) : (f.r * 2.78);
-        if (y > driftFloor && driftLevel > .05) {
-          nx.globalAlpha = f.a * fade * .35;
-          const half = sz * .275;
-          nx.drawImage(sprite, x - half, driftFloor + 1.5 - half, sz * .55, sz * .55);
-          continue;
-        }
-        let a = f.a * fade * (f.z < .4 ? .8 : 1);
-        if (mx > -9000) {
-          const hd = Math.hypot(x - mx, y - my);
-          if (hd < R) a = Math.min(.9, a + (1 - hd / R) * .16);
-        }
-        nx.globalAlpha = a;
-        nx.drawImage(sprite, x - sz * .5, y - sz * .5, sz, sz);
-      }
-      if (snowPlowX !== SNOW_NO_PLOW && snowDriftFade > .02) drawSnowPlow(snowPlowX, tsec, reduced, snowDriftFade);
-      nx.globalAlpha = 1;
-    }
-
-    // Статичный кадр для режима «уменьшить движение» и включённого энергосбережения.
-    function drawStaticSnow() {
-      if (snowDisposed) return;
-      if (!snowPaintOn()) { clearSnowCanvas(); return; }
-      snowFade = 1;
-      snowDriftFade = state.snowDrifts !== false ? 1 : 0;
-      drawSnow(0, 0, 1);
-    }
-
-    // ── отдельный цикл снега: до 30 fps, полная остановка без лишних кадров ──
-    function snowAllowed() {
-      return !snowDisposed && snowPaintOn() && !paused && !reducedNow && !document.hidden;
-    }
-    function snowStop() {
-      if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
-      snowNextTS = 0;
-      snowLastPaintTS = 0;
-    }
-    function snowTick(ts) {
-      snowRaf = 0;
-      if (!snowAllowed()) { snowNextTS = 0; snowLastPaintTS = 0; return; }
-      if (!snowNextTS) snowNextTS = ts;
-      if (ts >= snowNextTS - 1) {
-        const dt = snowLastPaintTS ? Math.min(.1, Math.max(.001, (ts - snowLastPaintTS) / 1000)) : .001;
-        snowLastPaintTS = ts;
-        snowFade = Math.min(1, snowFade + dt * .9);
-        drawSnow(dt, (performance.timeOrigin + ts) / 1000, snowFade);
-        snowDrawCount++;
-        snowNextTS += SNOW_INTERVAL;
-        if (snowNextTS <= ts) snowNextTS = ts + SNOW_INTERVAL;
-      }
-      snowRaf = requestAnimationFrame(snowTick);
-    }
-    function syncSnow() {
-      if (snowDisposed) return;
-      if (!snowPaintOn()) { snowStop(); clearSnowCanvas(); return; }
-      if (reducedNow) { snowStop(); drawStaticSnow(); return; }
-      if (!snowAllowed()) { snowStop(); return; }
-      if (!snowRaf) {
-        snowNextTS = 0;
-        snowLastPaintTS = 0;
-        snowRaf = requestAnimationFrame(snowTick);
-      }
-    }
-    function onSnowVisibility() {
-      syncSnow();
-    }
-    function onSnowResize() {
-      if (snowDisposed || snowResizeRaf) return;
-      snowResizeRaf = requestAnimationFrame(function () {
-        snowResizeRaf = 0;
-        if (snowDisposed) return;
-        snowResize();
-        syncSnow();
-      });
-    }
-    function disposeSnow() {
-      if (snowDisposed) return;
-      snowDisposed = true;
-      if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = 0; }
-      if (snowResizeRaf) { cancelAnimationFrame(snowResizeRaf); snowResizeRaf = 0; }
-      snowNextTS = 0;
-      snowLastPaintTS = 0;
-      document.removeEventListener("visibilitychange", onSnowVisibility);
-      window.removeEventListener("resize", onSnowResize);
-      window.removeEventListener("pagehide", disposeSnow);
-      window.removeEventListener("unload", disposeSnow);
-      snowPtr.active = false;
-      try { nx.clearRect(0, 0, NW, NH); } catch (e) {}
-      try {
-        if (nc && nc.parentNode) nc.parentNode.removeChild(nc);
-        if (nc) { nc.width = 0; nc.height = 0; }
-      } catch (e) {}
-    }
-    document.addEventListener("visibilitychange", onSnowVisibility);
-    window.addEventListener("resize", onSnowResize, { passive: true });
-    window.addEventListener("pagehide", disposeSnow);
-    window.addEventListener("unload", disposeSnow);
-
-    window.__astraSetSnow = function (on) {
-      const next = on !== false;
-      const turned = next !== snowEnabled;
-      snowEnabled = next;
-      if (snowDisposed) return;
-      if (snowIntensityApplied !== state.snowIntensity) {
-        snowIntensityApplied = state.snowIntensity;
-        snowResize();
-        staticDirty = true;
-      }
-      if (turned) {
-        snowFade = 0;
-        snowDriftFade = 0;
-        if (!next) clearSnowCanvas();
-        staticDirty = true;
-      }
-      syncSnow();
-    };
-    // Диагностика снега для QA: состояние цикла, число частиц, счётчик отрисовок.
-    window.__astraSnowDiag = function () {
-      return {
-        enabled: snowPaintOn(), running: snowRaf !== 0, paused: paused, reduced: reducedNow,
-        mqMatches: !!(mq && mq.matches), mqHits: mqHits,
-        hidden: !!document.hidden, disposed: snowDisposed, count: snowCount, max: SNOW_MAX,
-        fpsCap: 30, draws: snowDrawCount, fade: +snowFade.toFixed(3),
-        width: NW, height: NH, dpr: ND, canvasW: nc ? nc.width : 0, canvasH: nc ? nc.height : 0,
-        canvasInDom: !!(nc && nc.parentNode), canvasId: nc ? nc.id : "",
-        sprites: !!(snowSpriteA && snowSpriteB && snowStarSpriteA && snowStarSpriteB)
-      };
-    };
 
     window.__astraSetEye = function (on) {
       const next = on !== false;
@@ -5023,8 +4561,7 @@
 
     // ── общий планировщик (звёзды и глаз) ──
     // Один rAF-цикл; каждый слой рисуется со своей частотой, а не всё 60 раз в секунду:
-    // звёзды ≈30 fps; снег живёт в отдельном цикле до 30 fps и полностью
-    // останавливается, когда выключен, вкладка скрыта или окно свёрнуто. Глаз при
+    // звёзды ≈30 fps; глаз при
     // слежении идёт с выбранной частотой (60 fps по умолчанию — каждый кадр на
     // 60-Гц экране; 45 или 30 fps — по выбору), на доводке/моргании/саккаде — 24 fps,
     // в спокойном режиме — 4–12 fps (медленное «дыхание» зрачка).
@@ -5104,7 +4641,6 @@
       try {
         ptr.sx = 0; ptr.sy = 0;
         drawStars(0, 1);
-        drawStaticSnow();
         if (eyeEnabled) drawEye(wallNowMs(), 0); else clearEyeCanvas();
       } catch (err) { }
       staticDirty = false;
@@ -5119,12 +4655,10 @@
       if (r) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
         if (staticDirty) drawStatic();
-        syncSnow();
         return;
       }
       if (!canRun()) {
         if (raf) { cancelAnimationFrame(raf); raf = 0; }
-        syncSnow();
         return;
       }
       if (!raf) {
@@ -5135,7 +4669,6 @@
         if (Math.abs(w - SW) > 0.5 || Math.abs(h - SH) > 0.5) { starResize(); eyeResize(); }
         raf = requestAnimationFrame(loop);
       }
-      syncSnow();
     }
 
     addEventListener("pointermove", function (e) {
@@ -5154,12 +4687,9 @@
       if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
       gazeTX = Math.max(-1, Math.min(1, nx));
       gazeTY = Math.max(-1, Math.min(1, ny));
-      snowPtr.x = mx;
-      snowPtr.y = my;
-      snowPtr.active = true;
       lastPointerAt = wallNowMs();
     }, { passive: true });
-    function resetGaze() { ptr.x = 0; ptr.y = 0; gazeTX = 0; gazeTY = 0; snowPtr.active = false; lastPointerAt = wallNowMs() - 900; }
+    function resetGaze() { ptr.x = 0; ptr.y = 0; gazeTX = 0; gazeTY = 0; lastPointerAt = wallNowMs() - 900; }
     document.addEventListener("pointerleave", resetGaze, { passive: true });
     document.documentElement.addEventListener("mouseleave", resetGaze, { passive: true });
     addEventListener("blur", function () { windowFocused = false; resetGaze(); });
@@ -5267,7 +4797,6 @@
       if (reducedNow) drawStatic();
     };
 
-    snowResize();
     resizeAll();
   })();
 })();

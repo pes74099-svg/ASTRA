@@ -1969,19 +1969,6 @@ public partial class MainWindow : Window
             var v = SettingsStore.NormalizeAppIcon(aic.GetString());
             if (_settings.AppIcon != v) { _settings.AppIcon = v; changed = true; }
         }
-        if (root.TryGetProperty("snow", out var sn0) && (sn0.ValueKind == JsonValueKind.True || sn0.ValueKind == JsonValueKind.False))
-        {
-            var v = sn0.GetBoolean();
-            if (_settings.NewTabSnow != v) { _settings.NewTabSnow = v; changed = true; }
-        }
-        if (ReadToggle("newTabSnow", _settings.NewTabSnow, out var nbSnow)) { _settings.NewTabSnow = nbSnow; changed = true; }
-        if (ReadToggle("snowDrifts", _settings.SnowDrifts, out var nbDrifts)) { _settings.SnowDrifts = nbDrifts; changed = true; }
-        if (ReadToggle("snowPlow", _settings.SnowPlow, out var nbPlow)) { _settings.SnowPlow = nbPlow; changed = true; }
-        if (root.TryGetProperty("snowIntensity", out var si) && si.ValueKind == JsonValueKind.String)
-        {
-            var v = si.GetString();
-            if (v is "light" or "normal" or "heavy" && _settings.SnowIntensity != v) { _settings.SnowIntensity = v; changed = true; }
-        }
         if (root.TryGetProperty("memoryLimitMb", out var ml) && ml.ValueKind == JsonValueKind.Number && ml.TryGetInt32(out var memMb))
         {
             memMb = Math.Clamp(memMb, 0, 131072);
