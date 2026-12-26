@@ -88,6 +88,8 @@ public sealed class AppSettings
     public bool NightMode { get; set; } = false;
     /// <summary>Карточка-превью вкладки при наведении (заголовок, адрес, группа, статусы).</summary>
     public bool TabPreviews { get; set; } = true;
+    /// <summary>Цвет интерфейса под сайт: акцент и панели подстраиваются под meta theme-color.</summary>
+    public bool SiteThemeColor { get; set; } = true;
     /// <summary>Открыта боковая панель «Мой поток» (заметки).</summary>
     public bool NotesOpen { get; set; } = false;
     public List<string> DoNotTranslateSites { get; set; } = new();
@@ -659,7 +661,7 @@ public static class SettingsStore
                 break;
             case "toolbar":
                 s.TabPosition = d.TabPosition; s.VerticalTabs = d.VerticalTabs; s.HiddenToolbarButtons = new();
-                s.TabPreviews = d.TabPreviews; s.BookmarksBarMode = d.BookmarksBarMode;
+                s.TabPreviews = d.TabPreviews; s.SiteThemeColor = d.SiteThemeColor; s.BookmarksBarMode = d.BookmarksBarMode;
                 s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
                 break;
             case "search":
@@ -711,7 +713,7 @@ public static class SettingsStore
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
                 s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;
                 s.BookmarksBarMode = d.BookmarksBarMode; s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
-                s.ForceDarkPages = false; s.NightMode = false; s.TabPreviews = true;
+                s.ForceDarkPages = false; s.NightMode = false; s.TabPreviews = true; s.SiteThemeColor = true;
                 s.HttpsOnly = false; s.PrivacySignals = true; s.CookieBannerHiding = true; s.BlockPings = false; s.BatterySaver = false;
                 s.NetworkLimitKbps = 0; s.ClearOnExit = false; s.ClearOnExitSiteData = true; s.ClearOnExitCache = true; s.ClearOnExitHistory = false;
                 s.ActiveWorkspaceId = ws; s.Extra = extra; s.ZoomLevels = zoom; s.VideoSpeeds = speeds; s.SitePermissions = perms;

@@ -1222,6 +1222,13 @@
             </div>
             <button class="switch" id="tabPreviewsToggle" type="button" role="switch" aria-checked="true" aria-label="Карточка вкладки при наведении"><span></span></button>
           </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Цвет интерфейса под сайт</span>
+              <small>Акцент и панели браузера подстраиваются под цвет сайта (meta theme-color)</small>
+            </div>
+            <button class="switch" id="siteThemeColorToggle" type="button" role="switch" aria-checked="true" aria-label="Цвет интерфейса под сайт"><span></span></button>
+          </div>
           <div class="opt">
             <span class="opt-label" id="bookmarksLabelOpt">Панель закладок</span>
             <div class="seg" id="bookmarksSeg" role="group" aria-labelledby="bookmarksLabelOpt">
@@ -2038,6 +2045,7 @@
     snowErase: true,
     snowDensity: "normal",
     tabPreviews: normalizeSwitch(saved.tabPreviews, true),
+    siteThemeColor: normalizeSwitch(saved.siteThemeColor, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
     autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? (saved.autoSleepMinutes === undefined ? 15 : saved.autoSleepMinutes) : saved.autoSleep),
@@ -2494,7 +2502,7 @@
       engineBtnEl.title = "Выбрать поисковую систему";
     }
     [
-      ["animToggle", state.anim], ["tabPreviewsToggle", state.tabPreviews],
+      ["animToggle", state.anim], ["tabPreviewsToggle", state.tabPreviews], ["siteThemeColorToggle", state.siteThemeColor],
       ["nightModeToggle", state.nightMode], ["forceDarkToggle", state.forceDark],
       ["httpsOnlyToggle", state.httpsOnly], ["privacySignalsToggle", state.privacySignals],
       ["cookieBannerToggle", state.cookieBanner], ["blockPingsToggle", state.blockPings],
@@ -2596,6 +2604,7 @@
           readerFontSize: state.readerFontSize,
           readerWidth: state.readerWidth,
           tabPreviews: state.tabPreviews,
+          siteThemeColor: state.siteThemeColor,
           nightMode: state.nightMode,
           forceDark: state.forceDark,
           autoSleepMinutes: state.autoSleep,
@@ -2653,6 +2662,7 @@
     if (patch.snowErase !== undefined) state.snowErase = normalizeBool(patch.snowErase, true);
     if (patch.snowDensity !== undefined) state.snowDensity = normalizeSnowDensity(patch.snowDensity);
     if (patch.tabPreviews !== undefined) state.tabPreviews = normalizeSwitch(patch.tabPreviews, true);
+    if (patch.siteThemeColor !== undefined) state.siteThemeColor = normalizeSwitch(patch.siteThemeColor, true);
     if (patch.nightMode !== undefined) state.nightMode = normalizeSwitch(patch.nightMode, false);
     if (patch.forceDark !== undefined) state.forceDark = normalizeSwitch(patch.forceDark, false);
     if (patch.autoSleepMinutes !== undefined) state.autoSleep = normalizeAutoSleep(patch.autoSleepMinutes);
@@ -2731,7 +2741,7 @@
 
   const RESET_DEFAULTS = {
     theme: "dark", accent: "#c7a76b", appIcon: "classic", anim: true, density: "normal", nightMode: false, forceDark: false,
-    tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true,
+    tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true, siteThemeColor: true,
     bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
     newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
     newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeFps: 60,
@@ -2743,7 +2753,7 @@
   };
   const RESET_SCOPES = {
     appearance: ["theme", "accent", "appIcon", "density", "nightMode", "forceDark"],
-    toolbar: ["tabPosition", "verticalTabs", "hiddenToolbarButtons", "tabPreviews", "bookmarksBarMode", "autoSleepMinutes", "memoryLimitMb"],
+    toolbar: ["tabPosition", "verticalTabs", "hiddenToolbarButtons", "tabPreviews", "siteThemeColor", "bookmarksBarMode", "autoSleepMinutes", "memoryLimitMb"],
     search: ["engine", "customSearchEngines"],
     privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
     cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
@@ -3551,6 +3561,7 @@
     ["snowDriftBottomToggle", function () { setSettings({ snowDriftBottom: !state.snowDriftBottom }); }],
     ["snowEraseToggle", function () { setSettings({ snowErase: !state.snowErase }); }],
     ["tabPreviewsToggle", function () { setSettings({ tabPreviews: !state.tabPreviews }); }],
+    ["siteThemeColorToggle", function () { setSettings({ siteThemeColor: !state.siteThemeColor }); }],
     ["nightModeToggle", function () { setSettings({ nightMode: !state.nightMode }); }],
     ["forceDarkToggle", function () { setSettings({ forceDark: !state.forceDark }); }],
     ["httpsOnlyToggle", function () { setSettings({ httpsOnly: !state.httpsOnly }); }],
@@ -4024,11 +4035,11 @@
     let driftDrawCount = 0;
 
     function driftRadius(d) {
-      if (d.kind === "bottom") return Math.min((d.x1 - d.x0) * 0.02, 12);
-      return Math.min(Math.max(4, d.h * 0.5), 11);
+      if (d.kind === "bottom") return Math.min((d.x1 - d.x0) * 0.01, 6);
+      return Math.min(Math.max(2.5, d.h * 0.24), 5);
     }
     function driftHang(d) {
-      return d.kind === "bottom" ? 2 : Math.min(6, Math.max(2, d.h * 0.28));
+      return d.kind === "bottom" ? 1.2 : Math.min(2.5, Math.max(1, d.h * 0.1));
     }
     function driftWave(d, p) {
       p = Math.max(0, Math.min(1, p));
@@ -4049,7 +4060,7 @@
       if (x >= bx0 && x <= bx1) {
         const p = (x - bx0) / Math.max(0.001, bx1 - bx0);
         top = d.yBase - d.h * driftWave(d, p);
-        const lipLen = Math.max(1, Math.min(r * 1.7, (bx1 - bx0) * 0.25));
+        const lipLen = Math.max(1, Math.min(r * 0.9, (bx1 - bx0) * 0.25));
         const edgeDist = Math.min(x - bx0, bx1 - x);
         const u = Math.max(0, Math.min(1, 1 - edgeDist / lipLen));
         bottom = d.yBase + hang * u * u * (3 - 2 * u);
@@ -4276,9 +4287,18 @@
       driftDraw();
       driftScheduleWake();
     }
+    function driftCornerInset(el, r) {
+      if (!el) return 0;
+      var rad = 0;
+      try {
+        var raw = getComputedStyle(el).borderTopLeftRadius || "";
+        rad = parseFloat(raw) || 0;
+        if (raw.indexOf("%") >= 0) rad = r.height * rad / 100;
+      } catch (_) {}
+      return Math.max(0, Math.min(rad, r.width * 0.2, r.height * 0.6));
+    }
     function driftAdd(next, kind, el, r, idx) {
       const isSearch = kind === "search";
-      const overhang = isSearch ? Math.max(4, Math.min(10, r.width * 0.015)) : 2;
       let capH = isSearch ? 20 : Math.max(8, Math.min(12, r.height * 0.2));
       const avail = r.top;
       if (avail < 4) return;
@@ -4287,10 +4307,14 @@
       const lip = Math.min(2.5, Math.max(1.2, r.height * 0.04));
       const seed = isSearch ? 1337 : 4242 + idx * 977;
       const key = isSearch ? "search" : ("tile-" + idx);
+      // Сугроб лежит только на ровной верхней кромке: не выходит за элемент и не висит в воздухе над скруглёнными углами.
+      const inset = driftCornerInset(el, r);
+      const x0 = r.left + inset, x1 = r.right - inset;
+      if (x1 - x0 < 24) return;
       next.push({
         key: key, kind: isSearch ? "search" : "tile", el: el,
-        x0: r.left - overhang, x1: r.right + overhang, yBase: r.top + lip,
-        w: r.width + overhang * 2, h: capH, seed: seed, stamps: null
+        x0: x0, x1: x1, yBase: r.top + lip,
+        w: x1 - x0, h: capH, seed: seed, stamps: null
       });
     }
     function driftLayout() {

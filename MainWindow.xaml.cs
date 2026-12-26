@@ -53,6 +53,8 @@ public partial class MainWindow : Window
         public string DetectedLang { get; set; } = "";
         public string TranslateLang { get; set; } = "";
         public bool TranslateBusy { get; set; }
+        /// <summary>Цвет интерфейса под сайт: theme-color текущего документа (#rrggbb) или null.</summary>
+        public string? SiteThemeColor { get; set; }
         /// <summary>Отмена фонового перевода при смене языка, показе оригинала или переходе.</summary>
         public CancellationTokenSource? TranslateCts { get; set; }
         public bool ReaderAvailable { get; set; }
@@ -584,6 +586,14 @@ public partial class MainWindow : Window
             accentInk = accent;
         }
 
+        if (_settings.SiteThemeColor && _siteThemeHex != null && HexColorRegex.IsMatch(_siteThemeHex))
+        {
+            var tint = Hex(_siteThemeHex);
+            accent = tint;
+            accentInk = light ? Mix(tint, Hex("#1c1710"), 0.50) : tint;
+            TintChromeForSite(tint, light, amoled, ref bg, ref border, ref tabActive, ref hover, ref press, ref surface, ref surface2, ref panel, ref addressBg);
+        }
+
         SetBrush("ChromeBg", bg); SetBrush("ChromeBorder", border); SetBrush("TabActiveBrush", tabActive);
         SetBrush("HoverBrush", hover); SetBrush("PressBrush", press); SetBrush("SurfaceBrush", surface);
         SetBrush("Surface2Brush", surface2); SetBrush("PanelBg", panel); SetBrush("ContentBg", content);
@@ -783,6 +793,7 @@ public partial class MainWindow : Window
         core.FrameCreated += (_, e) => SafeWebViewEvent(tab, "FrameCreated", () => AttachTabFrame(tab, e.Frame));
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.InitScript);
         await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.RegionScript);
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(BrowserScripts.ThemeColorScript);
         await ApplyTabInjectionsAsync(tab);
         await ConfigureFeatureCoreAsync(tab, core);
         await InitCorePrivacyAsync(tab);
@@ -906,6 +917,7 @@ public partial class MainWindow : Window
         UpdateLockUi();
         OnActiveTabChangedGx(prev, tab);
         OnActiveTabChangedFeatures(prev, tab);
+        SyncActiveSiteTint();
         if (tab.IsInternal) _ = PushInternalStateAsync(tab);
         if (tab.IsNewTab) _ = ApplyNewTabStateAsync(tab);
         try { tab.TabVisual.BringIntoView(); } catch { }
@@ -1448,6 +1460,11 @@ public partial class MainWindow : Window
         tab.ReaderActive = false;
         tab.BlockedCount = 0;
         ResetReadAloudOnTabEvent(tab);
+        if (tab.SiteThemeColor != null)
+        {
+            tab.SiteThemeColor = null;
+            if (ReferenceEquals(tab, _activeTab)) SyncActiveSiteTint();
+        }
         if (ReferenceEquals(tab, _siteInfoTab)) HideSiteInfoPopup();
         if (ReferenceEquals(tab, _qrTab)) HideQrPopup();
         if (tab.IsNewTab)
@@ -1519,6 +1536,7 @@ public partial class MainWindow : Window
         }
         catch { }
         ApplyTabMute(tab);
+        if (ReferenceEquals(tab, _activeTab)) SyncActiveSiteTint();
 
         if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
             App.Log($"NAV COMPLETE FAIL tab={tab.Id} status={e.WebErrorStatus}");
@@ -1794,6 +1812,10 @@ public partial class MainWindow : Window
                         HandleShortcut(actEl.GetString() ?? "");
                     break;
 
+                case "themeColor":
+                    HandleSiteThemeColorMessage(tab, root, e.Source);
+                    break;
+
                 case "internalReady":
                     if (!trustedInternal || !tab.IsInternal) break;
                     _ = PushInternalStateAsync(tab);
@@ -1857,6 +1879,7 @@ public partial class MainWindow : Window
         var oldForceDark = _settings.ForceDarkPages;
         var oldBookmarksMode = _settings.BookmarksBarMode;
         var oldTabPreviews = _settings.TabPreviews;
+        var oldSiteThemeColor = _settings.SiteThemeColor;
         var oldCookieBanner = _settings.CookieBannerHiding;
         var oldBlockPings = _settings.BlockPings;
         var oldNetLimit = _settings.NetworkLimitKbps;
@@ -2081,6 +2104,11 @@ public partial class MainWindow : Window
             var v = tp.GetBoolean();
             if (_settings.TabPreviews != v) { _settings.TabPreviews = v; changed = true; }
         }
+        if (root.TryGetProperty("siteThemeColor", out var stc) && (stc.ValueKind == JsonValueKind.True || stc.ValueKind == JsonValueKind.False))
+        {
+            var v = stc.GetBoolean();
+            if (_settings.SiteThemeColor != v) { _settings.SiteThemeColor = v; changed = true; }
+        }
         if (root.TryGetProperty("httpsOnly", out var ho) && (ho.ValueKind == JsonValueKind.True || ho.ValueKind == JsonValueKind.False))
         {
             var v = ho.GetBoolean();
@@ -2158,6 +2186,7 @@ public partial class MainWindow : Window
                 _ = ApplyNightModeAfterNavigationAsync(tab);
         }
         ApplyPrivacySideEffects(oldCookieBanner, oldBlockPings, oldNetLimit, oldBatterySaver);
+        if (_settings.SiteThemeColor != oldSiteThemeColor) SyncActiveSiteTint();
         ApplyChromeTheme();
         if (_settings.Engine != oldEngine || JsonSerializer.Serialize(_settings.CustomSearchEngines) != oldCustomEngines)
             App.Log("SEARCH ENGINE set=" + _settings.Engine + " custom=" + _settings.CustomSearchEngines.Count);

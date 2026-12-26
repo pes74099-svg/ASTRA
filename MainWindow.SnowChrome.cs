@@ -97,9 +97,9 @@ public partial class MainWindow
         return x / 4294967296.0;
     }
 
-    private static double SnowChromeRadius(SnowChromeDrift d) => Math.Min(Math.Max(4, d.H * 0.5), 11);
+    private static double SnowChromeRadius(SnowChromeDrift d) => Math.Min(Math.Max(2.5, d.H * 0.24), 5);
 
-    private static double SnowChromeHang(SnowChromeDrift d) => Math.Min(6, Math.Max(2, d.H * 0.28));
+    private static double SnowChromeHang(SnowChromeDrift d) => Math.Min(2.5, Math.Max(1, d.H * 0.1));
 
     private static double SnowChromeWave(SnowChromeDrift d, double p)
     {
@@ -126,7 +126,7 @@ public partial class MainWindow
         {
             var p = (x - bx0) / Math.Max(0.001, bx1 - bx0);
             top = d.YBase - d.H * SnowChromeWave(d, p);
-            var lipLen = Math.Max(1, Math.Min(r * 1.7, (bx1 - bx0) * 0.25));
+            var lipLen = Math.Max(1, Math.Min(r * 0.9, (bx1 - bx0) * 0.25));
             var edgeDist = Math.Min(x - bx0, bx1 - x);
             var u = Math.Clamp(1 - edgeDist / lipLen, 0, 1);
             bottom = d.YBase + hang * u * u * (3 - 2 * u);
@@ -170,9 +170,11 @@ public partial class MainWindow
             try
             {
                 var origin = AddressBorder.TransformToAncestor(RootGrid).Transform(new Point(0, 0));
-                var overhang = Math.Max(4, Math.Min(10, AddressBorder.ActualWidth * 0.015));
-                aX0 = origin.X - overhang;
-                aX1 = origin.X + AddressBorder.ActualWidth + overhang;
+                // Сугроб лежит только на ровной верхней кромке (у AddressBorder CornerRadius=9),
+                // не выходит за адресную строку и не свисает в воздух над скруглёнными углами.
+                var cornerInset = Math.Min(9.0, Math.Min(AddressBorder.ActualWidth * 0.2, AddressBorder.ActualHeight * 0.6));
+                aX0 = origin.X + cornerInset;
+                aX1 = origin.X + AddressBorder.ActualWidth - cornerInset;
                 aYBase = origin.Y + Math.Min(2.5, Math.Max(1.2, AddressBorder.ActualHeight * 0.04));
                 var avail = 20.0;
                 if (VisualTreeHelper.GetParent(AddressBorder) is FrameworkElement parent)

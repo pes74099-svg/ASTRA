@@ -102,6 +102,7 @@ public partial class MainWindow
         memoryLimitMb = _settings.MemoryLimitMb,
         bookmarksBarMode = _settings.BookmarksBarMode,
         tabPreviews = _settings.TabPreviews,
+        siteThemeColor = _settings.SiteThemeColor,
         newTabClock = _settings.NewTabClock,
         newTabDate = _settings.NewTabDate,
         newTabSearch = _settings.NewTabSearch,
@@ -161,6 +162,7 @@ public partial class MainWindow
         SettingsStore.Sanitize(_settings);
         SettingsStore.Save(_settings);
 
+        SyncActiveSiteTint();
         ApplyChromeTheme();
         ApplyDensity();
         if (oldAppIcon != _settings.AppIcon) ApplyAppIcon();

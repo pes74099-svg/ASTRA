@@ -2240,4 +2240,78 @@ public static class BrowserScripts
   };
 })();
 """;
+
+    /// <summary>
+    /// Цвет интерфейса под сайт: читает meta[name="theme-color"] (с учётом media),
+    /// следит за изменениями в head без опроса и отправляет цвет в хост только при смене.
+    /// </summary>
+    public const string ThemeColorScript = """
+(function () {
+  "use strict";
+  try {
+    if (window.top !== window) return;
+    var last = "";
+    function normalize(raw) {
+      raw = String(raw || "").trim().toLowerCase();
+      var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(raw);
+      if (m) {
+        var h = m[1];
+        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+        return "#" + h;
+      }
+      var r = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/.exec(raw);
+      if (r) {
+        var rr = Math.min(255, +r[1]), gg = Math.min(255, +r[2]), bb = Math.min(255, +r[3]);
+        return "#" + ((1 << 24) + (rr << 16) + (gg << 8) + bb).toString(16).slice(1);
+      }
+      return "";
+    }
+    function read() {
+      var metas = document.querySelectorAll ? document.querySelectorAll('meta[name="theme-color" i]') : [];
+      var pick = "";
+      for (var i = 0; i < metas.length; i++) {
+        var el = metas[i];
+        var media = (el.getAttribute("media") || "").trim();
+        if (media) {
+          var ok = false;
+          try { ok = window.matchMedia(media).matches; } catch (_) { ok = false; }
+          if (!ok) continue;
+        }
+        var c = normalize(el.getAttribute("content") || el.content || "");
+        if (c) { pick = c; if (media) break; }
+      }
+      return pick;
+    }
+    function send() {
+      var c = read();
+      if (c === last) return;
+      last = c;
+      try { window.chrome.webview.postMessage({ type: "themeColor", color: c }); } catch (_) {}
+    }
+    var started = false;
+    function start() {
+      if (started) return;
+      started = true;
+      send();
+      try {
+        if (window.MutationObserver && document.head) {
+          var mo = new MutationObserver(function () { send(); });
+          mo.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ["content", "media", "name"] });
+        }
+      } catch (_) {}
+      try {
+        if (window.matchMedia) {
+          var mq = window.matchMedia("(prefers-color-scheme: dark)");
+          if (mq && mq.addEventListener) mq.addEventListener("change", send);
+          else if (mq && mq.addListener) mq.addListener(send);
+        }
+      } catch (_) {}
+      try { window.addEventListener("pageshow", send); } catch (_) {}
+    }
+    if (document.readyState === "loading") {
+      try { document.addEventListener("DOMContentLoaded", start, { once: true }); } catch (_) {}
+    } else start();
+  } catch (_) {}
+})();
+""";
 }
