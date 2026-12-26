@@ -90,6 +90,8 @@ public sealed class AppSettings
     public bool TabPreviews { get; set; } = true;
     /// <summary>Цвет интерфейса под сайт: акцент и панели подстраиваются под meta theme-color.</summary>
     public bool SiteThemeColor { get; set; } = true;
+    /// <summary>Дерево вкладок в боковой ленте: ссылки открываются дочерними, ветки сворачиваются и закрываются.</summary>
+    public bool TabTree { get; set; } = true;
     /// <summary>Открыта боковая панель «Мой поток» (заметки).</summary>
     public bool NotesOpen { get; set; } = false;
     public List<string> DoNotTranslateSites { get; set; } = new();
@@ -145,6 +147,12 @@ public sealed class SessionState
     public List<TabGroupState>? Groups { get; set; }
     /// <summary>Параллельно Urls: id группы вкладки или пустая строка. Старые файлы могут не содержать поле.</summary>
     public List<string>? TabGroupIds { get; set; }
+    /// <summary>Параллельно Urls: индекс родительской вкладки в дереве (-1 — корень).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int>? TabParents { get; set; }
+    /// <summary>Параллельно Urls: ветка вкладки свёрнута в дереве.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<bool>? TabCollapsed { get; set; }
 }
 
 /// <summary>Группа вкладок («остров»).</summary>
@@ -194,6 +202,10 @@ public sealed class WorkspaceEntry
     public int PinnedCount { get; set; }
     public List<TabGroupState>? Groups { get; set; }
     public List<string>? TabGroupIds { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int>? TabParents { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<bool>? TabCollapsed { get; set; }
     public long CreatedAt { get; set; }
 }
 
@@ -661,7 +673,7 @@ public static class SettingsStore
                 break;
             case "toolbar":
                 s.TabPosition = d.TabPosition; s.VerticalTabs = d.VerticalTabs; s.HiddenToolbarButtons = new();
-                s.TabPreviews = d.TabPreviews; s.SiteThemeColor = d.SiteThemeColor; s.BookmarksBarMode = d.BookmarksBarMode;
+                s.TabPreviews = d.TabPreviews; s.SiteThemeColor = d.SiteThemeColor; s.TabTree = d.TabTree; s.BookmarksBarMode = d.BookmarksBarMode;
                 s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
                 break;
             case "search":
@@ -713,7 +725,7 @@ public static class SettingsStore
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
                 s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;
                 s.BookmarksBarMode = d.BookmarksBarMode; s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
-                s.ForceDarkPages = false; s.NightMode = false; s.TabPreviews = true; s.SiteThemeColor = true;
+                s.ForceDarkPages = false; s.NightMode = false; s.TabPreviews = true; s.SiteThemeColor = true; s.TabTree = true;
                 s.HttpsOnly = false; s.PrivacySignals = true; s.CookieBannerHiding = true; s.BlockPings = false; s.BatterySaver = false;
                 s.NetworkLimitKbps = 0; s.ClearOnExit = false; s.ClearOnExitSiteData = true; s.ClearOnExitCache = true; s.ClearOnExitHistory = false;
                 s.ActiveWorkspaceId = ws; s.Extra = extra; s.ZoomLevels = zoom; s.VideoSpeeds = speeds; s.SitePermissions = perms;

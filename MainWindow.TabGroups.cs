@@ -378,11 +378,13 @@ public partial class MainWindow
 
         var target = ActiveTabStrip;
         var vertical = _settings.VerticalTabs;
+        var tree = vertical && _settings.TabTree;
         var builtGroups = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var t in _tabs)
         {
             if (t.IsClosed || t.TabVisual == null) continue;
+            if (tree && TreeHiddenByCollapsedAncestor(t)) continue;
             (t.TabVisual.Parent as Panel)?.Children.Remove(t.TabVisual);
 
             var group = GroupOfTab(t);

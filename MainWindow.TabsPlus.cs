@@ -381,6 +381,13 @@ public partial class MainWindow
 
         AppendTabGroupMenuItems(tab);
 
+        if (_settings.TabTree && TreeHasChildren(tab))
+        {
+            var descendants = TreeDescendants(tab);
+            AddTabContextItem(tab.TreeCollapsed ? "▸" : "▾", tab.TreeCollapsed ? "Развернуть ветку" : "Свернуть ветку", TabsWordRu(descendants.Count), () => ToggleTabTreeCollapsed(tab));
+            AddTabContextItem("×", "Закрыть ветку", TabsWordRu(descendants.Count), () => CloseTab(tab));
+        }
+
         // Новые функции: чёрная дыра и капсула времени (для обычных веб-вкладок).
         if (_featuresReady && !tab.IsPrivate && IsWebUrl(tab.Url))
         {

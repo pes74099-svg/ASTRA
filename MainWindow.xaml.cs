@@ -55,6 +55,10 @@ public partial class MainWindow : Window
         public bool TranslateBusy { get; set; }
         /// <summary>Цвет интерфейса под сайт: theme-color текущего документа (#rrggbb) или null.</summary>
         public string? SiteThemeColor { get; set; }
+        /// <summary>Родительская вкладка в дереве (для ссылок, открытых из другой вкладки).</summary>
+        public Guid? ParentTabId { get; set; }
+        /// <summary>Ветка вкладки свёрнута в боковом дереве.</summary>
+        public bool TreeCollapsed { get; set; }
         /// <summary>Отмена фонового перевода при смене языка, показе оригинала или переходе.</summary>
         public CancellationTokenSource? TranslateCts { get; set; }
         public bool ReaderAvailable { get; set; }
@@ -76,6 +80,9 @@ public partial class MainWindow : Window
         public ColumnDefinition FaviconColumn { get; set; } = null!;
         public ColumnDefinition TitleColumn { get; set; } = null!;
         public ColumnDefinition ActionsColumn { get; set; } = null!;
+        public ColumnDefinition TreeColumn { get; set; } = null!;
+        public Button TreeToggle { get; set; } = null!;
+        public Shapes.Path TreeChevron { get; set; } = null!;
         public StackPanel ActionsPanel { get; set; } = null!;
         public string VaultSecret { get; set; } = "";
         public string? VaultScriptId { get; set; }
@@ -688,7 +695,7 @@ public partial class MainWindow : Window
             SetActiveTab(_tabs[0], true);
     }
 
-    private async Task<BrowserTab?> CreateTabAsync(string url, bool activate, bool isPrivate = false, string? groupId = null, bool ephemeral = false)
+    private async Task<BrowserTab?> CreateTabAsync(string url, bool activate, bool isPrivate = false, string? groupId = null, bool ephemeral = false, BrowserTab? opener = null)
     {
         if (_isClosing || _env == null) return null;
 
@@ -709,6 +716,7 @@ public partial class MainWindow : Window
         if (ephemeral) _ephemeralFeatureTabs.Add(tab.Id);
         BuildTabVisual(tab);
         _tabs.Add(tab);
+        if (opener != null) AttachTabToTree(tab, opener);
         if (!string.IsNullOrEmpty(groupId) && !isPrivate)
         {
             var group = FindTabGroup(groupId);
@@ -836,6 +844,7 @@ public partial class MainWindow : Window
     {
         if (tab.IsClosed) return;
         EnsureTabGroupExpanded(tab);
+        EnsureTabTreeVisible(tab);
         if (!tab.CoreReady && tab.InitTask == null) _ = EnsureTabInitializedAsync(tab);
         if (ReferenceEquals(_activeTab, tab))
         {
@@ -1254,9 +1263,16 @@ public partial class MainWindow : Window
         try { _activeTab.View.Focus(); } catch { }
     }
 
-    private void CloseTab(BrowserTab tab)
+    private void CloseTab(BrowserTab tab, bool closeTreeBranch = true)
     {
         if (tab.IsClosed) return;
+        if (closeTreeBranch && _settings.TabTree)
+        {
+            // Закрытие ветки: вместе с родительской вкладкой закрываются все её дочерние.
+            var descendants = TreeDescendants(tab);
+            foreach (var d in descendants)
+                if (!d.IsClosed) CloseTab(d, closeTreeBranch: false);
+        }
         CancelTabPreview(tab);
         ResetReadAloudOnTabEvent(tab);
         if (ReferenceEquals(tab, _siteInfoTab)) HideSiteInfoPopup();
@@ -1283,6 +1299,8 @@ public partial class MainWindow : Window
         var wasActive = ReferenceEquals(tab, _activeTab);
         if (wasActive) _activeTab = null;
         if (index >= 0) _tabs.RemoveAt(index);
+        foreach (var orphan in _tabs)
+            if (orphan.ParentTabId == tab.Id) orphan.ParentTabId = null;
 
         DetachTabVisual(tab);
         OnTabClosedForGroups(tab);
@@ -1897,6 +1915,7 @@ public partial class MainWindow : Window
         var oldBookmarksMode = _settings.BookmarksBarMode;
         var oldTabPreviews = _settings.TabPreviews;
         var oldSiteThemeColor = _settings.SiteThemeColor;
+        var oldTabTree = _settings.TabTree;
         var oldCookieBanner = _settings.CookieBannerHiding;
         var oldBlockPings = _settings.BlockPings;
         var oldNetLimit = _settings.NetworkLimitKbps;
@@ -2126,6 +2145,11 @@ public partial class MainWindow : Window
             var v = stc.GetBoolean();
             if (_settings.SiteThemeColor != v) { _settings.SiteThemeColor = v; changed = true; }
         }
+        if (root.TryGetProperty("tabTree", out var tt) && (tt.ValueKind == JsonValueKind.True || tt.ValueKind == JsonValueKind.False))
+        {
+            var v = tt.GetBoolean();
+            if (_settings.TabTree != v) { _settings.TabTree = v; changed = true; }
+        }
         if (root.TryGetProperty("httpsOnly", out var ho) && (ho.ValueKind == JsonValueKind.True || ho.ValueKind == JsonValueKind.False))
         {
             var v = ho.GetBoolean();
@@ -2204,6 +2228,7 @@ public partial class MainWindow : Window
         }
         ApplyPrivacySideEffects(oldCookieBanner, oldBlockPings, oldNetLimit, oldBatterySaver);
         if (_settings.SiteThemeColor != oldSiteThemeColor) SyncActiveSiteTint();
+        if (_settings.TabTree != oldTabTree && _settings.VerticalTabs) RefreshTabStripOrder();
         ApplyChromeTheme();
         if (_settings.Engine != oldEngine || JsonSerializer.Serialize(_settings.CustomSearchEngines) != oldCustomEngines)
             App.Log("SEARCH ENGINE set=" + _settings.Engine + " custom=" + _settings.CustomSearchEngines.Count);
@@ -3585,12 +3610,47 @@ public partial class MainWindow : Window
         };
 
         var grid = new Grid();
+        var treeColumn = new ColumnDefinition { Width = new GridLength(0) };
         var faviconColumn = new ColumnDefinition { Width = new GridLength(32) };
         var titleColumn = new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) };
         var actionsColumn = new ColumnDefinition { Width = new GridLength(43) };
+        grid.ColumnDefinitions.Add(treeColumn);
         grid.ColumnDefinitions.Add(faviconColumn);
         grid.ColumnDefinitions.Add(titleColumn);
         grid.ColumnDefinitions.Add(actionsColumn);
+
+        // Стрелка ветки дерева вкладок (видна только в боковой ленте у родительских вкладок).
+        var treeChevron = new Shapes.Path
+        {
+            Data = Geometry.Parse("M0,0 L3.2,3.2 L0,6.4"),
+            StrokeThickness = 1.2,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+        treeChevron.SetBinding(Shapes.Shape.StrokeProperty, new Binding("Foreground")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1)
+        });
+        var treeToggle = new Button
+        {
+            Width = 18,
+            Height = 22,
+            Margin = new Thickness(0),
+            Padding = new Thickness(0),
+            Style = (Style)FindResource("TabCloseButtonStyle"),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Focusable = false,
+            Visibility = Visibility.Collapsed,
+            Content = treeChevron
+        };
+        treeToggle.Click += (_, e) => { e.Handled = true; ToggleTabTreeCollapsed(tab); };
+        Grid.SetColumn(treeToggle, 0);
+        grid.Children.Add(treeToggle);
 
         var faviconHost = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var glyph = new TextBlock
@@ -3605,7 +3665,7 @@ public partial class MainWindow : Window
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         faviconHost.Children.Add(glyph);
         faviconHost.Children.Add(image);
-        Grid.SetColumn(faviconHost, 0);
+        Grid.SetColumn(faviconHost, 1);
         grid.Children.Add(faviconHost);
 
         var title = new TextBlock
@@ -3617,7 +3677,7 @@ public partial class MainWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap
         };
-        Grid.SetColumn(title, 1);
+        Grid.SetColumn(title, 2);
         grid.Children.Add(title);
 
         var muteIcon = new Shapes.Path
@@ -3669,7 +3729,7 @@ public partial class MainWindow : Window
         };
         tabActions.Children.Add(mute);
         tabActions.Children.Add(close);
-        Grid.SetColumn(tabActions, 2);
+        Grid.SetColumn(tabActions, 3);
         grid.Children.Add(tabActions);
 
         border.Child = grid;
@@ -3726,6 +3786,9 @@ public partial class MainWindow : Window
         tab.FaviconColumn = faviconColumn;
         tab.TitleColumn = titleColumn;
         tab.ActionsColumn = actionsColumn;
+        tab.TreeColumn = treeColumn;
+        tab.TreeToggle = treeToggle;
+        tab.TreeChevron = treeChevron;
         tab.ActionsPanel = tabActions;
     }
 
@@ -3783,6 +3846,8 @@ public partial class MainWindow : Window
         // Закреплённая вкладка сжимается до одной иконки и остаётся слева.
         var vertical = _settings.VerticalTabs;
         var group = GroupOfTab(tab);
+        var treeMode = vertical && _settings.TabTree;
+        var treeDepth = treeMode ? Math.Min(6, TreeDepth(tab)) : 0;
         if (tab.IsPinned)
         {
             if (vertical)
@@ -3814,7 +3879,7 @@ public partial class MainWindow : Window
             {
                 tab.TabVisual.Width = double.NaN;
                 tab.TabVisual.Height = 32;
-                tab.TabVisual.Margin = new Thickness(4, 1, 4, 1);
+                tab.TabVisual.Margin = new Thickness(4 + treeDepth * 14, 1, 4, 1);
                 tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Stretch;
                 tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
                 tab.FaviconColumn.Width = new GridLength(28);
@@ -3825,7 +3890,7 @@ public partial class MainWindow : Window
             {
                 tab.TabVisual.Width = double.NaN;
                 tab.TabVisual.Height = 34;
-                tab.TabVisual.Margin = new Thickness(5, 2, 5, 2);
+                tab.TabVisual.Margin = new Thickness(5 + treeDepth * 14, 2, 5, 2);
                 tab.TabVisual.HorizontalAlignment = HorizontalAlignment.Stretch;
                 tab.TabVisual.VerticalAlignment = VerticalAlignment.Center;
                 tab.FaviconColumn.Width = new GridLength(30);
@@ -3861,6 +3926,22 @@ public partial class MainWindow : Window
             }
             tab.TitleText.Visibility = Visibility.Visible;
             tab.ActionsPanel.Visibility = Visibility.Visible;
+        }
+
+        if (treeMode && !tab.IsPinned && TreeHasChildren(tab))
+        {
+            tab.TreeColumn.Width = new GridLength(18);
+            tab.TreeToggle.Visibility = Visibility.Visible;
+            tab.TreeChevron.Data = Geometry.Parse(tab.TreeCollapsed ? "M0,0 L3.2,3.2 L0,6.4" : "M0,0 L3.2,3.2 L6.4,0");
+            tab.TreeToggle.SetResourceReference(Control.ForegroundProperty, active ? "TabTextActiveBrush" : "MutedBrush");
+            var treeTip = tab.TreeCollapsed ? "Развернуть ветку" : "Свернуть ветку";
+            tab.TreeToggle.ToolTip = treeTip;
+            System.Windows.Automation.AutomationProperties.SetName(tab.TreeToggle, treeTip);
+        }
+        else
+        {
+            tab.TreeColumn.Width = new GridLength(0);
+            tab.TreeToggle.Visibility = Visibility.Collapsed;
         }
 
         if (active)
@@ -3930,6 +4011,13 @@ public partial class MainWindow : Window
         else if (tab.IsPlayingAudio) tip += "\nВоспроизводится звук";
         if (tab.IsPinned) tip += "\nЗакреплённая вкладка";
         if (group != null) tip += $"\nГруппа «{group.Name}»{(group.Collapsed ? " · свёрнута" : "")}";
+        if (treeMode)
+        {
+            var treeLevel = TreeDepth(tab);
+            if (treeLevel > 0) tip += $"\nДочерняя вкладка (уровень {treeLevel})";
+            var kidCount = TreeChildren(tab).Count;
+            if (kidCount > 0) tip += $"\nВетка: {TabsWordRu(kidCount)}{(tab.TreeCollapsed ? " · свёрнута" : "")}";
+        }
         if (tab.IsPrivate) tip += "\nПриватная вкладка · история не сохраняется";
         if (tab.IsSuspended) tip += "\nСпящая вкладка · клик, чтобы разбудить";
         if (IsSplitActive && (ReferenceEquals(tab, _splitLeft) || ReferenceEquals(tab, _splitRight))) tip += "\nРазделённый экран";

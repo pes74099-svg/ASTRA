@@ -90,6 +90,8 @@ public partial class MainWindow
         var pinnedCount = ws.PinnedCount;
         List<TabGroupState>? savedGroups = ws.Groups;
         List<string>? savedGroupIds = ws.TabGroupIds;
+        var savedParents = ws.TabParents;
+        var savedCollapsed = ws.TabCollapsed;
         var migrated = false;
 
         if (urls.Count == 0 && !_workspacesStoreExisted)
@@ -102,6 +104,8 @@ public partial class MainWindow
                 pinnedCount = session.PinnedCount;
                 savedGroups = session.Groups;
                 savedGroupIds = session.TabGroupIds;
+                savedParents = session.TabParents;
+                savedCollapsed = session.TabCollapsed;
                 migrated = true;
             }
         }
@@ -115,11 +119,14 @@ public partial class MainWindow
             ws.PinnedCount = pinnedCount;
             ws.Groups = groups.Count > 0 ? groups.Select(CloneTabGroup).ToList() : null;
             ws.TabGroupIds = groupIds.Any(x => x.Length > 0) ? groupIds.ToList() : null;
+            ws.TabParents = savedParents != null && savedParents.Count == urls.Count ? savedParents.ToList() : null;
+            ws.TabCollapsed = savedCollapsed != null && savedCollapsed.Count == urls.Count ? savedCollapsed.ToList() : null;
             WorkspacesStore.Save(_workspaces);
         }
         LoadTabGroups(groups);
 
         BrowserTab? activeCandidate = null;
+        var restored = new BrowserTab?[urls.Count];
         var prevSuppress = _suppressTabStripRefresh;
         _suppressTabStripRefresh = true;
         try
@@ -129,6 +136,7 @@ public partial class MainWindow
                 var url = AddressResolver.ResolveExternal(urls[i], newTabUrl) ?? newTabUrl;
                 var tab = await CreateTabAsync(url, activate: false);
                 if (tab == null) continue;
+                restored[i] = tab;
                 if (i < pinnedCount)
                 {
                     tab.IsPinned = true;
@@ -140,6 +148,7 @@ public partial class MainWindow
                 }
                 if (i == Math.Clamp(activeIndex, 0, urls.Count - 1)) activeCandidate = tab;
             }
+            ApplyTabTreeSnapshot(restored, savedParents, savedCollapsed);
             NormalizeGroupContiguity();
         }
         finally
@@ -160,6 +169,7 @@ public partial class MainWindow
     {
         var urls = new List<string>();
         var groupIds = new List<string>();
+        var includedTabs = new List<BrowserTab>();
         var activeIndex = 0;
         var pinnedCount = 0;
         var seenUnpinned = false;
@@ -176,17 +186,23 @@ public partial class MainWindow
                 urls.Add(tab.Url);
             else urls.Add("astra://newtab");
             groupIds.Add(tab.IsPinned ? "" : (tab.GroupId ?? ""));
+            includedTabs.Add(tab);
         }
         if (urls.Count == 0) return null;
         pinnedCount = Math.Clamp(pinnedCount, 0, urls.Count);
         var (groups, cleanIds) = TabGroupDefaults.Sanitize(_tabGroups, groupIds, urls.Count, pinnedCount);
+        var parents = new List<int>();
+        var collapsed = new List<bool>();
+        BuildTabTreeSnapshot(includedTabs, parents, collapsed);
         return new SessionState
         {
             Urls = urls,
             ActiveIndex = Math.Clamp(activeIndex, 0, urls.Count - 1),
             PinnedCount = pinnedCount,
             Groups = groups.Count > 0 ? groups : null,
-            TabGroupIds = cleanIds.Any(x => x.Length > 0) ? cleanIds : null
+            TabGroupIds = cleanIds.Any(x => x.Length > 0) ? cleanIds : null,
+            TabParents = parents.Any(x => x >= 0) ? parents : null,
+            TabCollapsed = collapsed.Any(x => x) ? collapsed : null
         };
     }
 
@@ -217,6 +233,13 @@ public partial class MainWindow
         return true;
     }
 
+    private static bool SameNullableList<T>(List<T>? a, List<T>? b)
+    {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.SequenceEqual(b);
+    }
+
     private void PersistActiveWorkspace(SessionState snapshot)
     {
         try
@@ -231,14 +254,19 @@ public partial class MainWindow
             for (var i = 0; i < urls.Count; i++)
                 rawIds.Add(snapshot.TabGroupIds != null && i < snapshot.TabGroupIds.Count ? (snapshot.TabGroupIds[i] ?? "") : "");
             var (groups, groupIds) = TabGroupDefaults.Sanitize(snapshot.Groups, rawIds, urls.Count, pinnedCount);
+            var parents = snapshot.TabParents != null ? snapshot.TabParents.Take(urls.Count).ToList() : null;
+            var collapsed = snapshot.TabCollapsed != null ? snapshot.TabCollapsed.Take(urls.Count).ToList() : null;
             if (ws.Urls.SequenceEqual(urls) && ws.ActiveIndex == activeIndex && ws.PinnedCount == pinnedCount &&
-                SameTabGroups(ws.Groups, groups) && SameTabGroupIds(ws.TabGroupIds, groupIds, urls.Count))
+                SameTabGroups(ws.Groups, groups) && SameTabGroupIds(ws.TabGroupIds, groupIds, urls.Count) &&
+                SameNullableList(ws.TabParents, parents) && SameNullableList(ws.TabCollapsed, collapsed))
                 return;
             ws.Urls = urls;
             ws.ActiveIndex = activeIndex;
             ws.PinnedCount = pinnedCount;
             ws.Groups = groups.Count > 0 ? groups.Select(CloneTabGroup).ToList() : null;
             ws.TabGroupIds = groupIds.Any(x => x.Length > 0) ? groupIds : null;
+            ws.TabParents = parents != null && parents.Any(x => x >= 0) ? parents : null;
+            ws.TabCollapsed = collapsed != null && collapsed.Any(x => x) ? collapsed : null;
             WorkspacesStore.Save(_workspaces);
         }
         catch (Exception ex)
@@ -300,11 +328,13 @@ public partial class MainWindow
             var pinnedCount = Math.Clamp(target.PinnedCount, 0, urls.Count);
             var (groups, groupIds) = TabGroupDefaults.Sanitize(target.Groups, target.TabGroupIds, urls.Count, pinnedCount);
             LoadTabGroups(groups);
+            var restored = new BrowserTab?[urls.Count];
             for (var i = 0; i < urls.Count; i++)
             {
                 var url = AddressResolver.ResolveExternal(urls[i], newTabUrl) ?? newTabUrl;
                 var tab = await CreateTabAsync(url, activate: false);
                 if (tab == null) continue;
+                restored[i] = tab;
                 if (i < pinnedCount)
                 {
                     tab.IsPinned = true;
@@ -316,6 +346,7 @@ public partial class MainWindow
                 }
                 if (i == activeIndex) activeCandidate = tab;
             }
+            ApplyTabTreeSnapshot(restored, target.TabParents, target.TabCollapsed);
             NormalizeGroupContiguity();
         }
         catch (Exception ex)

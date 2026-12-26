@@ -1229,6 +1229,13 @@
             </div>
             <button class="switch" id="siteThemeColorToggle" type="button" role="switch" aria-checked="true" aria-label="Цвет интерфейса под сайт"><span></span></button>
           </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Дерево вкладок в боковой панели</span>
+              <small>Вкладки, открытые по ссылке, становятся дочерними; ветки можно сворачивать и закрывать</small>
+            </div>
+            <button class="switch" id="tabTreeToggle" type="button" role="switch" aria-checked="true" aria-label="Дерево вкладок в боковой панели"><span></span></button>
+          </div>
           <div class="opt">
             <span class="opt-label" id="bookmarksLabelOpt">Панель закладок</span>
             <div class="seg" id="bookmarksSeg" role="group" aria-labelledby="bookmarksLabelOpt">
@@ -2046,6 +2053,7 @@
     snowDensity: "normal",
     tabPreviews: normalizeSwitch(saved.tabPreviews, true),
     siteThemeColor: normalizeSwitch(saved.siteThemeColor, true),
+    tabTree: normalizeSwitch(saved.tabTree, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
     autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? (saved.autoSleepMinutes === undefined ? 15 : saved.autoSleepMinutes) : saved.autoSleep),
@@ -2502,7 +2510,7 @@
       engineBtnEl.title = "Выбрать поисковую систему";
     }
     [
-      ["animToggle", state.anim], ["tabPreviewsToggle", state.tabPreviews], ["siteThemeColorToggle", state.siteThemeColor],
+      ["animToggle", state.anim], ["tabPreviewsToggle", state.tabPreviews], ["siteThemeColorToggle", state.siteThemeColor], ["tabTreeToggle", state.tabTree],
       ["nightModeToggle", state.nightMode], ["forceDarkToggle", state.forceDark],
       ["httpsOnlyToggle", state.httpsOnly], ["privacySignalsToggle", state.privacySignals],
       ["cookieBannerToggle", state.cookieBanner], ["blockPingsToggle", state.blockPings],
@@ -2605,6 +2613,7 @@
           readerWidth: state.readerWidth,
           tabPreviews: state.tabPreviews,
           siteThemeColor: state.siteThemeColor,
+          tabTree: state.tabTree,
           nightMode: state.nightMode,
           forceDark: state.forceDark,
           autoSleepMinutes: state.autoSleep,
@@ -2663,6 +2672,7 @@
     if (patch.snowDensity !== undefined) state.snowDensity = normalizeSnowDensity(patch.snowDensity);
     if (patch.tabPreviews !== undefined) state.tabPreviews = normalizeSwitch(patch.tabPreviews, true);
     if (patch.siteThemeColor !== undefined) state.siteThemeColor = normalizeSwitch(patch.siteThemeColor, true);
+    if (patch.tabTree !== undefined) state.tabTree = normalizeSwitch(patch.tabTree, true);
     if (patch.nightMode !== undefined) state.nightMode = normalizeSwitch(patch.nightMode, false);
     if (patch.forceDark !== undefined) state.forceDark = normalizeSwitch(patch.forceDark, false);
     if (patch.autoSleepMinutes !== undefined) state.autoSleep = normalizeAutoSleep(patch.autoSleepMinutes);
@@ -2741,7 +2751,7 @@
 
   const RESET_DEFAULTS = {
     theme: "dark", accent: "#c7a76b", appIcon: "classic", anim: true, density: "normal", nightMode: false, forceDark: false,
-    tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true, siteThemeColor: true,
+    tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true, siteThemeColor: true, tabTree: true,
     bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
     newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
     newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeFps: 60,
@@ -2753,7 +2763,7 @@
   };
   const RESET_SCOPES = {
     appearance: ["theme", "accent", "appIcon", "density", "nightMode", "forceDark"],
-    toolbar: ["tabPosition", "verticalTabs", "hiddenToolbarButtons", "tabPreviews", "siteThemeColor", "bookmarksBarMode", "autoSleepMinutes", "memoryLimitMb"],
+    toolbar: ["tabPosition", "verticalTabs", "hiddenToolbarButtons", "tabPreviews", "siteThemeColor", "tabTree", "bookmarksBarMode", "autoSleepMinutes", "memoryLimitMb"],
     search: ["engine", "customSearchEngines"],
     privacy: ["httpsOnly", "privacySignals", "cookieBanner", "blockPings", "networkLimitKbps", "batterySaver"],
     cleardata: ["clearOnExit", "clearOnExitSiteData", "clearOnExitCache", "clearOnExitHistory"],
@@ -3562,6 +3572,7 @@
     ["snowEraseToggle", function () { setSettings({ snowErase: !state.snowErase }); }],
     ["tabPreviewsToggle", function () { setSettings({ tabPreviews: !state.tabPreviews }); }],
     ["siteThemeColorToggle", function () { setSettings({ siteThemeColor: !state.siteThemeColor }); }],
+    ["tabTreeToggle", function () { setSettings({ tabTree: !state.tabTree }); }],
     ["nightModeToggle", function () { setSettings({ nightMode: !state.nightMode }); }],
     ["forceDarkToggle", function () { setSettings({ forceDark: !state.forceDark }); }],
     ["httpsOnlyToggle", function () { setSettings({ httpsOnly: !state.httpsOnly }); }],

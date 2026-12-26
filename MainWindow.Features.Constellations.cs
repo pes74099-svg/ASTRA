@@ -195,7 +195,7 @@ public partial class MainWindow
     {
         try
         {
-            var created = await CreateTabAsync(url, activate: true, isPrivate: isPrivate);
+            var created = await CreateTabAsync(url, activate: true, isPrivate: isPrivate, opener: opener);
             if (created != null) NoteTabOpenedFrom(opener, created);
         }
         catch (Exception ex)

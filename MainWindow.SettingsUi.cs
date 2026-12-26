@@ -103,6 +103,7 @@ public partial class MainWindow
         bookmarksBarMode = _settings.BookmarksBarMode,
         tabPreviews = _settings.TabPreviews,
         siteThemeColor = _settings.SiteThemeColor,
+        tabTree = _settings.TabTree,
         newTabClock = _settings.NewTabClock,
         newTabDate = _settings.NewTabDate,
         newTabSearch = _settings.NewTabSearch,
@@ -152,6 +153,7 @@ public partial class MainWindow
         var oldForceDark = _settings.ForceDarkPages;
         var oldNight = _settings.NightMode;
         var oldTabPosition = _settings.TabPosition;
+        var oldTabTree = _settings.TabTree;
         var oldDensity = _settings.Density;
         var oldAppIcon = _settings.AppIcon;
         var oldHidden = string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>());
@@ -168,6 +170,7 @@ public partial class MainWindow
         if (oldAppIcon != _settings.AppIcon) ApplyAppIcon();
         if (oldHidden != string.Join(",", _settings.HiddenToolbarButtons ?? new List<string>())) ApplyToolbarVisibility();
         if (oldTabPosition != _settings.TabPosition) ApplyVerticalTabs(false);
+        else if (oldTabTree != _settings.TabTree && _settings.VerticalTabs) RefreshTabStripOrder();
         if (oldSidebar != SidebarSignature()) ApplySidebar(false);
         if (oldReader != ReaderSignature()) _ = PushReaderConfigToAllTabsAsync();
         if (oldForceDark != _settings.ForceDarkPages)
