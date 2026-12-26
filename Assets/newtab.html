@@ -3862,8 +3862,8 @@
       sx.globalAlpha = 1;
     }
 
-    // ── снег: один canvas на видимую область, спрайты, до 120 частиц и отдельный цикл 30 fps ──
-    const SNOW_MAX = 120;
+    // ── снег: один canvas на видимую область, спрайты, до 180 частиц и отдельный цикл 30 fps ──
+    const SNOW_MAX = 180;
     const SNOW_INTERVAL = 1000 / 30;
     const SNOW_NO_PLOW = -1e9;
     // Частицы создаются один раз. При resize и смене интенсивности меняется только
@@ -3879,8 +3879,8 @@
         const z = .22 + rnd() * .78;
         snow.push({
           u: rnd(), v: rnd(), z: z, x: 0, y: 0,
-          r: .55 + z * 1.55,
-          a: .10 + z * .40,
+          r: .95 + z * 2.15,
+          a: .22 + z * .58,
           vy: 8 + z * 20,
           amp: 3 + z * 11,
           freq: .22 + rnd() * .75,
@@ -3914,7 +3914,7 @@
       if (nc.width !== pw) nc.width = pw;
       if (nc.height !== ph) nc.height = ph;
       nx.setTransform(ND, 0, 0, ND, 0, 0);
-      const baseCount = Math.max(36, Math.min(96, Math.round(NW * NH / 26000)));
+      const baseCount = Math.max(48, Math.min(150, Math.round(NW * NH / 13000)));
       snowCount = Math.max(18, Math.min(SNOW_MAX, Math.round(baseCount * snowFactor())));
       for (let i = 0; i < SNOW_MAX; i++) {
         const f = snow[i];
