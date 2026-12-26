@@ -20,9 +20,10 @@ public sealed class FeatureFlags
     public bool MultiPartDownloads { get; set; } = true;
     public bool Peek { get; set; } = true;
     public bool Eraser { get; set; } = true;
+    public bool Sticker { get; set; } = true;
 
     public bool AnyPageScript =>
-        Orbit || Comet || ContinueReading || MissionMode || ChangeRadar || Peek || Eraser;
+        Orbit || Comet || ContinueReading || MissionMode || ChangeRadar || Peek || Eraser || Sticker;
 
     public FeatureFlags Clone() => (FeatureFlags)MemberwiseClone();
 }
@@ -51,6 +52,13 @@ public sealed class EraserRule
     public string Selector { get; set; } = "";
     public string Label { get; set; } = "";
     public long CreatedAt { get; set; }
+}
+
+public sealed class StickerNote
+{
+    public string Url { get; set; } = "";
+    public string Text { get; set; } = "";
+    public long UpdatedAt { get; set; }
 }
 
 public sealed class ReadingPosition
@@ -171,6 +179,8 @@ public static class FeatureStore
     public static List<RadarWatch> LoadRadar() => LoadOrDefault("radar", () => new List<RadarWatch>());
 
     public static List<EraserRule> LoadEraserRules() => LoadOrDefault("eraser", () => new List<EraserRule>());
+
+    public static List<StickerNote> LoadStickers() => LoadOrDefault("stickers", () => new List<StickerNote>());
 
     /// <summary>Ставит JSON в очередь на запись (не блокирует UI-поток).</summary>
     public static void SaveDeferred<T>(string name, T value)

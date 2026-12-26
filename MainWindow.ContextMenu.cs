@@ -439,6 +439,15 @@ public partial class MainWindow
         entries.Add(new PageContextEntry { Glyph = "▣", AccentGlyph = true, Text = "Снимок страницы", Hint = "Ctrl+Shift+S", Action = () => _ = CapturePageScreenshotAsync() });
         entries.Add(new PageContextEntry { Glyph = "⎙", AccentGlyph = true, Text = "Сохранить в PDF", Action = () => _ = SavePagePdfAsync() });
         entries.Add(new PageContextEntry { Glyph = "›_", AccentGlyph = true, Text = "Быстрые команды", Hint = "F2", Action = OpenQuickCommands });
+        if (_featuresReady && _featureFlags.Sticker && IsFeatureTabWeb(tab))
+        {
+            var hasSticker = StickerHasNote(tab);
+            entries.Add(new PageContextEntry
+            {
+                Glyph = "✎", AccentGlyph = true, Text = hasSticker ? "Открыть стикер" : "Добавить стикер", Hint = "заметка",
+                Action = () => OpenStickerForTab(tab)
+            });
+        }
         if (_featuresReady && _featureFlags.Eraser && IsFeatureTabWeb(tab))
         {
             entries.Add(new PageContextEntry

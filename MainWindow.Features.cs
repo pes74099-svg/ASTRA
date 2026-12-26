@@ -89,6 +89,7 @@ public partial class MainWindow
         TryFeatureInit("Radar", InitRadarFeature);
         TryFeatureInit("Constellations", InitConstellationsFeature);
         TryFeatureInit("Eraser", InitEraserFeature);
+        TryFeatureInit("Sticker", InitStickerFeature);
         try
         {
             _featurePowerHandler = (_, e) =>
@@ -152,6 +153,7 @@ public partial class MainWindow
         ChangeRadar = f.ChangeRadar,
         Peek = f.Peek,
         Eraser = f.Eraser,
+        Sticker = f.Sticker,
         BlackHole = false,
         TimeCapsule = false,
         StarMap = false,
@@ -194,7 +196,8 @@ public partial class MainWindow
                 missionMode = _featureFlags.MissionMode,
                 changeRadar = _featureFlags.ChangeRadar,
                 peek = _featureFlags.Peek,
-                eraser = _featureFlags.Eraser
+                eraser = _featureFlags.Eraser,
+                sticker = _featureFlags.Sticker
             }
         });
     }
@@ -212,7 +215,7 @@ public partial class MainWindow
         {
             if (t.IsClosed || !t.CoreReady) continue;
             if (!_tabPageScripts.TryGetValue(t.Id, out var installed))
-                installed = new FeatureFlags { Orbit = false, Comet = false, ContinueReading = false, MissionMode = false, ChangeRadar = false, Peek = false, Eraser = false };
+                installed = new FeatureFlags { Orbit = false, Comet = false, ContinueReading = false, MissionMode = false, ChangeRadar = false, Peek = false, Eraser = false, Sticker = false };
             var missing = new FeatureFlags
             {
                 Orbit = current.Orbit && !installed.Orbit,
@@ -222,6 +225,7 @@ public partial class MainWindow
                 ChangeRadar = current.ChangeRadar && !installed.ChangeRadar,
                 Peek = current.Peek && !installed.Peek,
                 Eraser = current.Eraser && !installed.Eraser,
+                Sticker = current.Sticker && !installed.Sticker,
                 BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
             };
             if (!missing.AnyPageScript) continue;
@@ -241,6 +245,7 @@ public partial class MainWindow
                     ChangeRadar = installed.ChangeRadar || missing.ChangeRadar,
                     Peek = installed.Peek || missing.Peek,
                     Eraser = installed.Eraser || missing.Eraser,
+                    Sticker = installed.Sticker || missing.Sticker,
                     BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
                 };
             }
@@ -269,6 +274,7 @@ public partial class MainWindow
         try { OnNavigationCompletedMission(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV MISSION: " + ex.Message); }
         try { OnNavigationCompletedRadar(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV RADAR: " + ex.Message); }
         try { _ = SyncEraserRulesToTabAsync(tab); } catch { }
+        try { _ = SyncStickerToTabAsync(tab); } catch { }
     }
 
     private void OnHistoryChangedFeatures(BrowserTab tab)
@@ -276,6 +282,7 @@ public partial class MainWindow
         if (!_featuresReady) return;
         try { OnHistoryChangedMission(tab); } catch { }
         try { _ = OnHistoryChangedReadingAsync(tab); } catch { }
+        try { _ = SyncStickerToTabAsync(tab); } catch { }
     }
 
     private void OnActiveTabChangedFeatures(BrowserTab? prev, BrowserTab tab)
@@ -366,6 +373,9 @@ public partial class MainWindow
                 case "eraserUndo":
                     if (_featureFlags.Eraser) HandleEraserUndo(tab, root);
                     break;
+                case "stickerSave":
+                    if (_featureFlags.Sticker) HandleStickerSave(tab, root);
+                    break;
             }
         }
         catch (Exception ex)
@@ -440,6 +450,7 @@ public partial class MainWindow
         if (Read("multiPartDownloads", _featureFlags.MultiPartDownloads, out var vDl)) _featureFlags.MultiPartDownloads = vDl;
         if (Read("peek", _featureFlags.Peek, out var vPeek)) _featureFlags.Peek = vPeek;
         if (Read("eraser", _featureFlags.Eraser, out var vEraser)) _featureFlags.Eraser = vEraser;
+        if (Read("sticker", _featureFlags.Sticker, out var vSticker)) _featureFlags.Sticker = vSticker;
         if (JsonSerializer.Serialize(old) == JsonSerializer.Serialize(_featureFlags)) return;
         FeatureStore.SaveNow("features", _featureFlags);
         ApplyFeatureFlagsChange(old);
@@ -453,11 +464,11 @@ public partial class MainWindow
         var pageTurnedOn = (_featureFlags.Orbit && !old.Orbit) || (_featureFlags.Comet && !old.Comet) ||
                            (_featureFlags.ContinueReading && !old.ContinueReading) || (_featureFlags.MissionMode && !old.MissionMode) ||
                            (_featureFlags.ChangeRadar && !old.ChangeRadar) || (_featureFlags.Peek && !old.Peek) ||
-                           (_featureFlags.Eraser && !old.Eraser);
+                           (_featureFlags.Eraser && !old.Eraser) || (_featureFlags.Sticker && !old.Sticker);
         var pageChanged = old.Orbit != _featureFlags.Orbit || old.Comet != _featureFlags.Comet ||
                           old.ContinueReading != _featureFlags.ContinueReading || old.MissionMode != _featureFlags.MissionMode ||
                           old.ChangeRadar != _featureFlags.ChangeRadar || old.Peek != _featureFlags.Peek ||
-                          old.Eraser != _featureFlags.Eraser;
+                          old.Eraser != _featureFlags.Eraser || old.Sticker != _featureFlags.Sticker;
         if (!_featureFlags.Peek) { try { ClosePeek(); } catch { } }
         if (pageTurnedOn) _ = UpgradePageScriptsThenRefreshAsync(); else if (pageChanged) _ = RefreshAllFeaturePagesAsync();
         try { OnFeatureFlagsChangedConstellations(); } catch { }
@@ -512,6 +523,7 @@ public partial class MainWindow
         try { await RefreshMissionForTabAsync(tab); } catch { }
         try { await SendReadingStateForTabAsync(tab); } catch { }
         try { await SyncEraserRulesToTabAsync(tab); } catch { }
+        try { await SyncStickerToTabAsync(tab); } catch { }
     }
 
     private async Task PushFeatureFlagsToNewTabsAsync()

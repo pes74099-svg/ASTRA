@@ -64,7 +64,8 @@ public static class FeatureScripts
           .Append(", mission:").Append(flags.MissionMode ? "true" : "false")
           .Append(", radar:").Append(flags.ChangeRadar ? "true" : "false")
           .Append(", peek:").Append(flags.Peek ? "true" : "false")
-          .Append(", eraser:").Append(flags.Eraser ? "true" : "false").Append("};\n");
+          .Append(", eraser:").Append(flags.Eraser ? "true" : "false")
+          .Append(", sticker:").Append(flags.Sticker ? "true" : "false").Append("};\n");
         if (flags.Orbit) js.Append(OrbitJs);
         if (flags.Comet) js.Append(CometJs);
         if (flags.ContinueReading) js.Append(ReadingJs);
@@ -72,6 +73,7 @@ public static class FeatureScripts
         if (flags.ChangeRadar) js.Append(RadarJs);
         if (flags.Peek) js.Append(PeekJs);
         if (flags.Eraser) js.Append(EraserJs);
+        if (flags.Sticker) js.Append(StickerJs);
         js.Append(CommonEnd);
         return js.ToString();
     }
@@ -157,6 +159,18 @@ public static class FeatureScripts
   #astra-fx-er-bar .er-btn:hover { background: rgba(199,167,107,.28); }
   #astra-fx-er-bar .er-x { flex: none; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: #918b80; font: 16px/1 "Segoe UI",sans-serif; cursor: pointer; padding: 0; }
   #astra-fx-er-bar .er-x:hover { color: #f0ede6; background: rgba(255,255,255,.06); }
+  #astra-fx-sticker { position: fixed; right: 18px; bottom: 18px; width: 286px; max-width: calc(100vw - 36px); padding: 12px 12px 10px 12px; border-radius: 12px; background: #f6e7b0; color: #2a261c; border: 1px solid rgba(120,96,35,.35); box-shadow: 0 12px 30px rgba(0,0,0,.35); pointer-events: auto; animation: astraFxIn 150ms ease both; }
+  #astra-fx-sticker .st-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  #astra-fx-sticker .st-title { font-weight: 700; font-size: 11px; color: #6a5520; text-transform: uppercase; letter-spacing: .05em; }
+  #astra-fx-sticker .st-host { flex: 1; min-width: 0; font-size: 10.5px; color: #8a743c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #astra-fx-sticker .st-status { flex: none; font-size: 10px; color: #8a743c; }
+  #astra-fx-sticker .st-x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: #7d6a35; font: 16px/1 "Segoe UI",sans-serif; cursor: pointer; padding: 0; }
+  #astra-fx-sticker .st-x:hover { background: rgba(90,74,30,.12); color: #2a261c; }
+  #astra-fx-sticker .st-text { display: block; width: 100%; min-height: 108px; max-height: 320px; resize: vertical; border: 0; outline: 0; background: transparent; color: #2a261c; font: 13px/18px "Segoe UI Variable Text","Segoe UI",sans-serif; padding: 0; box-sizing: border-box; }
+  #astra-fx-sticker .st-text::placeholder { color: #9a864e; }
+  #astra-fx-sticker .st-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+  #astra-fx-sticker .st-del { border: 0; border-radius: 7px; background: rgba(120,90,30,.12); color: #6b5322; font: 600 11.5px "Segoe UI Variable Text","Segoe UI",sans-serif; padding: 5px 9px; cursor: pointer; }
+  #astra-fx-sticker .st-del:hover { background: rgba(120,90,30,.22); }
   `;
   function fx() {
     try {
@@ -868,6 +882,126 @@ public static class FeatureScripts
   } catch (_) {}
 """;
 
+    private const string StickerJs = """
+  /* ── Стикеры: заметка, привязанная к URL страницы ── */
+  var st = { text: "", visible: false, root: null, ta: null, status: null, host: null, timer: 0 };
+  function stHostLabel() {
+    try { return String(location.hostname || location.host || "").replace(/^www\./i, ""); } catch (_) { return ""; }
+  }
+  function stBuild() {
+    try {
+      if (st.root && st.root.isConnected) return st.root;
+      var sh = fx();
+      if (!sh) return null;
+      var root = el("div", "astra-fx", sh);
+      root.id = "astra-fx-sticker";
+      var head = el("div", "st-head", root);
+      el("span", "st-title", head).textContent = "Стикер";
+      st.host = el("span", "st-host", head);
+      st.host.textContent = stHostLabel();
+      st.status = el("span", "st-status", head);
+      var x = el("button", "st-x", head);
+      x.type = "button"; x.textContent = "×"; x.title = "Скрыть стикер";
+      x.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); stHide(); });
+      var ta = el("textarea", "st-text", root);
+      ta.maxLength = 4000; ta.placeholder = "Заметка к этой странице…"; ta.spellcheck = false;
+      st.ta = ta;
+      var foot = el("div", "st-foot", root);
+      var del = el("button", "st-del", foot);
+      del.type = "button"; del.textContent = "Удалить стикер";
+      del.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); stClearAndSave(); });
+      ta.addEventListener("input", function () {
+        st.text = ta.value;
+        stScheduleSave();
+      });
+      root.addEventListener("keydown", function (e) { e.stopPropagation(); });
+      root.addEventListener("keyup", function (e) { e.stopPropagation(); });
+      root.addEventListener("keypress", function (e) { e.stopPropagation(); });
+      root.addEventListener("input", function (e) { e.stopPropagation(); });
+      root.addEventListener("mousedown", function (e) { e.stopPropagation(); });
+      root.addEventListener("click", function (e) { e.stopPropagation(); });
+      root.style.display = "none";
+      st.root = root;
+      return root;
+    } catch (_) { return null; }
+  }
+  function stShow(focus) {
+    var root = stBuild();
+    if (!root) return;
+    try {
+      if (st.host) st.host.textContent = stHostLabel();
+      root.style.display = "block";
+      st.visible = true;
+    } catch (_) {}
+    if (focus && st.ta) {
+      try {
+        st.ta.focus();
+        var n = st.ta.value.length;
+        st.ta.setSelectionRange(n, n);
+      } catch (_) {}
+    }
+  }
+  function stHide() {
+    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+    try { if (st.root) st.root.style.display = "none"; } catch (_) {}
+    st.visible = false;
+  }
+  function stScheduleSave() {
+    if (!FLAGS.sticker) return;
+    if (st.timer) clearTimeout(st.timer);
+    try { if (st.status) st.status.textContent = "…"; } catch (_) {}
+    st.timer = setTimeout(function () {
+      st.timer = 0;
+      stSaveNow();
+    }, 550);
+  }
+  function stSaveNow() {
+    if (!FLAGS.sticker) return;
+    var text = "";
+    try { text = st.ta ? st.ta.value : st.text; } catch (_) {}
+    st.text = text;
+    post("stickerSave", { text: text });
+    try { if (st.status) st.status.textContent = "Сохранено"; } catch (_) {}
+  }
+  function stClearAndSave() {
+    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+    try { if (st.ta) st.ta.value = ""; } catch (_) {}
+    st.text = "";
+    stHide();
+    if (FLAGS.sticker) post("stickerSave", { text: "" });
+  }
+  function stSetText(text) {
+    if (typeof text !== "string") text = "";
+    if (text.length > 4000) text = text.slice(0, 4000);
+    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+    st.text = text;
+    if (!text.trim()) {
+      if (st.ta) { try { st.ta.value = ""; } catch (_) {} }
+      if (st.status) { try { st.status.textContent = ""; } catch (_) {} }
+      stHide();
+      return;
+    }
+    stBuild();
+    if (st.ta) { try { st.ta.value = text; } catch (_) {} }
+    if (st.status) { try { st.status.textContent = ""; } catch (_) {} }
+    stShow(false);
+  }
+  function stDisable() {
+    if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+    try { rm(st.root); } catch (_) {}
+    st.root = null; st.ta = null; st.status = null; st.host = null;
+    st.text = ""; st.visible = false;
+  }
+  function stHost(d) {
+    if (!d) return;
+    if (d.type === "stickerState") stSetText(d.text || "");
+    else if (d.type === "stickerEdit") {
+      if (!st.visible) stSetText(d.text || "");
+      stShow(true);
+    }
+  }
+""";
+
     private const string CommonEnd = """
   function onHostMessage(d) {
     if (!d || d.__astraFeat !== true) return;
@@ -875,8 +1009,9 @@ public static class FeatureScripts
       var t = d.type;
       if (t === "featuresOff") {
         // Хост выключил функции: убираем всё нарисованное и замораживаем обработчики до pageFlags.
-        FLAGS.orbit = false; FLAGS.comet = false; FLAGS.reading = false; FLAGS.mission = false; FLAGS.radar = false; FLAGS.peek = false; FLAGS.eraser = false;
+        FLAGS.orbit = false; FLAGS.comet = false; FLAGS.reading = false; FLAGS.mission = false; FLAGS.radar = false; FLAGS.peek = false; FLAGS.eraser = false; FLAGS.sticker = false;
         try { if (typeof erDisable === "function") erDisable(); } catch (_) {}
+        try { if (typeof stDisable === "function") stDisable(); } catch (_) {}
         try { if (typeof orbClose === "function") { orb.down = false; orb.active = false; orbClose(); } } catch (_) {}
         try { if (typeof cometHide === "function") { comet.active = false; cometHide(); } } catch (_) {}
         try { if (typeof rdHideBtn === "function") rdHideBtn(); } catch (_) {}
@@ -886,13 +1021,14 @@ public static class FeatureScripts
       }
       if (t === "pageFlags") {
         var f = d.flags || {};
-        FLAGS.orbit = !!f.orbit; FLAGS.comet = !!f.comet; FLAGS.reading = !!f.continueReading; FLAGS.mission = !!f.missionMode; FLAGS.radar = !!f.changeRadar; FLAGS.peek = !!f.peek; FLAGS.eraser = !!f.eraser;
+        FLAGS.orbit = !!f.orbit; FLAGS.comet = !!f.comet; FLAGS.reading = !!f.continueReading; FLAGS.mission = !!f.missionMode; FLAGS.radar = !!f.changeRadar; FLAGS.peek = !!f.peek; FLAGS.eraser = !!f.eraser; FLAGS.sticker = !!f.sticker;
         if (!FLAGS.orbit) { try { orb.down = false; orb.active = false; orbClose(); } catch (_) {} }
         if (!FLAGS.comet) { try { comet.active = false; cometHide(); } catch (_) {} }
         if (!FLAGS.reading) { try { rdHideBtn(); } catch (_) {} }
         if (!FLAGS.mission) { try { msHide(); } catch (_) {} }
         if (!FLAGS.radar) { try { rpStop(); } catch (_) {} }
         if (!FLAGS.eraser) { try { if (typeof erDisable === "function") erDisable(); } catch (_) {} }
+        if (!FLAGS.sticker) { try { if (typeof stDisable === "function") stDisable(); } catch (_) {} }
         return;
       }
       if (t === "orbitItems" && typeof orbHost === "function") orbHost(d);
@@ -909,6 +1045,7 @@ public static class FeatureScripts
         if (t === "eraserRules") erHost(d);
         else if (t === "eraserPick") { try { erStart(); } catch (_) {} }
       }
+      if (typeof stHost === "function" && (t === "stickerState" || t === "stickerEdit")) stHost(d);
     } catch (_) {}
   }
   try {
