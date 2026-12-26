@@ -1969,6 +1969,24 @@ public partial class MainWindow : Window
             var v = SettingsStore.NormalizeAppIcon(aic.GetString());
             if (_settings.AppIcon != v) { _settings.AppIcon = v; changed = true; }
         }
+        if (root.TryGetProperty("snow", out var sn0) && (sn0.ValueKind == JsonValueKind.True || sn0.ValueKind == JsonValueKind.False))
+        {
+            var v = sn0.GetBoolean();
+            if (_settings.NewTabSnow != v) { _settings.NewTabSnow = v; changed = true; }
+        }
+        if (ReadToggle("newTabSnow", _settings.NewTabSnow, out var nbSnow)) { _settings.NewTabSnow = nbSnow; changed = true; }
+        if (ReadToggle("snowFlakes", _settings.SnowFlakes, out var nbFlakes)) { _settings.SnowFlakes = nbFlakes; changed = true; }
+        if (ReadToggle("snowDrifts", _settings.SnowDrifts, out var nbDrifts)) { _settings.SnowDrifts = nbDrifts; changed = true; }
+        if (ReadToggle("snowDriftSearch", _settings.SnowDriftSearch, out var nbDriftSearch)) { _settings.SnowDriftSearch = nbDriftSearch; changed = true; }
+        if (ReadToggle("snowDriftTiles", _settings.SnowDriftTiles, out var nbDriftTiles)) { _settings.SnowDriftTiles = nbDriftTiles; changed = true; }
+        if (ReadToggle("snowDriftAddress", _settings.SnowDriftAddress, out var nbDriftAddress)) { _settings.SnowDriftAddress = nbDriftAddress; changed = true; }
+        if (ReadToggle("snowDriftBottom", _settings.SnowDriftBottom, out var nbDriftBottom)) { _settings.SnowDriftBottom = nbDriftBottom; changed = true; }
+        if (ReadToggle("snowErase", _settings.SnowErase, out var nbErase)) { _settings.SnowErase = nbErase; changed = true; }
+        if (root.TryGetProperty("snowDensity", out var sd) && sd.ValueKind == JsonValueKind.String)
+        {
+            var v = sd.GetString();
+            if (v is "low" or "normal" or "high" && _settings.SnowDensity != v) { _settings.SnowDensity = v; changed = true; }
+        }
         if (root.TryGetProperty("memoryLimitMb", out var ml) && ml.ValueKind == JsonValueKind.Number && ml.TryGetInt32(out var memMb))
         {
             memMb = Math.Clamp(memMb, 0, 131072);

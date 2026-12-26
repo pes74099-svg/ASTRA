@@ -51,6 +51,19 @@ public sealed class AppSettings
     public int NewTabEyeFps { get; set; } = 60;
     public bool NewTabSnow { get; set; } = true;
     public bool NewTabAnimations { get; set; } = true;
+    // ── снег 1.2.4: общий выключатель — NewTabSnow; снежинки и сугробы настраиваются отдельно ──
+    public bool SnowFlakes { get; set; } = true;
+    /// <summary>Сугробы (общий выключатель для всех мест).</summary>
+    public bool SnowDrifts { get; set; } = true;
+    public bool SnowDriftSearch { get; set; } = true;
+    public bool SnowDriftTiles { get; set; } = false;
+    public bool SnowDriftAddress { get; set; } = false;
+    public bool SnowDriftBottom { get; set; } = false;
+    public bool SnowErase { get; set; } = true;
+    /// <summary>Густота снежинок: low, normal, high.</summary>
+    public string SnowDensity { get; set; } = "normal";
+    /// <summary>Версия настроек снега: старые профили получают новые значения по умолчанию.</summary>
+    public int SnowVersion { get; set; } = 0;
     // ── боковая панель Firefox-типа ──
     public bool SidebarOpen { get; set; } = false;
     public string SidebarMode { get; set; } = "bookmarks";
@@ -348,6 +361,7 @@ public static class SettingsStore
                 var hasMode = false;
                 var hasSchema = false;
                 var hasTabPosition = false;
+                var hasSnowVersion = false;
                 try
                 {
                     using var doc = JsonDocument.Parse(text);
@@ -358,6 +372,7 @@ public static class SettingsStore
                             if (string.Equals(prop.Name, "BookmarksBarMode", StringComparison.OrdinalIgnoreCase)) hasMode = true;
                             else if (string.Equals(prop.Name, "SchemaVersion", StringComparison.OrdinalIgnoreCase)) hasSchema = true;
                             else if (string.Equals(prop.Name, "TabPosition", StringComparison.OrdinalIgnoreCase)) hasTabPosition = true;
+                            else if (string.Equals(prop.Name, "SnowVersion", StringComparison.OrdinalIgnoreCase)) hasSnowVersion = true;
                         }
                     }
                 }
@@ -367,6 +382,22 @@ public static class SettingsStore
                 // Миграция 1.2.3 → 1.2.4: старый bool verticalTabs становится положением вкладок left.
                 if (!hasTabPosition && string.IsNullOrWhiteSpace(loaded.TabPosition))
                     loaded.TabPosition = loaded.VerticalTabs ? "left" : "top";
+                // Снег 1.2.4: у старых профилей ключи SnowDrifts/SnowPlow/SnowIntensity относились
+                // к другой реализации; новые поля получают значения по умолчанию (сугроб — только на поиске).
+                var snowMigrated = false;
+                if (!hasSnowVersion || loaded.SnowVersion < 2)
+                {
+                    loaded.SnowVersion = 2;
+                    loaded.SnowFlakes = true;
+                    loaded.SnowDrifts = true;
+                    loaded.SnowDriftSearch = true;
+                    loaded.SnowDriftTiles = false;
+                    loaded.SnowDriftAddress = false;
+                    loaded.SnowDriftBottom = false;
+                    loaded.SnowErase = true;
+                    loaded.SnowDensity = "normal";
+                    snowMigrated = true;
+                }
                 loaded.BookmarksBarVisible = null;
                 var rawAccent = (loaded.Accent ?? "").Trim().ToLowerInvariant();
                 var sanitized = Sanitize(loaded);
@@ -374,7 +405,7 @@ public static class SettingsStore
                 // из резервной копии, либо это миграция старой схемы — сохраняем нормализованный вариант.
                 if (candidate != SettingsPath)
                     AtomicFile.WriteAllText(SettingsPath, text, updateBackup: false);
-                if (sanitized.Accent != rawAccent || candidate != SettingsPath || !hasSchema || !hasMode || !hasTabPosition)
+                if (sanitized.Accent != rawAccent || candidate != SettingsPath || !hasSchema || !hasMode || !hasTabPosition || snowMigrated)
                     Save(sanitized);
                 return sanitized;
             }
@@ -547,6 +578,8 @@ public static class SettingsStore
         s.NewTabEyeSize = NormalizeEyeSize(s.NewTabEyeSize);
         s.NewTabEyeGlyphSet = NormalizeEyeGlyphSet(s.NewTabEyeGlyphSet);
         s.NewTabEyeFps = NormalizeEyeFps(s.NewTabEyeFps);
+        s.SnowDensity = s.SnowDensity is "low" or "high" ? s.SnowDensity : "normal";
+        s.SnowVersion = 2;
         s.SidebarMode = s.SidebarMode is "history" or "reading" ? s.SidebarMode : "bookmarks";
         s.SidebarSide = s.SidebarSide == "right" ? "right" : "left";
         s.SidebarWidth = double.IsFinite(s.SidebarWidth) ? Math.Clamp(Math.Round(s.SidebarWidth), 220, 560) : 320;
@@ -646,6 +679,10 @@ public static class SettingsStore
                 s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet; s.NewTabEyeFps = d.NewTabEyeFps;
                 s.NewTabSnow = d.NewTabSnow;
                 s.NewTabAnimations = d.NewTabAnimations; s.Anim = d.Anim;
+                s.SnowFlakes = d.SnowFlakes; s.SnowDrifts = d.SnowDrifts;
+                s.SnowDriftSearch = d.SnowDriftSearch; s.SnowDriftTiles = d.SnowDriftTiles;
+                s.SnowDriftAddress = d.SnowDriftAddress; s.SnowDriftBottom = d.SnowDriftBottom;
+                s.SnowErase = d.SnowErase; s.SnowDensity = d.SnowDensity;
                 break;
             case "advanced":
                 s.SidebarOpen = d.SidebarOpen; s.SidebarMode = d.SidebarMode; s.SidebarSide = d.SidebarSide;
@@ -669,6 +706,8 @@ public static class SettingsStore
                 s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize; s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet;
                 s.NewTabEyeFps = d.NewTabEyeFps;
                 s.NewTabSnow = true; s.NewTabAnimations = true;
+                s.SnowFlakes = true; s.SnowDrifts = true; s.SnowDriftSearch = true; s.SnowDriftTiles = false;
+                s.SnowDriftAddress = false; s.SnowDriftBottom = false; s.SnowErase = true; s.SnowDensity = "normal";
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;
                 s.ReaderTheme = "auto"; s.ReaderFontSize = 17; s.ReaderWidth = 720;
                 s.BookmarksBarMode = d.BookmarksBarMode; s.AutoSleepMinutes = d.AutoSleepMinutes; s.MemoryLimitMb = d.MemoryLimitMb;
