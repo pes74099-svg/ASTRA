@@ -90,6 +90,7 @@ public partial class MainWindow
         TryFeatureInit("Constellations", InitConstellationsFeature);
         TryFeatureInit("Eraser", InitEraserFeature);
         TryFeatureInit("Sticker", InitStickerFeature);
+        TryFeatureInit("TimeMachine", InitTimeMachineFeature);
         try
         {
             _featurePowerHandler = (_, e) =>
@@ -156,6 +157,7 @@ public partial class MainWindow
         Sticker = f.Sticker,
         BlackHole = false,
         TimeCapsule = false,
+        TimeMachine = false,
         StarMap = false,
         Constellations = false,
         MultiPartDownloads = false
@@ -215,7 +217,7 @@ public partial class MainWindow
         {
             if (t.IsClosed || !t.CoreReady) continue;
             if (!_tabPageScripts.TryGetValue(t.Id, out var installed))
-                installed = new FeatureFlags { Orbit = false, Comet = false, ContinueReading = false, MissionMode = false, ChangeRadar = false, Peek = false, Eraser = false, Sticker = false };
+                installed = new FeatureFlags { Orbit = false, Comet = false, ContinueReading = false, MissionMode = false, ChangeRadar = false, Peek = false, Eraser = false, Sticker = false, TimeMachine = false };
             var missing = new FeatureFlags
             {
                 Orbit = current.Orbit && !installed.Orbit,
@@ -226,7 +228,7 @@ public partial class MainWindow
                 Peek = current.Peek && !installed.Peek,
                 Eraser = current.Eraser && !installed.Eraser,
                 Sticker = current.Sticker && !installed.Sticker,
-                BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
+                BlackHole = false, TimeCapsule = false, TimeMachine = false, StarMap = false, Constellations = false, MultiPartDownloads = false
             };
             if (!missing.AnyPageScript) continue;
             var session = EnsureFeaturePageSession(t);
@@ -246,7 +248,7 @@ public partial class MainWindow
                     Peek = installed.Peek || missing.Peek,
                     Eraser = installed.Eraser || missing.Eraser,
                     Sticker = installed.Sticker || missing.Sticker,
-                    BlackHole = false, TimeCapsule = false, StarMap = false, Constellations = false, MultiPartDownloads = false
+                    BlackHole = false, TimeCapsule = false, TimeMachine = false, StarMap = false, Constellations = false, MultiPartDownloads = false
                 };
             }
             catch (Exception ex)
@@ -275,6 +277,7 @@ public partial class MainWindow
         try { OnNavigationCompletedRadar(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV RADAR: " + ex.Message); }
         try { _ = SyncEraserRulesToTabAsync(tab); } catch { }
         try { _ = SyncStickerToTabAsync(tab); } catch { }
+        try { OnNavigationCompletedTimeMachine(tab, success); } catch (Exception ex) { App.Log("FEATURES NAV TIMEMACHINE: " + ex.Message); }
     }
 
     private void OnHistoryChangedFeatures(BrowserTab tab)
@@ -283,6 +286,7 @@ public partial class MainWindow
         try { OnHistoryChangedMission(tab); } catch { }
         try { _ = OnHistoryChangedReadingAsync(tab); } catch { }
         try { _ = SyncStickerToTabAsync(tab); } catch { }
+        try { OnHistoryChangedTimeMachine(tab); } catch { }
     }
 
     private void OnActiveTabChangedFeatures(BrowserTab? prev, BrowserTab tab)
@@ -307,6 +311,7 @@ public partial class MainWindow
         _tabPageScripts.Remove(tab.Id);
         _tabPageSessions.Remove(tab.Id);
         _tabRecency.Remove(tab.Id);
+        try { OnTabClosedTimeMachine(tab); } catch { }
         try { OnTabClosedOrbit(tab); } catch { }
         try { OnTabClosedComet(tab); } catch { }
         try { OnTabClosedConstellations(tab); } catch { }
@@ -451,6 +456,7 @@ public partial class MainWindow
         if (Read("peek", _featureFlags.Peek, out var vPeek)) _featureFlags.Peek = vPeek;
         if (Read("eraser", _featureFlags.Eraser, out var vEraser)) _featureFlags.Eraser = vEraser;
         if (Read("sticker", _featureFlags.Sticker, out var vSticker)) _featureFlags.Sticker = vSticker;
+        if (Read("timeMachine", _featureFlags.TimeMachine, out var vTimeMachine)) _featureFlags.TimeMachine = vTimeMachine;
         if (JsonSerializer.Serialize(old) == JsonSerializer.Serialize(_featureFlags)) return;
         FeatureStore.SaveNow("features", _featureFlags);
         ApplyFeatureFlagsChange(old);
@@ -480,6 +486,7 @@ public partial class MainWindow
         else if (!old.MissionMode) { try { ResumeMissionFromStore(); } catch { } }
         if (!_featureFlags.ChangeRadar) { try { StopRadarFeature(); } catch { } }
         else if (!old.ChangeRadar) { try { InitRadarFeature(); } catch { } }
+        if (!_featureFlags.TimeMachine) { try { CancelTimeMachinePending(); } catch { } }
     }
 
     private void ApplyFeatureFlagsUi()
@@ -981,6 +988,7 @@ public partial class MainWindow
         try { UpdateBlackHoleHint(); } catch { }
         try { UpdateRadarHint(); } catch { }
         try { UpdateMissionHint(); } catch { }
+        try { UpdateTimeMachineHint(); } catch { }
         try
         {
             if (FindName("MenuCometBtn") is FrameworkElement cometBtn) cometBtn.Visibility = _featureFlags.Comet ? Visibility.Visible : Visibility.Collapsed;
@@ -989,6 +997,7 @@ public partial class MainWindow
             if (FindName("MenuMissionBtn") is FrameworkElement misBtn) misBtn.Visibility = _featureFlags.MissionMode ? Visibility.Visible : Visibility.Collapsed;
             if (FindName("MenuRadarBtn") is FrameworkElement radarBtn) radarBtn.Visibility = _featureFlags.ChangeRadar ? Visibility.Visible : Visibility.Collapsed;
             if (FindName("MenuStarMapBtn") is FrameworkElement starBtn) starBtn.Visibility = _featureFlags.StarMap ? Visibility.Visible : Visibility.Collapsed;
+            if (FindName("MenuTimeMachineBtn") is FrameworkElement tmBtn) tmBtn.Visibility = _featureFlags.TimeMachine ? Visibility.Visible : Visibility.Collapsed;
         }
         catch { }
     }

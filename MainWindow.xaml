@@ -1398,6 +1398,17 @@
                   <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock Text="локально" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
                 </Grid>
               </Button>
+              <Button x:Name="MenuTimeMachineBtn" Style="{StaticResource MenuCardStyle}" Click="MenuTimeMachine_Click">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="◷" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                  <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Машина времени" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="Лента посещённых страниц с миниатюрами и поиском" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuTimeMachineHint" Text="локально" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                </Grid>
+              </Button>
                 </StackPanel>
                 <StackPanel x:Name="MenuPanelData" Visibility="Collapsed">
               <Button Style="{StaticResource MenuCardStyle}" Click="MenuExtensions_Click">

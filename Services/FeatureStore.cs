@@ -21,6 +21,7 @@ public sealed class FeatureFlags
     public bool Peek { get; set; } = true;
     public bool Eraser { get; set; } = true;
     public bool Sticker { get; set; } = true;
+    public bool TimeMachine { get; set; } = true;
 
     public bool AnyPageScript =>
         Orbit || Comet || ContinueReading || MissionMode || ChangeRadar || Peek || Eraser || Sticker;
@@ -59,6 +60,15 @@ public sealed class StickerNote
     public string Url { get; set; } = "";
     public string Text { get; set; } = "";
     public long UpdatedAt { get; set; }
+}
+
+public sealed class TimeMachineEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Url { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Thumb { get; set; } = "";
+    public long VisitedAt { get; set; }
 }
 
 public sealed class ReadingPosition
@@ -181,6 +191,8 @@ public static class FeatureStore
     public static List<EraserRule> LoadEraserRules() => LoadOrDefault("eraser", () => new List<EraserRule>());
 
     public static List<StickerNote> LoadStickers() => LoadOrDefault("stickers", () => new List<StickerNote>());
+
+    public static List<TimeMachineEntry> LoadTimeMachine() => LoadOrDefault("timemachine", () => new List<TimeMachineEntry>());
 
     /// <summary>Ставит JSON в очередь на запись (не блокирует UI-поток).</summary>
     public static void SaveDeferred<T>(string name, T value)

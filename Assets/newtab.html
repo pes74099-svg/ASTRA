@@ -1724,6 +1724,13 @@
           </div>
           <div class="opt opt-row">
             <div>
+              <span class="opt-label">Машина времени</span>
+              <small>Из меню «Инструменты»: лента посещённых страниц с локальными миниатюрами, временем и поиском. Там же можно очистить все записи. Приватные вкладки не записываются.</small>
+            </div>
+            <button class="switch feat-toggle" data-feat="timeMachine" type="button" role="switch" aria-checked="true" aria-label="Машина времени"><span></span></button>
+          </div>
+          <div class="opt opt-row">
+            <div>
               <span class="opt-label">Созвездия</span>
               <small>Если из одной вкладки открыто 3 и больше новых вкладок, ASTRA спросит «Собрать в группу?». Используются существующие группы; без согласия вкладки не перемещаются, закреплённые не трогаются.</small>
             </div>
@@ -2731,8 +2738,8 @@
   };
 
   /* ───────────── новые функции: выключатели (хранятся на хосте в features/features.json) ───────────── */
-  const FEATURE_DEFAULTS = { orbit: true, comet: true, blackHole: true, timeCapsule: true, peek: true, eraser: true, sticker: true, continueReading: true, missionMode: true, changeRadar: true, starMap: true, constellations: true, multiPartDownloads: true };
-  const FEATURE_LABELS = { orbit: "Орбита", comet: "Комета", blackHole: "Чёрная дыра", timeCapsule: "Капсула времени", peek: "Подглядывание", eraser: "Ластик элементов", sticker: "Стикеры", continueReading: "Где я остановился", missionMode: "Режим миссии", changeRadar: "Радар изменений", starMap: "Звёздная карта", constellations: "Созвездия", multiPartDownloads: "Многопоточные загрузки" };
+  const FEATURE_DEFAULTS = { orbit: true, comet: true, blackHole: true, timeCapsule: true, peek: true, eraser: true, sticker: true, timeMachine: true, continueReading: true, missionMode: true, changeRadar: true, starMap: true, constellations: true, multiPartDownloads: true };
+  const FEATURE_LABELS = { orbit: "Орбита", comet: "Комета", blackHole: "Чёрная дыра", timeCapsule: "Капсула времени", peek: "Подглядывание", eraser: "Ластик элементов", sticker: "Стикеры", timeMachine: "Машина времени", continueReading: "Где я остановился", missionMode: "Режим миссии", changeRadar: "Радар изменений", starMap: "Звёздная карта", constellations: "Созвездия", multiPartDownloads: "Многопоточные загрузки" };
   let featureFlags = Object.assign({}, FEATURE_DEFAULTS);
   function renderFeatureToggles() {
     document.querySelectorAll(".feat-toggle").forEach(function (b) {
@@ -3370,7 +3377,7 @@
     newtab: "новая вкладка newtab start часы clock дата date счётчик countdown строка поиска search ярлыки tiles плитки ascii глаз eye режим характер размер size масштаб набор символов glyph glyphs charset alphabet цифры математика брайль блоки руны знаки символы частота fps 60 45 30 плавность снег snow сугробы drifts снегоуборщик plow анимации снег snow снежинки flakes сугробы drifts густота density стирание erase адресная строка плитки",
     tiles: "ярлыки tiles плитки стандартный набор быстрые ссылки",
     advanced: "дополнительно advanced боковая панель sidebar закладки история чтение reader режим чтения тема чтения шрифт ширина память memory лимит памяти",
-    features: "новые функции функции орбита комета чёрная дыра капсула времени подглядывание предпросмотр shift клик ластик элементов скрыть элемент eraser стикеры заметки заметка sticker notes где я остановился режим миссии радар изменений звёздная карта созвездия загрузки orbit comet blackhole peek preview timecapsule reading mission radar starmap constellations downloads"
+    features: "новые функции функции орбита комета чёрная дыра капсула времени подглядывание предпросмотр shift клик ластик элементов скрыть элемент eraser стикеры заметки заметка sticker notes машина времени история миниатюры снимки скриншоты timemachine thumbnails history где я остановился режим миссии радар изменений звёздная карта созвездия загрузки orbit comet blackhole peek preview timecapsule reading mission radar starmap constellations downloads"
   };
   const NAV_SECTIONS = ["appearance", "toolbar", "search", "privacy", "cleardata", "newtab", "tiles", "advanced", "features"];
   const drawerNav = document.getElementById("drawerNav");
