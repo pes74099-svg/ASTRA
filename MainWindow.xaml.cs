@@ -1649,16 +1649,33 @@ public partial class MainWindow : Window
         {
             using var stream = await tab.Core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
             if (stream == null || tab.IsClosed || tab.IsNewTab || tab.IsInternal) return;
-            stream.Position = 0;
+            byte[] bytes;
+            using (var ms = new MemoryStream())
+            {
+                // Поток иконки WebView2 не поддерживает Position — читаем его с начала как есть.
+                await stream.CopyToAsync(ms);
+                bytes = ms.ToArray();
+            }
+            if (bytes.Length == 0) return;
             var bmp = new BitmapImage();
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = stream;
+            bmp.StreamSource = new MemoryStream(bytes);
             bmp.EndInit();
             bmp.Freeze();
             tab.FaviconImage.Source = bmp;
             tab.FaviconImage.Visibility = Visibility.Visible;
             tab.FaviconGlyph.Visibility = Visibility.Collapsed;
+            // Родная иконка сайта — в кэш закладок; приватные и служебные вкладки ничего не сохраняют.
+            if (!tab.IsPrivate && !IsEphemeralFeatureTab(tab))
+            {
+                var bookmarked = BookmarksStore.ContainsHost(tab.Url);
+                if (FaviconService.StoreNative(tab.Url, bytes, bookmarked) && bookmarked)
+                {
+                    if (Dispatcher.CheckAccess()) UpdateBookmarksBarItems();
+                    else _ = Dispatcher.BeginInvoke(new Action(UpdateBookmarksBarItems));
+                }
+            }
         }
         catch
         {
@@ -3190,6 +3207,7 @@ public partial class MainWindow : Window
             return;
         }
         var added = BookmarksStore.Toggle(t.Url, t.Title);
+        if (added) _ = TryLoadFaviconAsync(t);
         UpdateBookmarkUi();
         UpdateBookmarksBarItems();
         RefreshBookmarksInternalPages();

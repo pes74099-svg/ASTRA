@@ -1041,6 +1041,21 @@ public static class BookmarksStore
         }
     }
 
+    /// <summary>Есть ли закладка на этот хост (для дискового кэша родных иконок сайтов).</summary>
+    public static bool ContainsHost(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        var host = uri.Host.ToLowerInvariant();
+        if (host.Length == 0) return false;
+        lock (Sync)
+        {
+            EnsureLoaded();
+            return _items.Any(x =>
+                Uri.TryCreate(x.Url, UriKind.Absolute, out var bu) &&
+                string.Equals(bu.Host.ToLowerInvariant(), host, StringComparison.Ordinal));
+        }
+    }
+
     /// <summary>Добавляет закладку или убирает её, если уже есть. Возвращает true, если теперь она добавлена.</summary>
     public static bool Toggle(string url, string title)
     {
