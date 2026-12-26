@@ -21,6 +21,7 @@ public partial class MainWindow
     {
         public string Key = "";
         public double X0, X1, YBase, H;
+        public double Top, Rad;
         public int Seed;
         public int Bx, By, Bw, Bh;
         public double Scale = 1;
@@ -110,14 +111,36 @@ public partial class MainWindow
         return 0.80 + 0.13 * Math.Sin(p * Math.PI * 2 * bumps + ph1) + 0.07 * Math.Sin(p * Math.PI * 2 * 5.3 + ph2);
     }
 
-    // Тот же профиль, что и в newtab.html (driftSpanAt): волнистая шапка, округлые торцы
-    // полуэллипсами и мягко свисающая нижняя кромка у краёв.
+    // Тот же профиль, что и в newtab.html (driftSpanAt): волнистая шапка от края до края,
+    // на скруглённых краях повторяет кромку элемента; запасной профиль — с торцами-полуэллипсами.
     private static bool SnowChromeSpanAt(SnowChromeDrift d, double x, out double top, out double bottom)
     {
         top = double.PositiveInfinity;
         bottom = double.NegativeInfinity;
         var w = d.X1 - d.X0;
         if (w <= 0.5 || x < d.X0 || x > d.X1) return false;
+        if (d.Rad > 0.2)
+        {
+            var rad = Math.Min(d.Rad, w * 0.5);
+            var dx = x - d.X0;
+            var dxr = d.X1 - x;
+            var yEdge = d.Top;
+            if (dx < rad)
+            {
+                var q = rad - dx;
+                yEdge = d.Top + rad - Math.Sqrt(Math.Max(0, rad * rad - q * q));
+            }
+            else if (dxr < rad)
+            {
+                var q = rad - dxr;
+                yEdge = d.Top + rad - Math.Sqrt(Math.Max(0, rad * rad - q * q));
+            }
+            bottom = Math.Max(yEdge, d.YBase);
+            var t = Math.Clamp(Math.Min(dx, dxr) / rad, 0, 1);
+            top = yEdge - d.H * SnowChromeWave(d, (x - d.X0) / w) * Smooth01(t);
+            if (top > bottom) top = bottom;
+            return true;
+        }
         var r = Math.Min(SnowChromeRadius(d), w * 0.25);
         var hang = SnowChromeHang(d);
         var bx0 = d.X0 + r;
@@ -164,17 +187,19 @@ public partial class MainWindow
         }
         catch { }
 
-        double aX0 = 0, aX1 = 0, aYBase = 0, aH = 0;
+        double aX0 = 0, aX1 = 0, aYBase = 0, aH = 0, aTop = 0, aRad = 0;
         if (wantAddress && AddressBorder != null && AddressBorder.IsVisible && AddressBorder.ActualWidth > 60)
         {
             try
             {
                 var origin = AddressBorder.TransformToAncestor(RootGrid).Transform(new Point(0, 0));
-                // Сугроб лежит только на ровной верхней кромке (у AddressBorder CornerRadius=9),
-                // не выходит за адресную строку и не свисает в воздух над скруглёнными углами.
-                var cornerInset = Math.Min(9.0, Math.Min(AddressBorder.ActualWidth * 0.2, AddressBorder.ActualHeight * 0.6));
-                aX0 = origin.X + cornerInset;
-                aX1 = origin.X + AddressBorder.ActualWidth - cornerInset;
+                // Сугроб лежит от края до края адресной строки, а на скруглённых краях повторяет её кромку.
+                var corner = AddressBorder.CornerRadius.TopLeft;
+                if (corner <= 0.2) corner = 9;
+                aTop = origin.Y;
+                aRad = Math.Max(0, Math.Min(corner, Math.Min(AddressBorder.ActualWidth * 0.5, AddressBorder.ActualHeight * 0.5)));
+                aX0 = origin.X;
+                aX1 = origin.X + AddressBorder.ActualWidth;
                 aYBase = origin.Y + Math.Min(2.5, Math.Max(1.2, AddressBorder.ActualHeight * 0.04));
                 var avail = 20.0;
                 if (VisualTreeHelper.GetParent(AddressBorder) is FrameworkElement parent)
@@ -189,7 +214,7 @@ public partial class MainWindow
         }
         else wantAddress = false;
 
-        var sig = $"{w:0.##}|{h:0.##}|{wantAddress}|{aX0:0.##}|{aX1:0.##}|{aYBase:0.##}|{aH:0.##}|{_snowChromeDpi:0.##}";
+        var sig = $"{w:0.##}|{h:0.##}|{wantAddress}|{aX0:0.##}|{aX1:0.##}|{aYBase:0.##}|{aH:0.##}|{aTop:0.##}|{aRad:0.##}|{_snowChromeDpi:0.##}";
         if (sig == _snowChromeGeomSig) return;
         _snowChromeGeomSig = sig;
         EndSnowChromeErase();
@@ -200,7 +225,7 @@ public partial class MainWindow
         if (SnowChromeAddressImage != null) SnowChromeAddressImage.Visibility = Visibility.Collapsed;
         if (wantAddress && aH >= 4 && SnowChromeAddressImage != null)
         {
-            var d = new SnowChromeDrift { Key = "address", X0 = aX0, X1 = aX1, YBase = aYBase, H = aH, Seed = 1337, Target = SnowChromeAddressImage };
+            var d = new SnowChromeDrift { Key = "address", X0 = aX0, X1 = aX1, YBase = aYBase, Top = aTop, Rad = aRad, H = aH, Seed = 1337, Target = SnowChromeAddressImage };
             BuildSnowChromeDrift(d);
             if (oldBook.TryGetValue("address", out var st)) d.Stamps.AddRange(st);
             _snowChromeDrifts.Add(d);
@@ -214,9 +239,11 @@ public partial class MainWindow
         var s = _snowChromeDpi;
         d.Scale = s;
         d.Bx = (int)Math.Floor(d.X0) - 2;
-        d.By = (int)Math.Floor(d.YBase - d.H) - 3;
+        d.By = (int)Math.Floor((d.Rad > 0.2 ? Math.Min(d.YBase, d.Top) : d.YBase) - d.H) - 3;
         var right = (int)Math.Ceiling(d.X1) + 2;
-        var bottom = (int)Math.Ceiling(d.YBase + SnowChromeHang(d)) + 2;
+        var bottomEdge = d.YBase + SnowChromeHang(d);
+        if (d.Rad > 0.2) bottomEdge = Math.Max(bottomEdge, d.Top + d.Rad);
+        var bottom = (int)Math.Ceiling(bottomEdge) + 2;
         d.Bw = Math.Clamp(right - d.Bx, 2, 4096);
         d.Bh = Math.Clamp(bottom - d.By, 2, 240);
         var pw = Math.Max(1, (int)Math.Ceiling(d.Bw * s));
@@ -235,11 +262,15 @@ public partial class MainWindow
         var s = d.Scale;
         var rnd = new Func<int, double>(k => SnowChromeHash(d.Seed * 53 + k * 97 + 11));
         var hang = SnowChromeHang(d);
+        var topBound = d.YBase - d.H;
+        if (d.Rad > 0.2) topBound = Math.Min(topBound, d.Top - d.H);
+        var maxBottom = d.YBase + hang;
+        if (d.Rad > 0.2) maxBottom = Math.Max(maxBottom, d.Top + d.Rad);
         // 1. Форма шапки: белая, с плавным переходом к голубоватой тени у основания.
         for (var py = 0; py < ph; py++)
         {
             var y = d.By + (py + 0.5) / s;
-            if (y < d.YBase - d.H - 2 || y > d.YBase + hang + 1) continue;
+            if (y < topBound - 2 || y > maxBottom + 1) continue;
             for (var px = 0; px < pw; px++)
             {
                 var x = d.Bx + (px + 0.5) / s;

@@ -4048,11 +4048,38 @@
       const bumps = 2.2 + (d.seed % 3) * 0.45;
       return 0.80 + 0.13 * Math.sin(p * Math.PI * 2 * bumps + ph1) + 0.07 * Math.sin(p * Math.PI * 2 * 5.3 + ph2);
     }
-    // Вертикальный срез сугроба в точке x: волнистая шапка, округлые торцы-полуэллипсы
-    // и мягко свисающая вниз нижняя кромка у краёв (один общий компонент для всех мест).
+    // Кромка элемента под сугробом: на скруглённых углах повторяет дугу, дальше — ровная верхняя грань.
+    function driftEdgeAt(d, x) {
+      const rad = Math.min(d.rad || 0, (d.x1 - d.x0) * 0.5);
+      if (rad <= 0.2) return d.top;
+      const dx = x - d.x0, dxr = d.x1 - x;
+      if (dx < rad) {
+        const q = rad - dx;
+        return d.top + rad - Math.sqrt(Math.max(0, rad * rad - q * q));
+      }
+      if (dxr < rad) {
+        const q = rad - dxr;
+        return d.top + rad - Math.sqrt(Math.max(0, rad * rad - q * q));
+      }
+      return d.top;
+    }
+    // Вертикальный срез сугроба в точке x: волнистая шапка лежит от края до края элемента,
+    // на скруглённых краях повторяет кромку (не висит в воздухе).
     function driftSpanAt(d, x) {
       const w = d.x1 - d.x0;
       if (w <= 0.5 || x < d.x0 || x > d.x1) return null;
+      if (d.kind !== "bottom" && d.rad > 0.2 && d.top != null) {
+        const rad = Math.min(d.rad, w * 0.5);
+        const dx = x - d.x0, dxr = d.x1 - x;
+        const yEdge = driftEdgeAt(d, x);
+        const bottom = Math.max(yEdge, d.yBase);
+        const tx = Math.max(0, Math.min(1, Math.min(dx, dxr) / rad));
+        const ease = tx * tx * (3 - 2 * tx);
+        const p = (x - d.x0) / w;
+        let top = yEdge - d.h * driftWave(d, p) * ease;
+        if (top > bottom) top = bottom;
+        return { top: top, bottom: bottom };
+      }
       const r = Math.min(driftRadius(d), w * 0.25);
       const hang = driftHang(d);
       const bx0 = d.x0 + r, bx1 = d.x1 - r;
@@ -4092,8 +4119,7 @@
     function driftDrawShape(g, d) {
       const w = d.x1 - d.x0;
       if (w <= 0 || d.h <= 0) return;
-      const r = driftRadius(d), hang = driftHang(d);
-      const yTop = d.yBase - d.h, yBot = d.yBase + hang;
+      const yTop = d.yBase - d.h;
       g.save();
       const grd = g.createLinearGradient(0, yTop, 0, d.yBase);
       grd.addColorStop(0, "rgba(255,255,255,0.985)");
@@ -4101,38 +4127,23 @@
       grd.addColorStop(0.86, "rgba(233,240,250,0.98)");
       grd.addColorStop(1, "rgba(220,230,244,0.97)");
       g.fillStyle = grd;
-      // тело шапки с волнистым верхом и свисающей нижней кромкой
-      const bx0 = d.x0 + r, bx1 = d.x1 - r;
-      if (bx1 > bx0 + 0.5) {
-        const steps = Math.max(12, Math.ceil((bx1 - bx0) / 2.5));
-        g.beginPath();
-        let first = true;
-        for (let i = 0; i <= steps; i++) {
-          const x = bx0 + ((bx1 - bx0) * i) / steps;
-          const sp = driftSpanAt(d, x);
-          if (!sp) continue;
-          if (first) { g.moveTo(x, sp.top); first = false; } else g.lineTo(x, sp.top);
-        }
-        for (let i = steps; i >= 0; i--) {
-          const x = bx0 + ((bx1 - bx0) * i) / steps;
-          const sp = driftSpanAt(d, x);
-          if (sp) g.lineTo(x, sp.bottom);
-        }
-        g.closePath();
-        g.fill();
+      // тело шапки от края до края: волнистый верх и низ по кромке элемента
+      const steps = Math.max(24, Math.ceil(w / 1.5));
+      g.beginPath();
+      let first = true;
+      for (let i = 0; i <= steps; i++) {
+        const x = d.x0 + (w * i) / steps;
+        const sp = driftSpanAt(d, x);
+        if (!sp) continue;
+        if (first) { g.moveTo(x, sp.top); first = false; } else g.lineTo(x, sp.top);
       }
-      // округлые торцы: полуэллипсы, плавно переходящие в свисающие края
-      if (r > 0.2) {
-        const ends = [[bx0, d.h * driftWave(d, 0)], [bx1, d.h * driftWave(d, 1)]];
-        for (let k = 0; k < 2; k++) {
-          const cx = ends[k][0], hW = ends[k][1];
-          const cy = d.yBase + (hang - hW) / 2;
-          const ry = (hang + hW) / 2;
-          g.beginPath();
-          g.ellipse(cx, cy, r, ry, 0, 0, 6.283185307);
-          g.fill();
-        }
+      for (let i = steps; i >= 0; i--) {
+        const x = d.x0 + (w * i) / steps;
+        const sp = driftSpanAt(d, x);
+        if (sp) g.lineTo(x, sp.bottom);
       }
+      g.closePath();
+      g.fill();
       // тонкая тень по нижней кромке (повторяет свисающие края) и блик по гребню
       g.strokeStyle = "rgba(150,168,194,0.34)";
       g.lineWidth = 0.9;
@@ -4142,7 +4153,7 @@
       for (let i = 0; i <= bs; i++) {
         const x = d.x0 + (w * i) / bs;
         const sp = driftSpanAt(d, x);
-        if (!sp) continue;
+        if (!sp || sp.bottom - sp.top < 0.8) continue;
         const y = sp.bottom - 0.45;
         if (!started) { g.moveTo(x, y); started = true; } else g.lineTo(x, y);
       }
@@ -4150,13 +4161,14 @@
       g.strokeStyle = "rgba(255,255,255,0.85)";
       g.lineWidth = 1.1;
       g.beginPath();
+      let hStarted = false;
       const hs = Math.max(12, Math.ceil(w / 2.5));
       for (let i = 0; i <= hs; i++) {
         const x = d.x0 + (w * i) / hs;
         const sp = driftSpanAt(d, x);
-        if (!sp) continue;
-        const y = sp.top + 1.0;
-        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+        if (!sp || sp.bottom - sp.top < 0.8) continue;
+        const y = Math.min(sp.bottom - 0.5, sp.top + 1.0);
+        if (!hStarted) { g.moveTo(x, y); hStarted = true; } else g.lineTo(x, y);
       }
       g.stroke();
       // лёгкая зернистость внутри шапки
@@ -4287,15 +4299,17 @@
       driftDraw();
       driftScheduleWake();
     }
-    function driftCornerInset(el, r) {
+    function driftCornerRadius(el, r) {
       if (!el) return 0;
       var rad = 0;
       try {
-        var raw = getComputedStyle(el).borderTopLeftRadius || "";
-        rad = parseFloat(raw) || 0;
-        if (raw.indexOf("%") >= 0) rad = r.height * rad / 100;
+        var cs = getComputedStyle(el);
+        var a = parseFloat(cs.borderTopLeftRadius) || 0;
+        var b = parseFloat(cs.borderTopRightRadius) || 0;
+        rad = Math.max(a, b);
+        if (String(cs.borderTopLeftRadius || "").indexOf("%") >= 0) rad = r.height * a / 100;
       } catch (_) {}
-      return Math.max(0, Math.min(rad, r.width * 0.2, r.height * 0.6));
+      return Math.max(0, Math.min(rad, r.width * 0.5, r.height * 0.5));
     }
     function driftAdd(next, kind, el, r, idx) {
       const isSearch = kind === "search";
@@ -4307,13 +4321,12 @@
       const lip = Math.min(2.5, Math.max(1.2, r.height * 0.04));
       const seed = isSearch ? 1337 : 4242 + idx * 977;
       const key = isSearch ? "search" : ("tile-" + idx);
-      // Сугроб лежит только на ровной верхней кромке: не выходит за элемент и не висит в воздухе над скруглёнными углами.
-      const inset = driftCornerInset(el, r);
-      const x0 = r.left + inset, x1 = r.right - inset;
+      // Сугроб лежит от края до края элемента и на скруглённых краях повторяет его кромку.
+      const x0 = r.left, x1 = r.right;
       if (x1 - x0 < 24) return;
       next.push({
         key: key, kind: isSearch ? "search" : "tile", el: el,
-        x0: x0, x1: x1, yBase: r.top + lip,
+        x0: x0, x1: x1, yBase: r.top + lip, top: r.top, rad: driftCornerRadius(el, r),
         w: x1 - x0, h: capH, seed: seed, stamps: null
       });
     }
