@@ -107,7 +107,12 @@ public static class FeatureScripts
   }
   function rm(node) { try { if (node && node.parentNode) node.parentNode.removeChild(node); } catch (_) {} }
   function isOurs(t) {
-    try { return !!(t && (t.id === "astra-fx-host" || (t.closest && t.closest("#astra-fx-host")))); } catch (_) { return false; }
+    try {
+      if (!t) return false;
+      if (t.id === "astra-fx-host") return true;
+      if (!fxHost) return false;
+      return !!(t.closest && t.closest("#astra-fx-host"));
+    } catch (_) { return false; }
   }
   var fxHost = null, fxRoot = null;
   var CSS_TEXT = `
@@ -319,34 +324,56 @@ public static class FeatureScripts
 
     private const string ReadingJs = """
   /* ── Где я остановился: верхний видимый абзац длинной статьи и «Продолжить чтение» ── */
-  var rd = { saved: null, btn: null, sendTimer: 0, lastSig: "", hlTimer: 0 };
-  function rdNodes() {
-    var out = [];
+  var rd = { saved: null, btn: null, sendTimer: 0, lastSig: "", hlTimer: 0, cache: null, cacheAt: 0, cacheHref: "" };
+  function rdClean(s) { return (s || "").replace(/\s+/g, " ").trim(); }
+  function rdCollect() {
+    var out = [], sy = window.scrollY || 0;
     var all = document.querySelectorAll("p, h2, h3, li, blockquote");
     for (var i = 0; i < all.length; i++) {
       var n = all[i];
       if (isOurs(n)) continue;
       if (n.closest && n.closest("nav, header, footer, aside, form, [aria-hidden='true'], script, style, noscript")) continue;
-      var t = (n.innerText || n.textContent || "").replace(/\s+/g, " ").trim();
-      if (t.length < 40) continue;
+      var raw = n.textContent || "";
+      if (raw.trim().length < 40) continue;
       var r = n.getBoundingClientRect();
       if (r.width < 40 || r.height < 8) continue;
-      out.push({ el: n, text: t });
+      // Храним координаты относительно документа: при следующей прокрутке
+      // не нужно заново обходить DOM и вызывать layout на каждом абзаце.
+      out.push({ el: n, raw: raw, top: r.top + sy, bottom: r.bottom + sy });
     }
+    return out;
+  }
+  function rdNodes() {
+    var now = performance.now ? performance.now() : Date.now();
+    var href = location.href || "";
+    if (rd.cache && rd.cacheHref === href && now - rd.cacheAt < 4000 && rd.cache.length) {
+      var alive = true;
+      for (var j = 0; j < rd.cache.length; j += 16) {
+        if (!rd.cache[j].el.isConnected) { alive = false; break; }
+      }
+      if (alive) return rd.cache;
+    }
+    var out = rdCollect();
+    rd.cache = out; rd.cacheAt = now; rd.cacheHref = href;
     return out;
   }
   function rdQualifies(nodes) {
     try {
       if (window.scrollY < 160 && document.documentElement.scrollHeight < window.innerHeight * 1.8) return false;
-      var len = ((document.body && document.body.innerText) || "").replace(/\s+/g, " ").length;
-      return len >= 2200 && nodes.length >= 4;
+      if (nodes.length < 4) return false;
+      var len = 0;
+      for (var i = 0; i < nodes.length; i++) {
+        len += nodes[i].raw.length;
+        if (len >= 2200) return true;
+      }
+      return false;
     } catch (_) { return false; }
   }
   function rdTop(nodes) {
-    var vh = window.innerHeight || 800;
+    var vh = window.innerHeight || 800, sy = window.scrollY || 0;
     for (var i = 0; i < nodes.length; i++) {
-      var r = nodes[i].el.getBoundingClientRect();
-      if (r.bottom > 84 && r.top < vh * 0.62) return i;
+      var top = nodes[i].top - sy, bottom = nodes[i].bottom - sy;
+      if (bottom > 84 && top < vh * 0.62) return i;
     }
     return nodes.length ? 0 : -1;
   }
@@ -356,7 +383,7 @@ public static class FeatureScripts
       if (!rdQualifies(nodes)) return;
       var idx = rdTop(nodes);
       if (idx < 0) return;
-      var text = nodes[idx].text.slice(0, 180);
+      var text = rdClean(nodes[idx].raw).slice(0, 180);
       var sig = idx + "|" + text.slice(0, 48) + "|" + Math.round(window.scrollY / 400);
       if (!force && sig === rd.lastSig) return;
       rd.lastSig = sig;
@@ -365,7 +392,7 @@ public static class FeatureScripts
   }
   function rdSchedule(ms) {
     if (!FLAGS.reading) return;
-    if (rd.sendTimer) return;
+    if (rd.sendTimer) clearTimeout(rd.sendTimer);
     rd.sendTimer = setTimeout(function () { rd.sendTimer = 0; rdSend(false); }, ms || 800);
   }
   function rdHideBtn() { rm(rd.btn); rd.btn = null; }
@@ -388,7 +415,7 @@ public static class FeatureScripts
     var s = rd.saved || {};
     var want = String(s.paragraphText || "").slice(0, 36);
     if (want) {
-      for (var i = 0; i < nodes.length; i++) if (nodes[i].text.indexOf(want) >= 0) return nodes[i].el;
+      for (var i = 0; i < nodes.length; i++) if (rdClean(nodes[i].raw).indexOf(want) >= 0) return nodes[i].el;
     }
     var idx = Math.max(0, Math.min(nodes.length - 1, Number(s.paragraphIndex) || 0));
     return nodes.length ? nodes[idx].el : null;
@@ -432,6 +459,7 @@ public static class FeatureScripts
   }
   try {
     window.addEventListener("scroll", function () { rdSchedule(800); }, { capture: true, passive: true });
+    window.addEventListener("resize", function () { rd.cache = null; }, { passive: true });
     window.addEventListener("pagehide", function () { if (rd.lastSig) rdSend(true); }, true);
     window.addEventListener("beforeunload", function () { if (rd.lastSig) rdSend(true); }, true);
   } catch (_) {}
