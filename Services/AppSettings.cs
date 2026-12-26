@@ -49,7 +49,7 @@ public sealed class AppSettings
     public string NewTabEyeGlyphSet { get; set; } = "digits";
     /// <summary>Частота слежения глаза за курсором, fps: 60, 45 или 30.</summary>
     public int NewTabEyeFps { get; set; } = 60;
-    public bool NewTabSnow { get; set; } = true;
+    public bool NewTabSnow { get; set; } = false;
     public bool NewTabAnimations { get; set; } = true;
     // ── снег 1.2.4: общий выключатель — NewTabSnow; снежинки и сугробы настраиваются отдельно ──
     public bool SnowFlakes { get; set; } = true;
@@ -62,8 +62,8 @@ public sealed class AppSettings
     public bool SnowErase { get; set; } = true;
     /// <summary>Густота снежинок: low, normal, high.</summary>
     public string SnowDensity { get; set; } = "normal";
-    /// <summary>Версия настроек снега: старые профили получают новые значения по умолчанию.</summary>
-    public int SnowVersion { get; set; } = 0;
+    /// <summary>Версия настроек снега: 3 — снег по умолчанию выключен; старые профили один раз получают новые значения.</summary>
+    public int SnowVersion { get; set; } = 3;
     // ── боковая панель Firefox-типа ──
     public bool SidebarOpen { get; set; } = false;
     public string SidebarMode { get; set; } = "bookmarks";
@@ -414,6 +414,14 @@ public static class SettingsStore
                     loaded.SnowDensity = "normal";
                     snowMigrated = true;
                 }
+                // Снег 1.2.6: по умолчанию выключен. Старые профили один раз выключают его при обновлении;
+                // если пользователь включит снег вручную, SnowVersion=3 сохранится и выбор не сбросится.
+                if (!hasSnowVersion || loaded.SnowVersion < 3)
+                {
+                    loaded.SnowVersion = 3;
+                    loaded.NewTabSnow = false;
+                    snowMigrated = true;
+                }
                 loaded.BookmarksBarVisible = null;
                 var rawAccent = (loaded.Accent ?? "").Trim().ToLowerInvariant();
                 var sanitized = Sanitize(loaded);
@@ -595,7 +603,7 @@ public static class SettingsStore
         s.NewTabEyeGlyphSet = NormalizeEyeGlyphSet(s.NewTabEyeGlyphSet);
         s.NewTabEyeFps = NormalizeEyeFps(s.NewTabEyeFps);
         s.SnowDensity = s.SnowDensity is "low" or "high" ? s.SnowDensity : "normal";
-        s.SnowVersion = 2;
+        s.SnowVersion = 3;
         s.SidebarMode = s.SidebarMode is "history" or "reading" ? s.SidebarMode : "bookmarks";
         s.SidebarSide = s.SidebarSide == "right" ? "right" : "left";
         s.SidebarWidth = double.IsFinite(s.SidebarWidth) ? Math.Clamp(Math.Round(s.SidebarWidth), 220, 560) : 320;
@@ -725,7 +733,7 @@ public static class SettingsStore
                 s.NewTabClock = true; s.NewTabDate = true; s.NewTabSearch = true; s.NewTabTiles = true; s.NewTabEye = true;
                 s.NewTabEyeMode = d.NewTabEyeMode; s.NewTabEyeSize = d.NewTabEyeSize; s.NewTabEyeGlyphSet = d.NewTabEyeGlyphSet;
                 s.NewTabEyeFps = d.NewTabEyeFps;
-                s.NewTabSnow = true; s.NewTabAnimations = true;
+                s.NewTabSnow = false; s.NewTabAnimations = true;
                 s.SnowFlakes = true; s.SnowDrifts = true; s.SnowDriftSearch = true; s.SnowDriftTiles = false;
                 s.SnowDriftAddress = false; s.SnowDriftBottom = false; s.SnowErase = true; s.SnowDensity = "normal";
                 s.SidebarOpen = false; s.SidebarMode = "bookmarks"; s.SidebarSide = "left"; s.SidebarWidth = 320;

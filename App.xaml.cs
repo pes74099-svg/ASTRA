@@ -193,7 +193,7 @@ public partial class App : Application
         try
         {
             var ver = typeof(App).Assembly.GetName().Version;
-            var verText = ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.2.5";
+            var verText = ver != null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.2.6";
             Log("START v" + verText + " portable=" + (Services.SettingsStore.IsPortable ? "1" : "0") +
                 " dataDir=" + Services.SettingsStore.DataDir);
         }

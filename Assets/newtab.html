@@ -1512,7 +1512,7 @@
               <span class="opt-label">Снег</span>
               <small>Зимнее оформление новой вкладки: снежинки и сугробы</small>
             </div>
-            <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="true" aria-label="Снег"><span></span></button>
+            <button class="switch" id="snowToggle" type="button" role="switch" aria-checked="false" aria-label="Снег"><span></span></button>
           </div>
           <div class="opt opt-row" id="snowFlakesRow">
             <div>
@@ -1770,7 +1770,7 @@
     </div>
   </div>
   <footer class="drawer-foot">
-    <span>ASTRA 1.2.5 · новая вкладка</span>
+    <span>ASTRA 1.2.6 · новая вкладка</span>
     <button class="link-btn" id="resetAllSettings" type="button">Сбросить все настройки…</button>
   </footer>
 </aside>
@@ -2191,7 +2191,7 @@
     newTabEyeSize: normalizeEyeSize(saved.newTabEyeSize),
     newTabEyeGlyphSet: normalizeEyeGlyphSet(saved.newTabEyeGlyphSet),
     newTabEyeFps: normalizeEyeFps(saved.newTabEyeFps),
-    snow: true,
+    snow: false,
     snowFlakes: true,
     snowDrifts: true,
     snowDriftSearch: true,
@@ -2941,7 +2941,7 @@
     if (patch.newTabEyeSize !== undefined) state.newTabEyeSize = normalizeEyeSize(patch.newTabEyeSize);
     if (patch.newTabEyeGlyphSet !== undefined) state.newTabEyeGlyphSet = normalizeEyeGlyphSet(patch.newTabEyeGlyphSet);
     if (patch.newTabEyeFps !== undefined) state.newTabEyeFps = normalizeEyeFps(patch.newTabEyeFps);
-    if (patch.snow !== undefined || patch.newTabSnow !== undefined) state.snow = normalizeBool(patch.snow !== undefined ? patch.snow : patch.newTabSnow, true);
+    if (patch.snow !== undefined || patch.newTabSnow !== undefined) state.snow = normalizeBool(patch.snow !== undefined ? patch.snow : patch.newTabSnow, false);
     if (patch.snowFlakes !== undefined) state.snowFlakes = normalizeBool(patch.snowFlakes, true);
     if (patch.snowDrifts !== undefined) state.snowDrifts = normalizeBool(patch.snowDrifts, true);
     if (patch.snowDriftSearch !== undefined) state.snowDriftSearch = normalizeBool(patch.snowDriftSearch, true);
@@ -3038,7 +3038,7 @@
     bookmarksBarMode: "newtab", autoSleepMinutes: 30, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
     newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
     newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeFps: 60,
-    newTabSnow: true, snow: true, snowFlakes: true, snowDrifts: true, snowDriftSearch: true, snowDriftTiles: false, snowDriftAddress: false, snowDriftBottom: false, snowErase: true, snowDensity: "normal",
+    newTabSnow: false, snow: false, snowFlakes: true, snowDrifts: true, snowDriftSearch: true, snowDriftTiles: false, snowDriftAddress: false, snowDriftBottom: false, snowErase: true, snowDensity: "normal",
     httpsOnly: false, privacySignals: true, cookieBanner: true, blockPings: false, networkLimitKbps: 0, batterySaver: false,
     clearOnExit: false, clearOnExitSiteData: true, clearOnExitCache: true, clearOnExitHistory: false,
     sidebarOpen: false, sidebarMode: "bookmarks", sidebarSide: "left", sidebarWidth: 320,

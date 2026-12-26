@@ -21,7 +21,7 @@ public partial class AboutWindow : Window
         }
         catch { }
 
-        var version = "1.2.5";
+        var version = "1.2.6";
         try
         {
             var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
