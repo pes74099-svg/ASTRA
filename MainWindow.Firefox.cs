@@ -206,7 +206,6 @@ public partial class MainWindow
 
     private void MenuVerticalTabs_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         ToggleVerticalTabs();
     }
 
@@ -254,7 +253,6 @@ public partial class MainWindow
 
     private void MenuReadLater_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         ToggleReadLaterForActiveTab();
     }
 

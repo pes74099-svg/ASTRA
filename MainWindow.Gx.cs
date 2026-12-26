@@ -240,7 +240,6 @@ public partial class MainWindow
 
     private void MenuAutoSleep_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         _settings.AutoSleepMinutes = _settings.AutoSleepMinutes > 0 ? 0 : 15;
         SettingsStore.Save(_settings);
         UpdateGxUi();
@@ -254,7 +253,6 @@ public partial class MainWindow
 
     private void MenuMemoryLimit_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         var cycle = new[] { 0, 1024, 2048, 4096, 8192 };
         var idx = Array.IndexOf(cycle, _settings.MemoryLimitMb);
         _settings.MemoryLimitMb = cycle[(Math.Max(idx, 0) + 1) % cycle.Length];
@@ -427,7 +425,6 @@ public partial class MainWindow
 
     private void MenuSplit_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         ToggleSplitScreen();
     }
 
@@ -435,7 +432,6 @@ public partial class MainWindow
 
     private void MenuForceDark_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         _settings.ForceDarkPages = !_settings.ForceDarkPages;
         SettingsStore.Save(_settings);
         UpdateGxUi();
@@ -451,7 +447,6 @@ public partial class MainWindow
 
     private void MenuNightMode_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         _settings.NightMode = !_settings.NightMode;
         SettingsStore.Save(_settings);
         UpdateGxUi();
@@ -591,7 +586,6 @@ public partial class MainWindow
 
     private void MenuNotes_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         ToggleNotesPanel();
     }
 

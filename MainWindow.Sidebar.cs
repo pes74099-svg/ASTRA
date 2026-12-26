@@ -261,7 +261,6 @@ public partial class MainWindow
 
     private void MenuSidebar_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         ToggleSidebar();
     }
 

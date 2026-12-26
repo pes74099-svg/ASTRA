@@ -4212,7 +4212,6 @@ public partial class MainWindow : Window
 
     private void MenuBookmarksBar_Click(object sender, RoutedEventArgs e)
     {
-        MenuPopup.IsOpen = false;
         CycleBookmarksBarMode();
     }
 
