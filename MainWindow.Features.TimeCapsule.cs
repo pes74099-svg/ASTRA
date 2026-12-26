@@ -259,9 +259,10 @@ public partial class MainWindow
         quick.Children.Add(MakeSheetButton("Через час", false, () => ScheduleCapsule(tab, DateTime.Now.AddHours(1), true)));
         quick.Children.Add(MakeSheetButton("Вечером", false, () => ScheduleCapsule(tab, evening, true)));
         quick.Children.Add(MakeSheetButton("Завтра", false, () => ScheduleCapsule(tab, tomorrow, true)));
+        quick.Children.Add(MakeSheetButton("Через неделю", false, () => ScheduleCapsule(tab, DateTime.Now.AddDays(7), true)));
         body.Children.Add(quick);
 
-        var hint = MakeSheetText("Вечером — сегодня в 19:00 (если уже позже — завтра в 19:00). Завтра — в 09:00.", 10.5, "MutedBrush", true);
+        var hint = MakeSheetText("Вечером — сегодня в 19:00 (если уже позже — завтра в 19:00). Завтра — в 09:00. Через неделю — ровно через 7 дней.", 10.5, "MutedBrush", true);
         hint.Margin = new Thickness(0, 4, 0, 12);
         body.Children.Add(hint);
 

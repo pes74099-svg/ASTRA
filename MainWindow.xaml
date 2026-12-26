@@ -1113,9 +1113,9 @@
                   <TextBlock Grid.Column="0" Text="☾" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,2,0,0"/>
                   <StackPanel Grid.Column="1" Margin="0,0,8,0">
                     <TextBlock Text="Автосон вкладок" FontSize="12.5" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Фоновые вкладки засыпают ради памяти" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
+                    <TextBlock Text="Фоновые вкладки засыпают через 30 мин; со звуком и заполненными формами — не трогаем" FontSize="10.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="13.5" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0"/>
                   </StackPanel>
-                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuAutoSleepCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock x:Name="MenuAutoSleepHint" Text="15 мин" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,0"><TextBlock x:Name="MenuAutoSleepCheck" Text="✓" FontSize="12" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" Margin="0,0,5,0"/><TextBlock x:Name="MenuAutoSleepHint" Text="30 мин" FontSize="10.5" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
                 </Grid>
               </Button>
               <Button Style="{StaticResource MenuCardStyle}" Click="MenuMemoryLimit_Click">

@@ -71,7 +71,8 @@ public partial class MainWindow
     /// <summary>
     /// Запускает/останавливает фоновые таймеры по фактической необходимости:
     /// таймер ресурсов — только при открытом попапе, таймер памяти — только при включённых
-    /// автосне/лимитере и только когда окно не свёрнуто и не скрыто.
+    /// автосне/лимитере. Автосон и лимитер работают и при свёрнутом/скрытом окне:
+    /// фоновые вкладки должны засыпать после 30 минут неактивности в любом случае.
     /// </summary>
     private void UpdateBackgroundTimers()
     {
@@ -86,7 +87,7 @@ public partial class MainWindow
             }
             if (_gxTimer != null)
             {
-                var wantGx = !hidden && _initialized && GxTimerNeeded;
+                var wantGx = _initialized && GxTimerNeeded;
                 if (wantGx && !_gxTimer.IsEnabled) _gxTimer.Start();
                 else if (!wantGx && _gxTimer.IsEnabled) _gxTimer.Stop();
             }
@@ -144,12 +145,39 @@ public partial class MainWindow
         if (IsSplitActive && (ReferenceEquals(tab, _splitLeft) || ReferenceEquals(tab, _splitRight))) return false;
         if (tab.IsLoading) return false;
         if (tab.View != null && tab.View.Visibility == Visibility.Visible) return false;
+        if (tab.IsPlayingAudio) return false;
         try
         {
             if (tab.Core.IsDocumentPlayingAudio) return false;
         }
         catch { }
         return true;
+    }
+
+    /// <summary>
+    /// Полная проверка перед сном: кроме базовых условий, не трогаем вкладки со звуком
+    /// и заполненными формами (текст, отмеченные флажки, выбранные пункты, contenteditable).
+    /// </summary>
+    private async Task<bool> CanSleepTabAsync(BrowserTab tab)
+    {
+        if (!CanSleepTab(tab)) return false;
+        try
+        {
+            if (tab.IsPlayingAudio) return false;
+            if (tab.CoreReady && tab.Core.IsDocumentPlayingAudio) return false;
+            if (tab.CoreReady)
+            {
+                var raw = await tab.Core.ExecuteScriptAsync(FeatureScripts.CometBusyScript);
+                if (tab.IsClosed || !tab.CoreReady) return false;
+                if (string.Equals(raw?.Trim().Trim('"'), "true", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return CanSleepTab(tab);
+        }
+        catch
+        {
+            // Если страницу нельзя опросить (форма/скрипт), не рискуем усыплять.
+            return false;
+        }
     }
 
     /// <summary>Подсказка Chromium держать память вкладки на минимальном уровне (используется для спящих вкладок).</summary>
@@ -162,7 +190,7 @@ public partial class MainWindow
     /// <summary>Усыпляет фоновую вкладку и проверяет, что WebView2 действительно приостановлен.</summary>
     private async Task<bool> SuspendTabGxAsync(BrowserTab tab, string reason)
     {
-        if (!CanSleepTab(tab)) return false;
+        if (!await CanSleepTabAsync(tab)) return false;
         try
         {
             if (tab.View.Visibility != Visibility.Collapsed) tab.View.Visibility = Visibility.Collapsed;
@@ -177,7 +205,7 @@ public partial class MainWindow
             tab.IsSuspended = true;
             // Дополнительно просим Chromium ужать память спящей вкладки (при пробуждении вернём Normal).
             SetTabMemoryTarget(tab, CoreWebView2MemoryUsageTargetLevel.Low);
-            App.Log($"SLEEP tab={tab.Id} reason={reason} memLow=1");
+            App.Log($"SLEEP tab={tab.Id} reason={reason} memLow=1 url={tab.Url}");
             UpdateTabVisual(tab);
             UpdateGxUi();
             if (ResourcesPopup.IsOpen) RefreshResources();
@@ -240,7 +268,7 @@ public partial class MainWindow
 
     private void MenuAutoSleep_Click(object sender, RoutedEventArgs e)
     {
-        _settings.AutoSleepMinutes = _settings.AutoSleepMinutes > 0 ? 0 : 15;
+        _settings.AutoSleepMinutes = _settings.AutoSleepMinutes > 0 ? 0 : 30;
         SettingsStore.Save(_settings);
         UpdateGxUi();
         BroadcastSettingsToNewTabs();

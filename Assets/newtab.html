@@ -1246,10 +1246,12 @@
           </div>
           <div class="opt">
             <span class="opt-label" id="sleepLabelOpt">Автосон фоновых вкладок</span>
+            <small>Фоновые вкладки выгружаются после 30 минут неактивности и получают низкий приоритет памяти. Вкладки со звуком и заполненными формами не усыпляются.</small>
             <div class="seg" id="sleepSeg" role="group" aria-labelledby="sleepLabelOpt">
               <button type="button" data-sleep="0">Выкл</button>
               <button type="button" data-sleep="5">5 мин</button>
               <button type="button" data-sleep="15">15 мин</button>
+              <button type="button" data-sleep="30">30 мин</button>
               <button type="button" data-sleep="60">1 ч</button>
             </div>
           </div>
@@ -1669,7 +1671,7 @@
           <div class="opt opt-row">
             <div>
               <span class="opt-label">Капсула времени</span>
-              <small>Закрывает вкладку и возвращает её через час, вечером, завтра или в выбранную дату. В срок — уведомление и открытие в фоновой вкладке.</small>
+              <small>Закрывает вкладку и возвращает её через час, вечером, завтра, через неделю или в выбранную дату. В срок (в том числе после перезапуска браузера) — уведомление и открытие в фоновой вкладке.</small>
             </div>
             <button class="switch feat-toggle" data-feat="timeCapsule" type="button" role="switch" aria-checked="true" aria-label="Капсула времени"><span></span></button>
           </div>
@@ -1881,7 +1883,7 @@
   }
   function normalizeAutoSleep(v) {
     const n = Number(v);
-    return [0, 5, 15, 30, 60, 120].indexOf(n) >= 0 ? n : 15;
+    return [0, 5, 15, 30, 60, 120].indexOf(n) >= 0 ? n : 30;
   }
   function normalizeBookmarksBar(v) {
     return (v === "always" || v === "never") ? v : "newtab";
@@ -2084,7 +2086,7 @@
     tabTree: normalizeSwitch(saved.tabTree, true),
     nightMode: normalizeSwitch(saved.nightMode, false),
     forceDark: normalizeSwitch(saved.forceDark, false),
-    autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? (saved.autoSleepMinutes === undefined ? 15 : saved.autoSleepMinutes) : saved.autoSleep),
+    autoSleep: normalizeAutoSleep(saved.autoSleep === undefined ? (saved.autoSleepMinutes === undefined ? 30 : saved.autoSleepMinutes) : saved.autoSleep),
     bookmarksBar: normalizeBookmarksBar(saved.bookmarksBar === undefined ? saved.bookmarksBarMode : saved.bookmarksBar),
     httpsOnly: normalizeSwitch(saved.httpsOnly, false),
     privacySignals: normalizeSwitch(saved.privacySignals, true),
@@ -2780,7 +2782,7 @@
   const RESET_DEFAULTS = {
     theme: "dark", accent: "#c7a76b", appIcon: "classic", anim: true, density: "normal", nightMode: false, forceDark: false,
     tabPosition: "top", verticalTabs: false, hiddenToolbarButtons: [], tabPreviews: true, siteThemeColor: true, tabTree: true,
-    bookmarksBarMode: "newtab", autoSleepMinutes: 15, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
+    bookmarksBarMode: "newtab", autoSleepMinutes: 30, memoryLimitMb: 0, engine: "yandex", customSearchEngines: [],
     newTabClock: true, newTabDate: true, newTabSearch: true, newTabTiles: true, newTabEye: true, newTabEyeMode: "smooth",
     newTabEyeSize: 100, newTabEyeGlyphSet: "digits", newTabEyeFps: 60,
     newTabSnow: true, snow: true, snowFlakes: true, snowDrifts: true, snowDriftSearch: true, snowDriftTiles: false, snowDriftAddress: false, snowDriftBottom: false, snowErase: true, snowDensity: "normal",

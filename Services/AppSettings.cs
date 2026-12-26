@@ -79,7 +79,7 @@ public sealed class AppSettings
     /// <summary>Режим панели закладок: newtab (только на новой вкладке), always, never.</summary>
     public string BookmarksBarMode { get; set; } = "newtab";
     /// <summary>Автосон фоновых вкладок через N минут (0 — выключен).</summary>
-    public int AutoSleepMinutes { get; set; } = 15;
+    public int AutoSleepMinutes { get; set; } = 30;
     /// <summary>Лимитер памяти ASTRA в МБ (0 — выключен).</summary>
     public int MemoryLimitMb { get; set; } = 0;
     /// <summary>Тёмная тема для светлых сайтов.</summary>
