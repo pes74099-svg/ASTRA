@@ -1659,6 +1659,13 @@
               <button type="button" data-mem="4096">4 ГБ</button>
             </div>
           </div>
+          <div class="opt opt-row">
+            <div>
+              <span class="opt-label">Браузер по умолчанию</span>
+              <small>ASTRA появится в списке браузеров Windows — выберите его в параметрах системы</small>
+            </div>
+            <button class="link-btn" id="openDefaultAppsBtn" type="button">Открыть параметры</button>
+          </div>
         </section>
 
         <section class="set-group" data-section="features" aria-labelledby="setFeatures">
@@ -1770,7 +1777,7 @@
     </div>
   </div>
   <footer class="drawer-foot">
-    <span>ASTRA 1.2.6 · новая вкладка</span>
+    <span>ASTRA 1.2.7 · новая вкладка</span>
     <button class="link-btn" id="resetAllSettings" type="button">Сбросить все настройки…</button>
   </footer>
 </aside>
@@ -3931,6 +3938,10 @@
   const openClearDataBtn = document.getElementById("openClearData");
   if (openClearDataBtn) openClearDataBtn.addEventListener("click", function () {
     if (HAS_HOST) { try { window.chrome.webview.postMessage({ type: "navigate", url: "astra://clear" }); } catch (e) {} }
+  });
+  const openDefaultAppsBtn = document.getElementById("openDefaultAppsBtn");
+  if (openDefaultAppsBtn) openDefaultAppsBtn.addEventListener("click", function () {
+    if (HAS_HOST) { try { window.chrome.webview.postMessage({ type: "openDefaultApps" }); } catch (e) {} }
   });
   const resetTilesBtn = document.getElementById("resetTiles");
   if (resetTilesBtn) resetTilesBtn.addEventListener("click", function () {

@@ -107,6 +107,8 @@ public partial class MainWindow : Window
 
     private readonly AppSettings _settings;
     private readonly string[] _startupArgs;
+    private readonly List<string> _pendingExternalUrls = new();
+    private bool _startupTabsDone;
     private readonly List<BrowserTab> _tabs = new();
     private readonly DownloadManager _downloads;
     private readonly DispatcherTimer _memTimer;
@@ -424,6 +426,8 @@ public partial class MainWindow : Window
         }
 
         await StartInitialTabsAsync();
+        _startupTabsDone = true;
+        try { FlushPendingExternalUrls(); } catch (Exception ex) { App.Log("FORWARD FLUSH: " + ex.Message); }
         try { OnLoadedFeatures(); } catch (Exception ex) { App.Log("FEATURES LOADED: " + ex.Message); }
         try { UpdateBackgroundActivity(); MaybeRunHousekeeping(); } catch { }
     }
@@ -664,6 +668,39 @@ public partial class MainWindow : Window
         if (File.Exists(IOPath.Combine(dir, "newtab.html"))) return dir;
         var alt = IOPath.GetFullPath(IOPath.Combine(AppContext.BaseDirectory, "..", "..", "..", "Assets"));
         return Directory.Exists(alt) ? alt : dir;
+    }
+
+    /// <summary>Открывает URL, переданные вторым экземпляром ASTRA (клик по ссылке при выбранном браузере по умолчанию).</summary>
+    public void OpenExternalUrls(IEnumerable<string> rawArgs)
+    {
+        var urls = rawArgs
+            .Where(a => !string.IsNullOrWhiteSpace(a) && !a.StartsWith("--", StringComparison.Ordinal))
+            .ToList();
+        if (urls.Count == 0) return;
+        if (!_startupTabsDone || _env == null)
+        {
+            _pendingExternalUrls.AddRange(urls);
+            return;
+        }
+        OpenExternalUrlsNow(urls);
+    }
+
+    private void OpenExternalUrlsNow(IEnumerable<string> urls)
+    {
+        var newTabUrl = NewTabUrl();
+        foreach (var u in urls)
+        {
+            var resolved = AddressResolver.ResolveExternal(u, newTabUrl) ?? newTabUrl;
+            _ = CreateTabAsync(resolved, activate: true);
+        }
+    }
+
+    private void FlushPendingExternalUrls()
+    {
+        if (_pendingExternalUrls.Count == 0) return;
+        var urls = new List<string>(_pendingExternalUrls);
+        _pendingExternalUrls.Clear();
+        OpenExternalUrlsNow(urls);
     }
 
     private async Task StartInitialTabsAsync()
@@ -1837,6 +1874,11 @@ public partial class MainWindow : Window
                 case "settings":
                     if (!trustedInternal) break;
                     HandleSettingsMessage(root, tab);
+                    break;
+
+                case "openDefaultApps":
+                    if (!trustedInternal) break;
+                    DefaultBrowserService.OpenDefaultAppsSettings();
                     break;
 
                 case "resetSettings":

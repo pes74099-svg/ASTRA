@@ -1,8 +1,8 @@
 ; ASTRA — установщик Inno Setup 6 (per-user, без прав администратора).
-; Сборка: ISCC.exe /DMyAppVersion=1.2.6 /DMySourceDir=C:/path/to/ASTRA-1.2.6-win-x64-portable /Odist installer\ASTRA.iss
+; Сборка: ISCC.exe /DMyAppVersion=1.2.7 /DMySourceDir=C:/path/to/ASTRA-1.2.7-win-x64-portable /Odist installer\ASTRA.iss
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.6"
+  #define MyAppVersion "1.2.7"
 #endif
 #ifndef MySourceDir
   #define MySourceDir "..\..\stage-portable\ASTRA-" + MyAppVersion + "-win-x64-portable"
@@ -71,8 +71,35 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "portable.flag"
 
 [Icons]
-Name: "{autoprograms}\ASTRA"; Filename: "{app}\{#MyAppExeName}"; Comment: "ASTRA — спокойный браузер"
-Name: "{autodesktop}\ASTRA"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "ASTRA — спокойный браузер"
+Name: "{autoprograms}\ASTRA"; Filename: "{app}\{#MyAppExeName}"; Comment: "ASTRA - спокойный браузер"
+Name: "{autodesktop}\ASTRA"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "ASTRA - спокойный браузер"
+
+[Registry]
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA"; ValueType: string; ValueName: ""; ValueData: "ASTRA"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "ASTRA"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "ASTRA — спокойный браузер для Windows с живой новой вкладкой"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\URLAssociations"; ValueType: string; ValueName: "http"; ValueData: "ASTRAURL"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "ASTRAURL"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "ASTRAHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "ASTRAHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\FileAssociations"; ValueType: string; ValueName: ".shtml"; ValueData: "ASTRAHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\FileAssociations"; ValueType: string; ValueName: ".xhtml"; ValueData: "ASTRAHTML"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\Capabilities\StartMenu"; ValueType: string; ValueName: "StartMenuInternet"; ValueData: "ASTRA"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\ASTRA\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"""
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "ASTRA"; ValueData: "Software\Clients\StartMenuInternet\ASTRA\Capabilities"; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\ASTRAURL"; ValueType: string; ValueName: ""; ValueData: "ASTRA URL"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\ASTRAURL"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\ASTRAURL"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "ASTRA URL"
+Root: HKCU; Subkey: "Software\Classes\ASTRAURL\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\ASTRAURL\shell"; ValueType: string; ValueName: ""; ValueData: "open"
+Root: HKCU; Subkey: "Software\Classes\ASTRAURL\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+Root: HKCU; Subkey: "Software\Classes\ASTRAHTML"; ValueType: string; ValueName: ""; ValueData: "ASTRA HTML Document"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\ASTRAHTML"; ValueType: string; ValueName: "FriendlyTypeName"; ValueData: "ASTRA HTML Document"
+Root: HKCU; Subkey: "Software\Classes\ASTRAHTML\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKCU; Subkey: "Software\Classes\ASTRAHTML\shell"; ValueType: string; ValueName: ""; ValueData: "open"
+Root: HKCU; Subkey: "Software\Classes\ASTRAHTML\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent

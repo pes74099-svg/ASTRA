@@ -1475,7 +1475,7 @@
                   <TextBlock Grid.Column="0" Text="✦" FontSize="13" Foreground="{DynamicResource Text2Brush}" VerticalAlignment="Top" Margin="0,1,0,0"/>
                   <StackPanel Grid.Column="1">
                     <TextBlock Text="О браузере" FontSize="12" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-                    <TextBlock Text="Версия 1.2.6" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                    <TextBlock Text="Версия 1.2.7" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
                   </StackPanel>
                 </Grid>
               </Button>
